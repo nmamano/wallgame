@@ -60,16 +60,49 @@ jobs:
       # cleaned. Without it every render settles as "error" and 8 assertions
       # fail. The runner stopped shipping ffmpeg, so install it here.
       #
-      # The step normally takes about 20 s, but it hung 3 times between
-      # 2026-11-06 and 2026-11-07, once up to the 30-min job limit (board task
-      # 53eee603). The step timeout makes a hang fail in 3 min. The apt options
-      # make a stalled download retry instead of waiting with no end.
+      # The step normally takes about 20 s, but the Ubuntu mirror fails it now
+      # and then (board tasks 53eee603, 4ae328bb): it hung up to the 30-min job
+      # limit (2026-11-05, 2026-11-06), and on 2026-11-26 (run 45809943875) it
+      # sent the 69.5 MB of packages at about 200 KB/s, which apt's own
+      # timeouts never catch, because data still arrives. So:
+      # - The .deb files are cached between runs, keyed on the runner image. A
+      #   run with a cache hit downloads only the package lists.
+      # - Each network call (update, download) is one try of at most 2 min, 3
+      #   tries. Files a try finished stay for the next try.
+      # - The install itself runs after every file is on disk, with no network
+      #   and no per-try timeout, so a timeout never stops dpkg halfway.
+      - name: Name the apt package cache
+        id: apt-key
+        run: echo "key=apt-debs-v1-${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: apt-cache
+        with:
+          path: ~/apt-archives/*.deb
+          key: ${{ steps.apt-key.outputs.key }}
+
       - name: Install the engine's C++ dependency and ffmpeg
-        timeout-minutes: 3
+        timeout-minutes: 15
         run: |
-          APT_NET="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
-          sudo apt-get $APT_NET update
-          sudo apt-get $APT_NET install -y nlohmann-json3-dev ffmpeg
+          mkdir -p ~/apt-archives/partial
+          APT=(-o "Dir::Cache::Archives=$HOME/apt-archives" -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          PACKAGES=(nlohmann-json3-dev ffmpeg)
+          retry() {
+            for try in 1 2 3; do
+              sudo timeout 120 apt-get "${APT[@]}" "$@" && return 0
+              echo "::warning::apt-get $1 failed or took over 2 min (try $try of 3)"
+            done
+            return 1
+          }
+          retry update
+          retry install --download-only -y "${PACKAGES[@]}"
+          sudo apt-get "${APT[@]}" install -y --no-download "${PACKAGES[@]}"
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.apt-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/apt-archives/*.deb
+          key: ${{ steps.apt-key.outputs.key }}
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
