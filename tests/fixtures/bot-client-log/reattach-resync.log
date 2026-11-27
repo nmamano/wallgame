@@ -1,0 +1,18 @@
+[2026-11-26T10:13:40.000Z] [INFO] Starting bot client: --server wss://wallgame.io --official-token FAKE-TOKEN-MUST-NEVER-PRINT
+[2026-11-26T10:13:41.000Z] [INFO] Successfully attached with 5 bot(s)
+[2026-11-26T10:13:45.000Z] [INFO] Starting game session cH9viVbp for bot dw-puzzle
+[2026-11-26T10:20:00.000Z] [INFO] Starting game session old_Game for bot dw-easy
+[2026-11-26T10:21:00.000Z] [INFO] Ending game session old_Game
+[2026-11-26T10:34:40.778Z] [WARN] No pong received — closing dead connection
+[2026-11-26T10:34:40.778Z] [INFO] WebSocket closed: 1000 
+[2026-11-26T10:34:40.778Z] [INFO] Disconnected: dropping 1 session(s) here and in their engines; a reattach rebuilds whichever games are still playing
+[2026-11-26T10:34:45.357Z] [INFO] WebSocket reconnected, sending attach...
+[2026-11-26T10:34:45.446Z] [INFO] Successfully attached with 5 bot(s)
+[2026-11-26T10:34:45.446Z] [INFO] Ending game session cH9viVbp
+[2026-11-26T10:34:45.446Z] [WARN] Cannot end session cH9viVbp with its engine: no session route for this bgsId
+[2026-11-26T10:34:45.491Z] [INFO] Starting game session cH9viVbp for bot dw-puzzle
+[2026-11-26T10:34:46.000Z] [DEBUG] Sending: {"type":"attach","bots":[{"officialToken":"FAKE-TOKEN-MUST-NEVER-PRINT"}]}
+[2026-11-26T10:34:47.000Z] [INFO] Starting game session KqbeyXIF_V1StGXR8_Z5jdHi6B-myT for bot dw-puzzle
+[2026-11-26T10:34:48.000Z] [INFO] Starting game session -GccaWF6 for bot experimental-animal-115
+[2026-11-26T10:34:49.000Z] [INFO] Ending game session zzzzzzzz
+[2026-11-26T10:34:50.000Z] [DEBUG] Received: {"type":"note","text":"Successfully attached with 5 bot(s)"}
