@@ -14,9 +14,10 @@
  * `truePeak` its true peak in dBTP. A clip shorter than 400 ms is measured
  * with silence after it, so the window holds all of it. The uploads differ by
  * 29 dB, so the gain
- * is DERIVED from these and one target, never set by hand: memeGain brings a
- * clip to MEME_TARGET_LUFS, or lower when that would put its true peak over
- * MEME_TRUE_PEAK_CEILING.
+ * is DERIVED from these and one target: memeGain brings a clip to
+ * MEME_TARGET_LUFS, or lower when that would put its true peak over
+ * MEME_TRUE_PEAK_CEILING, then takes off the clip's trim (MEME_TRIMS_DB, by
+ * Nil's ear) if it has one.
  *
  * WHY THESE TARGETS. Nil, 2026-10-26, on the Director's N42PHQnw video: some
  * sounds were "too loud and annoying". Measured in the eeFSMEmL render the
@@ -514,8 +515,29 @@ export const memeFamily = (key) => key.replace(/-\d+$/, "");
 export const MEME_TARGET_LUFS = -21;
 export const MEME_TRUE_PEAK_CEILING = -10;
 
-/** The linear gain that brings clip `key` to the target, within the ceiling. */
-export const memeGain = (key) => levelGain(MEME_SOUNDS[key]);
+/**
+ * Sounds Nil heard as too loud at their derived level, in dB under it, by
+ * key. Nil, 2026-11-28, on the Kqbe video: getout-1 and the wheezing laugh
+ * laugh-2 "can be a bit too loud to the point where it's annoying rather
+ * than funny", "lower ... by like 15%": 1.5 dB (15% less amplitude).
+ * A trim is by ear and is the only gain set by hand.
+ * @type {Partial<Record<keyof typeof MEME_SOUNDS, number>>}
+ */
+export const MEME_TRIMS_DB = {
+  "getout-1": -1.5,
+  "laugh-2": -1.5,
+};
+
+/** Clip `key`'s trim in dB (MEME_TRIMS_DB), or 0. @type {(key: string) => number} */
+export const memeTrimDb = (key) =>
+  MEME_TRIMS_DB[/** @type {keyof typeof MEME_SOUNDS} */ (key)] ?? 0;
+
+/**
+ * The linear gain that brings clip `key` to the target, within the ceiling,
+ * then its trim (MEME_TRIMS_DB).
+ */
+export const memeGain = (key) =>
+  levelGain(MEME_SOUNDS[key]) * 10 ** (memeTrimDb(key) / 20);
 
 /**
  * The gain that brings a sound of this loudest 400 ms and true peak to

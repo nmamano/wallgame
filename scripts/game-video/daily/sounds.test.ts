@@ -14,9 +14,12 @@ import {
   MEME_SOURCE_NOTES,
   MEME_TARGET_LUFS,
   MEME_TRUE_PEAK_CEILING,
+  MEME_TRIMS_DB,
+  levelGain,
   memeFamily,
   memeGain,
   memeLevel,
+  memeTrimDb,
 } from "../meme-sounds.mjs";
 import {
   claimRisk,
@@ -70,11 +73,12 @@ describe("the sound table", () => {
     }
   });
 
-  test("the level is the target, or lower where the true peak limits it", () => {
+  test("the level is the target, or lower where the true peak limits it, then the trim", () => {
     for (const key of keys) {
       const { truePeak } = MEME_SOUNDS[key];
-      const level = memeLevel(key);
-      const peak = truePeak + 20 * Math.log10(memeGain(key));
+      // Without its trim (Nil's ear), the level meets one of the limits.
+      const level = memeLevel(key) - memeTrimDb(key);
+      const peak = truePeak + 20 * Math.log10(memeGain(key)) - memeTrimDb(key);
       expect(level).toBeLessThanOrEqual(MEME_TARGET_LUFS + 1e-9);
       expect(peak).toBeLessThanOrEqual(MEME_TRUE_PEAK_CEILING + 1e-9);
       // One of the two limits is reached.
@@ -83,6 +87,25 @@ describe("the sound table", () => {
           Math.abs(peak - MEME_TRUE_PEAK_CEILING) < 1e-9,
       ).toBe(true);
     }
+  });
+
+  test("a trim lowers its sound by its dB and only that sound, and is never a boost", () => {
+    for (const key of Object.keys(
+      MEME_TRIMS_DB,
+    ) as (keyof typeof MEME_SOUNDS)[]) {
+      const db = memeTrimDb(key);
+      expect(MEME_SOUNDS).toHaveProperty(key);
+      expect(db).toBeLessThan(0);
+      expect(memeLevel(key)).toBeCloseTo(
+        MEME_SOUNDS[key].lufs +
+          20 * Math.log10(levelGain(MEME_SOUNDS[key])) +
+          db,
+        9,
+      );
+    }
+    expect(memeTrimDb("getout-1")).toBe(-1.5);
+    expect(memeTrimDb("laugh-2")).toBe(-1.5);
+    expect(memeTrimDb("evillaugh-2")).toBe(0);
   });
 });
 
