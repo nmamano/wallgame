@@ -110,5 +110,8 @@ export const creditLines = (tracks) =>
           (i === tracks.length - 1 ? ` · ${SOUNDS_CREDIT}` : ""),
       );
 
-/** The same credit as one line of text, for the post (creditLines). */
+/**
+ * The same credit as one line of text: the render's RESULT.credit. Never
+ * post text: a post carries no sound credit (Nil, 2026-11-27).
+ */
 export const creditLine = (tracks) => creditLines(tracks).join(", ");

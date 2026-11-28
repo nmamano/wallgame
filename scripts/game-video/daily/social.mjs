@@ -385,8 +385,9 @@ export const createPostCheckpoints = (path) => {
 };
 
 /**
- * A video's name from its post text: the first line, up to " · " (the
- * sounds credit), without hashtags; null when nothing is left.
+ * A video's name from its post text: the first line, up to " · " (posts
+ * before 2026-11-27 carried a sounds credit there; new posts carry none),
+ * without hashtags; null when nothing is left.
  * @param {string | null | undefined} caption
  */
 export const videoName = (caption) => {

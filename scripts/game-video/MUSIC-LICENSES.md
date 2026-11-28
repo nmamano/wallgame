@@ -31,7 +31,13 @@ sources behind each status.
   - Deja Vus: `Music: "Deja Vus" by YannZ (https://yannz41.itch.io), CC BY 4.0`
   - An Uppbeat track (if Nil clears it): the line from `credits.txt`,
     `Music from #Uppbeat (free for Creators!): <track URL> License code: <code>`
-  - JDSherbert, always: `Sounds by JDSherbert – https://jdsherbert.itch.io`
+- The post text never carries a sound credit (Nil, 2026-11-27). The
+  JDSherbert credit goes on the video's end card (`Sounds: JDSherbert`,
+  `SOUNDS_CREDIT`): the license asks for a credit "somewhere visible in your
+  project (credits, description, or readme)", and the end card is that
+  place. A video with no end-card credit must contain no JDSherbert sound
+  (the move clicks, walk ticks, start, end, win and shake): the billboard
+  v-2026-11-26-1, render r4, plays only the meme sounds of its screen video.
 
 ## Uppbeat (Tea For Two, A Legend, Skippy)
 

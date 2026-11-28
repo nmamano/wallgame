@@ -9472,7 +9472,8 @@ const renderStyle = async (styleName) => {
       },
       /*
         The credit line on the video's ending (the box is layout.boxes.credit):
-        the words a COPY REQUEST names. Null in a render with no EDL.
+        the end card's words, never post text (Nil, 2026-11-27). Null in a
+        render with no EDL.
       */
       credit: creditText
         ? {
