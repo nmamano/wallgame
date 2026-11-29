@@ -31,7 +31,10 @@
  * 1-300 s a ply). Each ply goes to DIR/<game>.forced/<ply>.json; a later run
  * reads them and searches only the missing plies. With engine scores it
  * skips a ply where the mover stays above 50% after the move (no puzzle by
- * C87, sentences.ts puzzlePlies). --forced-ply N searches that one ply of
+ * C87, sentences.ts puzzlePlies). So a win the mover FOUND (the played
+ * move wins: the chance stays high) is not searched either: under C87 it is
+ * no puzzle (no risk was taken); use --forced-ply N for one such ply.
+ * --forced-ply N searches that one ply of
  * each game, always, and writes nothing else, so a caller can run plies in
  * parallel (the 4090 desktop's CPU, by desktop-run). --forced-list prints
  * the plies that --forced would search ("<game> <ply>" lines) and stops:
