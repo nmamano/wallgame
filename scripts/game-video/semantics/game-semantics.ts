@@ -29,9 +29,13 @@
  * --forced searches every ply for a forced win of the side to move in 2 or 3
  * turns (forced-win.ts: an exact search on the game rules, CPU only, about
  * 1-300 s a ply). Each ply goes to DIR/<game>.forced/<ply>.json; a later run
- * reads them and searches only the missing plies. --forced-ply N searches
- * that one ply of each game and writes nothing else, so a caller can run
- * plies in parallel (the 4090 desktop's CPU, by desktop-run).
+ * reads them and searches only the missing plies. With engine scores it
+ * skips a ply where the mover stays above 50% after the move (no puzzle by
+ * C87, sentences.ts puzzlePlies). --forced-ply N searches that one ply of
+ * each game, always, and writes nothing else, so a caller can run plies in
+ * parallel (the 4090 desktop's CPU, by desktop-run). --forced-list prints
+ * the plies that --forced would search ("<game> <ply>" lines) and stops:
+ * the input of such a parallel run.
  *
  * --vision shoots each position's storyboard tile (DIR/<game>.tiles/) and
  * asks a model whether each labelled move can be SEEN in its tiles
@@ -78,6 +82,7 @@ import {
   forcedWinLine,
   missedWinLine,
   paceLine,
+  puzzlePlies,
   seatColorsOf,
   renderTable,
   writeSentences,
@@ -94,6 +99,7 @@ interface Args {
   deep: boolean;
   forced: boolean;
   forcedPly?: number;
+  forcedList: boolean;
   sentences: boolean;
   vision: boolean;
 }
@@ -124,6 +130,7 @@ const parseArgs = (argv: string[]): Args => {
       value("forced-ply") === undefined
         ? undefined
         : Number(value("forced-ply")),
+    forcedList: argv.includes("--forced-list"),
     sentences: argv.includes("--sentences"),
     vision: argv.includes("--vision"),
   };
@@ -302,15 +309,24 @@ const readForced = (dir: string, gameId: string): ForcedWin[] | null => {
   return found.length > 0 ? found : null;
 };
 
-/** Searches the plies of `game` with no stored result (or only `only`). */
+/**
+ * The plies of `game` that --forced searches: no stored result, and a puzzle
+ * possible (puzzlePlies, from the stored engine scores).
+ */
+const forcedToDo = (game: SemanticGame, dir: string): number[] => {
+  const engine = readJson<EngineData>(join(dir, `${game.gameId}.engine.json`));
+  const done = new Set((readForced(dir, game.gameId) ?? []).map((f) => f.ply));
+  return puzzlePlies(gameFacts(game, engine, null, null)).filter(
+    (ply) => !done.has(ply),
+  );
+};
+
+/** Searches forcedToDo, or the one ply `only` (always, even if stored). */
 const searchForced = (game: SemanticGame, dir: string, only?: number) => {
   const folder = join(dir, `${game.gameId}.forced`);
   mkdirSync(folder, { recursive: true });
   const states = replayDistances(game).states;
-  const done = new Set((readForced(dir, game.gameId) ?? []).map((f) => f.ply));
-  for (let ply = 0; ply < game.moves.length; ply++) {
-    if (only !== undefined && ply !== only) continue;
-    if (done.has(ply)) continue;
+  for (const ply of only === undefined ? forcedToDo(game, dir) : [only]) {
     const t0 = performance.now();
     const result = forcedWinAt(
       states[ply],
@@ -339,6 +355,12 @@ const main = async () => {
       read.map((r) => r.game),
       args.out,
     );
+  if (args.forcedList) {
+    for (const r of read)
+      for (const ply of forcedToDo(r.game, args.out))
+        console.log(`${r.game.gameId} ${ply}`);
+    return;
+  }
   if (args.forced) {
     for (const r of read) searchForced(r.game, args.out, args.forcedPly);
     // One ply of a parallel run writes only its own file.

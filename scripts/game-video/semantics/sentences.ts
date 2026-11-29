@@ -843,9 +843,28 @@ export const puzzleGate = (facts: GameFacts, f: ForcedWin): PuzzleGate => {
   const engine = facts.plies[f.ply]?.engine ?? null;
   if (engine === null) return { known: false };
   const { before, after } = engine;
-  const why = after <= PUZZLE_RISK_AFTER ? "drop" : "still winning";
-  return { known: true, before, after, pass: why !== "still winning", why };
+  const pass = after <= PUZZLE_RISK_AFTER;
+  return {
+    known: true,
+    before,
+    after,
+    pass,
+    why: pass ? "drop" : "still winning",
+  };
 };
+
+/**
+ * The plies whose forced-win search can give a puzzle: the gate reads only
+ * the engine's chance after the played move, so a ply above the line fails
+ * whatever the search finds (cycle 9: measured 2026-11-29 on the PASS games
+ * of 11-26..11-28, 684 plies, it skips 97.5% of the search's CPU and no
+ * PASS). With no engine scores every ply can.
+ */
+export const puzzlePlies = (facts: GameFacts): number[] =>
+  facts.plies
+    .map((p, ply) => ({ e: p.engine, ply }))
+    .filter(({ e }) => e === null || e.after <= PUZZLE_RISK_AFTER)
+    .map(({ ply }) => ply);
 
 const gateWords = (g: PuzzleGate): string => {
   if (!g.known) return "puzzle not known (no engine scores)";
@@ -872,7 +891,12 @@ export const forcedWinLine = (
   if (forced.some((f) => !f.covered))
     return `Forced wins: not covered for ${facts.game.variant}`;
   const names = namesOf(facts);
-  const searched = `${forced.length} of ${facts.game.moves.length} plies searched`;
+  const stored = new Set(forced.map((f) => f.ply));
+  const can = new Set(puzzlePlies(facts));
+  const skipped = facts.plies.filter(
+    (_, ply) => !stored.has(ply) && !can.has(ply),
+  ).length;
+  const searched = `${forced.length} of ${facts.game.moves.length} plies searched${skipped > 0 ? `; ${skipped} skipped: the mover stays above ${Math.round(PUZZLE_RISK_AFTER * 100)}% after the move, no puzzle (C87)` : ""}`;
   const unknown = forced.filter((f) => f.timedOut).map((f) => f.ply);
   const tail = `${unknown.length > 0 ? `; not known (time cap): ${unknown.length === 1 ? "ply" : "plies"} ${unknown.join(", ")}` : ""} (${searched})`;
   const missed = forced.filter(

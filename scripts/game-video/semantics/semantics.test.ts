@@ -34,6 +34,7 @@ import {
   missedWinLine,
   PUZZLE_RISK_AFTER,
   puzzleGate,
+  puzzlePlies,
   paceLine,
   seatColorsOf,
   renderTable,
@@ -1739,6 +1740,77 @@ describe("the C87 puzzle gate (Nil, 2026-11-27: a real risk of losing)", () => {
     expect(puzzleGate(facts, f38)).toEqual({ known: false });
     expect(forcedWinLine(facts, seatColorsOf(game))).toContain(
       "lost it; puzzle not known (no engine scores)",
+    );
+  });
+});
+
+describe("cycle 9 cases (C85, C87)", () => {
+  test("C85 Rfk8_nWJ: bro's losing step (19), then the bot walls both open spots (20: 3 -> 11), cost shown", () => {
+    const l = fixtureLabels("Rfk8_nWJ");
+    expect(l.plies[19]).toMatchObject({ mover: 2, label: "turn" });
+    expect(l.plies[19].tags).toContain("blunder");
+    expect(l.plies[20]).toMatchObject({ mover: 1, label: "punish" });
+    expect([l.plies[20].focus.before, l.plies[20].focus.after]).toEqual([
+      3, 11,
+    ]);
+    expect(l.links).toContainEqual({
+      kind: "blunder-punish",
+      from: 19,
+      to: 20,
+      costShown: true,
+    });
+  });
+
+  test("C87 AGrQGHWG: bro's missed forced wins at 24 and 26 are no puzzle (still winning)", () => {
+    const { game, engine, forced } = loadFixture("AGrQGHWG");
+    const facts = gameFacts(game, engine, null, forced!);
+    for (const ply of [24, 26]) {
+      const f = forced!.find((x) => x.ply === ply)!;
+      expect(f).toMatchObject({ mover: 1, turns: 3, winningCount: 1 });
+      expect(f.playedVerdict).toBe("lost");
+      expect(puzzleGate(facts, f)).toMatchObject({ pass: false });
+    }
+  });
+});
+
+describe("the forced search skips a ply where no puzzle can pass (cycle 9)", () => {
+  test("puzzlePlies keeps exactly the plies at 50% or less after the move", () => {
+    const { game, engine } = loadFixture("EDP5pYum");
+    const facts = gameFacts(game, engine, null, null);
+    const kept = puzzlePlies(facts);
+    expect(kept).toContain(38);
+    for (const [ply, p] of facts.plies.entries())
+      expect(kept.includes(ply)).toBe(p.engine!.after <= PUZZLE_RISK_AFTER);
+    // Every stored forced win that passes the gate is on a kept ply.
+    const { forced } = loadFixture("EDP5pYum");
+    const withForced = gameFacts(game, engine, null, forced!);
+    for (const f of forced!) {
+      const g = puzzleGate(withForced, f);
+      if (f.turns !== null && g.known && g.pass) expect(kept).toContain(f.ply);
+    }
+  });
+
+  test("with no engine scores every ply is searched", () => {
+    const { game } = loadFixture("EDP5pYum");
+    expect(puzzlePlies(gameFacts(game, null, null, null))).toHaveLength(
+      game.moves.length,
+    );
+  });
+
+  test("the line counts the skipped plies, and a skipped ply is never a missed win", () => {
+    const { game, engine, forced } = loadFixture("EDP5pYum");
+    const facts0 = gameFacts(game, engine, null, null);
+    const kept = new Set(puzzlePlies(facts0));
+    const stored = forced!.filter((f) => kept.has(f.ply));
+    const line = forcedWinLine(
+      gameFacts(game, engine, null, stored),
+      seatColorsOf(game),
+    );
+    const skipped = game.moves.length - kept.size;
+    expect(skipped).toBeGreaterThan(0);
+    expect(line).toContain("ply 38 (move 20.");
+    expect(line).toEndWith(
+      `(${kept.size} of ${game.moves.length} plies searched; ${skipped} skipped: the mover stays above 50% after the move, no puzzle (C87))`,
     );
   });
 });
