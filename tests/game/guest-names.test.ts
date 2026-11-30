@@ -209,7 +209,13 @@ describe("naming a seat", () => {
   });
 
   it("promotes a guest once and lets only that account refresh its name", () => {
-    const session = guestHostSession();
+    const browser = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
+    const session = createGameSession({
+      config: CASUAL,
+      matchType: "friend",
+      hostIsPlayer1: true,
+      hostAnonymousId: browser,
+    }).session;
     const beforeConfig = structuredClone(session.config);
     const beforeRating = session.players.host.ratingAtStart;
     const beforeElo = session.players.host.elo;
@@ -225,7 +231,9 @@ describe("naming a seat", () => {
     ).toBe("established");
     expect(session.players.host.displayName).toBe("Alfa");
     expect(session.players.host.authUserId).toBe("auth|alfa");
-    expect(session.players.host.anonymousId).toBeUndefined();
+    // The seat keeps the browser that played it: the account is the owner,
+    // the browser id is only telemetry (game_players.anonymous_id).
+    expect(session.players.host.anonymousId).toBe(browser);
 
     expect(
       reconcileAuthenticatedSeat({

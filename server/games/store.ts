@@ -1620,7 +1620,9 @@ export const reconcileAuthenticatedSeat = (args: {
   const kind = player.authUserId ? "refreshed" : "established";
   player.authUserId = args.authUserId;
   player.displayName = displayName;
-  player.anonymousId = undefined;
+  // The browser id stays: game_players.anonymous_id is written for every
+  // human seat, signed in or not. Nothing reads it to act on a seat (seat and
+  // socket tokens do that), so it gives the browser no hold on this seat.
   player.lastSeenAt = Date.now();
   session.updatedAt = player.lastSeenAt;
   return { kind, player };

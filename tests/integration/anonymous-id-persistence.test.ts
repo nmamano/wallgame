@@ -332,7 +332,7 @@ describe("a finished game", () => {
       WHERE gp.game_id = ${session.id} AND gp.player_role = 'host'`;
     expect(row).toEqual({
       user_id: seededUserId,
-      anonymous_id: null,
+      anonymous_id: HOST_ID,
       display_name: "SignedIn",
       rated: false,
       rating_at_start: null,
