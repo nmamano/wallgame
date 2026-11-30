@@ -35,9 +35,19 @@ sources behind each status.
   JDSherbert credit goes on the video's end card (`Sounds: JDSherbert`,
   `SOUNDS_CREDIT`): the license asks for a credit "somewhere visible in your
   project (credits, description, or readme)", and the end card is that
-  place. A video with no end-card credit must contain no JDSherbert sound
-  (the move clicks, walk ticks, start, end, win and shake): the billboard
-  v-2026-11-26-1, render r4, plays only the meme sounds of its screen video.
+  place. A video with no end-card credit must contain no JDSherbert sound:
+  the billboard v-2026-11-26-1, render r4, plays only the meme sounds of its
+  screen video. The JDSherbert sounds in a render:
+  - the move clicks, the walk ticks and the intro's settle click
+    (`frontend/public/audio`: `pawn.wav`, `wall.wav`), the start and end
+    sounds (`game_start.mp3`, the renderer's fallback when a VS sound is
+    missing, and `game_end.mp3`), the win and the shake (the packs under
+    `assets/audio/`);
+  - the "current" style VS stamp `assets/stings/vs-b-riser.wav`: its hit is
+    `wall.wav` pitched down (`make-stings.mjs`).
+
+  No meme sound (`assets/meme-sounds/`, `meme-sounds.md`) is JDSherbert's
+  (Director Rewriter, meme cycle 10, 2026-11-30).
 
 ## Uppbeat (Tea For Two, A Legend, Skippy)
 
