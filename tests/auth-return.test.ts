@@ -4,14 +4,15 @@
  *
  * No database and no Kinde call: /api/login and /api/register only build the
  * Kinde URL (see logout.test.ts for the same harness). The callback itself
- * needs a real Kinde code, so its one new line is covered through
- * `takeReturnPath` on a bare Hono app.
+ * needs a real Kinde code, so its two lines are covered through
+ * `takeReturnPath` and `markSignedIn` on a bare Hono app.
  */
 
 import { describe, it, expect, beforeAll } from "bun:test";
 import { Hono } from "hono";
-import { SIGNUP_GUEST_GAMES_COOKIE } from "../shared/contracts/user";
+import { LINK_GUEST_GAMES_COOKIE } from "../shared/contracts/user";
 import {
+  markSignedIn,
   RETURN_COOKIE,
   safeReturnPath,
   takeReturnPath,
@@ -102,26 +103,35 @@ describe("/api/register and /api/login keep the return path", () => {
   }
 });
 
-describe("the sign-up mark (the guest-game link)", () => {
-  const signupCookie = (response: Response) =>
+describe("the guest-game link cookie", () => {
+  const linkCookie = (response: Response) =>
     response.headers
       .getSetCookie()
-      .find((line) => line.startsWith(`${SIGNUP_GUEST_GAMES_COOKIE}=`));
+      .find((line) => line.startsWith(`${LINK_GUEST_GAMES_COOKIE}=`));
 
-  it("/api/register sets it, readable by the page, for 30 minutes", async () => {
-    const response = await createApp().app.request("/api/register");
-    const cookie = signupCookie(response);
-    expect(cookie).toContain(`${SIGNUP_GUEST_GAMES_COOKIE}=1`);
-    expect(cookie).toMatch(/Max-Age=1800/);
+  it("is set after a sign-in, readable by the page, for 10 minutes", async () => {
+    // The callback's call, on a bare app: the real callback needs a Kinde code.
+    const app = new Hono().get("/cb", (c) => {
+      markSignedIn(c);
+      return c.redirect(takeReturnPath(c));
+    });
+    const cookie = linkCookie(await app.request("/cb"));
+    expect(cookie).toContain(`${LINK_GUEST_GAMES_COOKIE}=1`);
+    expect(cookie).toMatch(/Max-Age=600/);
     expect(cookie).not.toMatch(/HttpOnly/);
   });
 
-  it("/api/login clears it: a log-in links nothing", async () => {
-    const response = await createApp().app.request("/api/login", {
-      headers: { cookie: `${SIGNUP_GUEST_GAMES_COOKIE}=1` },
+  // The server decides on the account's age, so neither start of the flow
+  // touches it. A stray /api/login after a sign-up used to clear the old
+  // sign-up mark and lose the link (2026-11-30).
+  for (const route of ["/api/login", "/api/register"]) {
+    it(`${route} leaves it alone`, async () => {
+      const response = await createApp().app.request(route, {
+        headers: { cookie: `${LINK_GUEST_GAMES_COOKIE}=1` },
+      });
+      expect(linkCookie(response)).toBeUndefined();
     });
-    expect(signupCookie(response)).toMatch(/Max-Age=0/i);
-  });
+  }
 });
 
 describe("the callback's destination", () => {

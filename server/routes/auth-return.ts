@@ -1,6 +1,9 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { SIGNUP_GUEST_GAMES_COOKIE } from "../../shared/contracts/user";
+import {
+  LINK_GUEST_GAMES_COOKIE,
+  NEW_ACCOUNT_LINK_WINDOW_MS,
+} from "../../shared/contracts/user";
 
 /**
  * Where a player goes after they log in or sign up: back to the page they
@@ -78,29 +81,23 @@ export const takeReturnPath = (c: Context): string => {
 };
 
 /**
- * Marks this browser as signing up, so the page links its guest games once
- * the account is signed in. Readable by the page on purpose: the page must
- * see it to send the anonymous id. It grants nothing on its own; the link
- * still needs the signed-in account and the browser's anonymous id.
+ * Asks the page to send this browser's anonymous id once (task B). Set by
+ * the callback after every sign-in, so a sign-up that starts on Kinde's own
+ * "create account" link, or that a stray /api/login request follows, still
+ * gets it. Readable by the page on purpose: the page must see it to send the
+ * id. It grants nothing: the server links only to a new account.
  */
-export const markSignup = (c: Context): void => {
-  setCookie(c, SIGNUP_GUEST_GAMES_COOKIE, "1", {
+export const markSignedIn = (c: Context): void => {
+  setCookie(c, LINK_GUEST_GAMES_COOKIE, "1", {
     path: "/",
     httpOnly: false,
     secure: process.env.NODE_ENV === "production",
     sameSite: "Lax",
-    maxAge: RETURN_COOKIE_MAX_AGE_S,
+    maxAge: NEW_ACCOUNT_LINK_WINDOW_MS / 1000,
   });
 };
 
-/** A plain log-in links nothing, even after an abandoned sign-up. */
-export const clearSignup = (c: Context): void => {
-  deleteCookie(c, SIGNUP_GUEST_GAMES_COOKIE, { path: "/" });
-};
-
-/** Whether this request comes from a browser that has just signed up. */
-export const takeSignup = (c: Context): boolean => {
-  const signedUp = getCookie(c, SIGNUP_GUEST_GAMES_COOKIE) === "1";
-  clearSignup(c);
-  return signedUp;
+/** The page has sent its id: it does not send it again. */
+export const clearSignedIn = (c: Context): void => {
+  deleteCookie(c, LINK_GUEST_GAMES_COOKIE, { path: "/" });
 };

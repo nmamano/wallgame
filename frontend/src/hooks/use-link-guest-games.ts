@@ -2,29 +2,29 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, userQueryOptions } from "@/lib/api";
 import { getAnonymousId } from "@/lib/anonymous-id";
-import { SIGNUP_GUEST_GAMES_COOKIE } from "../../../shared/contracts/user";
+import { LINK_GUEST_GAMES_COOKIE } from "../../../shared/contracts/user";
 
 /** One request per page load is enough; the server clears the mark. */
 let linkRequested = false;
 
-const hasSignupMark = (): boolean =>
+const hasLinkMark = (): boolean =>
   typeof document !== "undefined" &&
   document.cookie
     .split(";")
-    .some((part) => part.trim() === `${SIGNUP_GUEST_GAMES_COOKIE}=1`);
+    .some((part) => part.trim() === `${LINK_GUEST_GAMES_COOKIE}=1`);
 
 /**
- * After a sign-up, sends this browser's anonymous id once the new account is
- * signed in, so its guest games move to the account (task B). The rule and
- * the write are on the server (POST /api/me/guest-games); this only supplies
- * the id, which lives in localStorage and so cannot reach the callback.
+ * After a sign-in, sends this browser's anonymous id once, so a NEW account
+ * takes its guest games (task B). The rule (is the account new?) and the
+ * write are on the server (POST /api/me/guest-games); this only supplies the
+ * id, which lives in localStorage and so cannot reach the callback.
  */
 export function useLinkGuestGamesAfterSignup(): void {
   const { data } = useQuery(userQueryOptions);
   const signedIn = Boolean(data?.user);
 
   useEffect(() => {
-    if (!signedIn || linkRequested || !hasSignupMark()) return;
+    if (!signedIn || linkRequested || !hasLinkMark()) return;
     const anonymousId = getAnonymousId();
     if (!anonymousId) return;
     linkRequested = true;

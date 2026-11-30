@@ -2,18 +2,17 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { getUserMiddleware, kindeClient, sessionManager } from "../kinde";
 import { ensureUserExists, getUserIdFromKinde } from "../db/user-helpers";
-import { linkGuestGames } from "../db/guest-games";
+import { linkGuestGamesToNewAccount } from "../db/guest-games";
 import {
   linkGuestGamesSchema,
   type LinkGuestGamesResponse,
 } from "../../shared/contracts/user";
 import { createWsOriginCheck } from "../ws-origin";
 import {
-  clearSignup,
-  markSignup,
+  clearSignedIn,
+  markSignedIn,
   rememberReturnPath,
   takeReturnPath,
-  takeSignup,
 } from "./auth-return";
 
 // Logout clears the session, so another site must not be able to trigger it.
@@ -36,13 +35,11 @@ const isAllowedOrigin = createWsOriginCheck(
 export const authRoute = new Hono()
   .get("/login", async (c) => {
     rememberReturnPath(c);
-    clearSignup(c);
     const loginUrl = await kindeClient.login(sessionManager(c));
     return c.redirect(loginUrl.toString());
   })
   .get("/register", async (c) => {
     rememberReturnPath(c);
-    markSignup(c);
     const registerUrl = await kindeClient.register(sessionManager(c));
     return c.redirect(registerUrl.toString());
   })
@@ -80,6 +77,9 @@ export const authRoute = new Hono()
       }
     }
 
+    // The page sends its anonymous id once; the server links only to a new
+    // account (task B).
+    markSignedIn(c);
     // Back to the page the player left (task B), else home.
     return c.redirect(takeReturnPath(c));
   })
@@ -94,14 +94,14 @@ export const authRoute = new Hono()
     // 303: the browser follows with a GET to Kinde, which returns to the site.
     return c.redirect(logoutUrl.toString(), 303);
   })
-  // After a sign-up, the page sends this browser's anonymous id and its guest
-  // games move to the new account (task B). Without the sign-up mark it links
-  // nothing: a log-in to an existing account keeps its history as it was.
+  // After a sign-in, the page sends this browser's anonymous id once, and its
+  // guest games move to the account if the account is new (task B). The
+  // server decides that on the account row (linkGuestGamesToNewAccount), not
+  // on a cookie: a log-in to an existing account keeps its history as it was.
   //
-  // The mark is a convenience; the anonymous id is the secret. Any signed-in
-  // user can set the mark in their own browser, so what keeps another guest's
-  // games safe is that their id (a random UUID) never leaves their browser:
-  // never send it out in a response, a link or a log.
+  // The anonymous id is the secret. What keeps another guest's games safe is
+  // that their id (a random UUID) never leaves their browser: never send it
+  // out in a response, a link or a log.
   .post(
     "/me/guest-games",
     getUserMiddleware,
@@ -110,17 +110,15 @@ export const authRoute = new Hono()
       if (!isAllowedOrigin(c.req.header("origin"))) {
         return c.json({ error: "Forbidden" }, 403);
       }
-      if (!takeSignup(c)) {
-        return c.json<LinkGuestGamesResponse>({ linked: 0 });
-      }
+      clearSignedIn(c);
       const userId = await getUserIdFromKinde(c);
       const { anonymousId } = c.req.valid("json");
-      const linked = await linkGuestGames(userId, anonymousId);
-      console.info("[auth] linked guest games after sign-up", {
+      const result = await linkGuestGamesToNewAccount(userId, anonymousId);
+      console.info("[auth] guest games link after sign-in", {
         userId,
-        linked,
+        ...result,
       });
-      return c.json<LinkGuestGamesResponse>({ linked });
+      return c.json<LinkGuestGamesResponse>({ linked: result.linked });
     },
   )
   .get("/me", async (c) => {
