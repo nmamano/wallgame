@@ -25,8 +25,11 @@
  * committed: this script is deterministic, so the renderer rebuilds the wav on
  * demand and nothing generated has to live in the repository.
  *
- * Built from our own audio plus tones synthesised by ffmpeg. NOTHING IS
- * DOWNLOADED, so there is no licence attached to any of it.
+ * Built from tones synthesised by ffmpeg and the site's wall click
+ * (frontend/public/audio/wall.wav) pitched down for the hit. That click is
+ * JDSherbert's (MUSIC-LICENSES.md), so the riser is a JDSherbert sound too:
+ * it needs the end card's "Sounds: JDSherbert", and a video without that
+ * credit (a weekly special) must not use it.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -202,7 +205,8 @@ writeFileSync(
     {
       ...times,
       script: SCRIPT,
-      builtFrom: "our own audio plus ffmpeg synthesis; nothing downloaded",
+      builtFrom:
+        "ffmpeg synthesis plus wall.wav pitched down (JDSherbert: needs the end-card credit)",
     },
     null,
     2,
