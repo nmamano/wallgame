@@ -933,4 +933,105 @@ describe("a bot request that times out on a silent connection", () => {
     expect(times[2]).toBeLessThan(250);
     bot.drop();
   }, 30000);
+
+  // The first start of a rematch and a reattach (task 9f6f3517): the same race
+  // as 3e7ca1b7, on the rematch path. The bot accepts a rematch offer at once.
+
+  /**
+   * Game 1 (human P1) has one round; the human resigns it and offers a
+   * rematch, and the bot gets the rematch's first start. Seats swap, so the
+   * bot is P1 in the rematch and moves first.
+   */
+  const startRematch = async (
+    clientId: string,
+    userId: string,
+    hangs: (m: CustomBotServerMessage) => boolean,
+  ) => {
+    const bot1 = await openAutoBot(clientId, ["b"]);
+    const game1 = await startGameWithOneRound(userId, `${clientId}:b`);
+    game1.ws.send(JSON.stringify({ type: "resign" }));
+    await game1.waitForState((s) => s.state.status === "finished");
+
+    bot1.hangs = hangs;
+    const started = new Promise<{ newGameId: string; socketToken: string }>(
+      (resolve) => {
+        game1.ws.on("message", (data: Buffer) => {
+          const msg = JSON.parse(data.toString()) as ServerMessage;
+          if (msg.type === "rematch-started" && msg.seat) {
+            resolve({
+              newGameId: msg.newGameId,
+              socketToken: msg.seat.socketToken,
+            });
+          }
+        });
+      },
+    );
+    game1.ws.send(JSON.stringify({ type: "rematch-offer" }));
+    const { newGameId, socketToken } = await started;
+    await bot1.waitFor(
+      (m) => m.type === "start_game_session" && m.bgsId === newGameId,
+    );
+    const human = await openHumanSocket(userId, newGameId, socketToken);
+    game1.close();
+    return { bot1, human, newGameId };
+  };
+
+  it("keeps a rematch when the bot reattaches while its first start is unanswered", async () => {
+    const clientId = "st-rematch-race";
+    const { bot1, human, newGameId } = await startRematch(
+      clientId,
+      "user-st14",
+      hangsOnStart,
+    );
+
+    // The drop and the reattach come before the first start times out.
+    bot1.drop();
+    const bot2 = await openAutoBot(clientId, ["b"]);
+    await bot2.waitFor(
+      (m) => m.type === "start_game_session" && m.bgsId === newGameId,
+    );
+    await sleep(TEST_REQUEST_TIMEOUT_MS + 200);
+    expect(latestState(human).status).toBe("playing");
+
+    // The bot (P1) plays its first move, then the game goes on.
+    await human.waitForState(
+      (s) => s.state.history.length >= 1 && s.state.turn === 2,
+    );
+    await humanMove(human, "---", 3, 2);
+    await human.waitForState(
+      (s) => s.state.history.length >= 3 && s.state.turn === 2,
+    );
+    expect(latestState(human).status).toBe("playing");
+
+    // End the rematch, so no grace forfeit of it runs after the file's
+    // database is gone.
+    human.ws.send(JSON.stringify({ type: "resign" }));
+    await human.waitForState((s) => s.state.status === "finished");
+    human.close();
+    bot2.drop();
+  }, 30000);
+
+  it("still forfeits a rematch whose first start fails for real", async () => {
+    // The engine never answers the rematch's start, and the socket still talks.
+    const clientId = "st-rematch-real";
+    const { bot1, human } = await startRematch(
+      clientId,
+      "user-st15",
+      hangsOnStart,
+    );
+    bot1.ping();
+
+    // Ended at the request timeout with the client still registered: the
+    // start failure resigned the bot. No move was played, so the abort rule
+    // records it as aborted.
+    const ended = await human.waitForState(
+      (s) => s.state.status === "finished" || s.state.status === "aborted",
+      TEST_REQUEST_TIMEOUT_MS + 1500,
+    );
+    expect(ended.state.result?.reason).toBe("aborted");
+    expect(await listBotIds("standard")).toContain(`${clientId}:b`);
+
+    human.close();
+    bot1.drop();
+  }, 30000);
 });

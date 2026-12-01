@@ -184,41 +184,6 @@ const buildBgsConfig = (session: GameSession): BgsConfig => {
 };
 
 /**
- * Start a Bot Game Session for a bot player.
- * Called when a game is created with a bot participant.
- */
-const startBotGameSession = async (
-  botCompositeId: string,
-  session: GameSession,
-): Promise<boolean> => {
-  const bgsId = session.id; // Use gameId as bgsId
-  const config = buildBgsConfig(session);
-
-  try {
-    await startBgsSession(
-      botCompositeId,
-      bgsId,
-      session.id,
-      config,
-      gamePurpose(session, botCompositeId),
-    );
-    logLine("[ws] BGS started for bot game", {
-      gameId: session.id,
-      bgsId,
-      botCompositeId,
-    });
-    return true;
-  } catch (error) {
-    console.error("[ws] failed to start BGS", {
-      error,
-      gameId: session.id,
-      botCompositeId,
-    });
-    return false;
-  }
-};
-
-/**
  * Get the initial evaluation for a bot game session.
  * Called after BGS is started to get the first position evaluation.
  */
@@ -351,48 +316,6 @@ const resignBotOnFailure = async (
     state: getSerializedState(session.id),
   });
   sendMatchStatus(session.id);
-};
-
-/**
- * Initialize BGS for a bot game and get initial evaluation.
- * Called when a game with a bot starts.
- */
-const initializeBotGameSession = async (
-  session: GameSession,
-  botPlayer: SessionPlayer,
-): Promise<boolean> => {
-  if (!botPlayer.botCompositeId) return false;
-
-  // Start BGS
-  const success = await startBotGameSession(botPlayer.botCompositeId, session);
-  if (!success) {
-    return false;
-  }
-
-  // Get initial evaluation (ply 0)
-  const initialEval = await getInitialEvaluation(
-    botPlayer.botCompositeId,
-    session.id,
-  );
-
-  if (!initialEval) {
-    // Clean up and fail
-    try {
-      await endBgsSession(botPlayer.botCompositeId, session.id);
-    } catch {
-      // Ignore cleanup errors
-    }
-    return false;
-  }
-
-  logLine("[ws] BGS initialized with evaluation", {
-    gameId: session.id,
-    ply: initialEval.ply,
-    evaluation: initialEval.evaluation,
-    bestMove: initialEval.bestMove,
-  });
-
-  return true;
 };
 
 /**
@@ -588,10 +511,15 @@ const executeBotTurnV3 = async (sessionId: string): Promise<void> => {
  * call site: the diagnostic question is which MECHANISM was in play, and the
  * three takeback entry points (offer, accept, and the requestTakeback action
  * frame) are one mechanism seen from three frames. "connect" is a new game's
- * first build, with no history yet. Kept short and distinct - these are read
- * as a group-by.
+ * first build, with no history yet; "rematch" is a rematch's first build. Kept
+ * short and distinct - these are read as a group-by.
  */
-export type ResyncTrigger = "takeback" | "reattach" | "lead-in" | "connect";
+export type ResyncTrigger =
+  | "takeback"
+  | "reattach"
+  | "lead-in"
+  | "connect"
+  | "rematch";
 
 /**
  * The one rebuild running for each game. A request that arrives while one runs
@@ -614,7 +542,8 @@ const rebuildOwners = new Map<string, RebuildOwner>();
  * path to heal every active game after a connection drop (the rebuild is
  * idempotent against whatever state the client lost or kept), and to build
  * every new game's first session when its player connects: with the history a
- * puzzle's lead-in gives it before any BGS exists, or with none ("connect").
+ * puzzle's lead-in gives it before any BGS exists, or with none ("connect"),
+ * and when a rematch starts ("rematch").
  *
  * ONE OWNER PER GAME. Rebuilds used to run concurrently, each starting with its
  * own End and superseding the others by a generation token. But a superseded
@@ -637,7 +566,7 @@ export const resyncBgsFromHistory = (
   /**
    * WHICH CALLER ASKED FOR THIS REBUILD, recorded on any forfeit it causes.
    *
-   * Required, with no default, on purpose. This function has six callers and
+   * Required, with no default, on purpose. This function has seven callers and
    * only three are takebacks, but every failure inside it used to record
    * "...-after-takeback" - a literal, not a measurement. Board task e6c86b8b
    * found seven production forfeits carrying that string with no way to tell a
@@ -878,10 +807,18 @@ const rebuildPass = async (
   }
 };
 
-/** Register bot games for rematch and initialize BGS. */
+/**
+ * Register a new rematch's bot game and build its first session.
+ *
+ * The build goes through the history rebuild, as a new game's first build on
+ * connect does (task 3e7ca1b7), so a bot-client reattach during the rematch's
+ * first start folds into it. A separate first start was cancelled by the
+ * reattach's rebuild and then forfeited the rematch as a failed start (task
+ * 9f6f3517). The rebuild plays the bot's first turn if it is due and resigns
+ * the bot on a real failure.
+ */
 const registerRematchBotGamesV3 = async (
   session: RematchSessionResult["newSession"],
-  startBotTurn: boolean,
 ): Promise<void> => {
   if (session.gameState.status !== "playing") return;
 
@@ -896,8 +833,9 @@ const registerRematchBotGamesV3 = async (
 
   if (!botPlayer?.botCompositeId) return;
 
-  // Skip if BGS already exists (e.g., "already-started" rematch path called us redundantly)
-  if (getBgs(session.id)) return;
+  // The session exists or a rebuild already builds it (an "already-started"
+  // accept after the first one, or the player's connect).
+  if (getBgs(session.id) || getResetPromise(session.id)) return;
 
   const opponent = botPlayer === host ? joiner : host;
 
@@ -909,25 +847,11 @@ const registerRematchBotGamesV3 = async (
     opponent.displayName,
   );
 
-  // Initialize BGS for the new game
-  const success = await initializeBotGameSession(session, botPlayer);
-  if (!success) {
-    console.error("[ws] failed to initialize BGS for rematch", {
-      gameId: session.id,
-      botCompositeId: botPlayer.botCompositeId,
-    });
-    await resignBotOnFailure(
-      session,
-      botPlayer.playerId,
-      "bgs-init-failed-for-rematch",
-    );
-    return;
-  }
-
-  // If it's the bot's turn and we should start, execute the turn
-  if (startBotTurn && session.gameState.turn === botPlayer.playerId) {
-    void executeBotTurnV3(session.id);
-  }
+  logLine("[ws] initializing BGS for rematch", {
+    gameId: session.id,
+    botCompositeId: botPlayer.botCompositeId,
+  });
+  await resyncBgsFromHistory(session.id, botPlayer.botCompositeId, "rematch");
 };
 
 /**
@@ -962,8 +886,8 @@ const initializeBotGameOnStart = async (sessionId: string): Promise<void> => {
   // Check if BGS already exists (e.g., rematch flow already created it, or reconnect)
   const existingBgs = getBgs(sessionId);
   if (existingBgs) {
-    // Only trigger bot turn if BGS is fully idle — no pending request (e.g., initial
-    // evaluation still in-flight from registerRematchBotGamesV3) and no reset in progress.
+    // Only trigger bot turn if BGS is fully idle — no pending request and no
+    // reset in progress.
     if (
       session.gameState.status === "playing" &&
       session.gameState.turn === botPlayer.playerId &&
@@ -1235,12 +1159,9 @@ const ensureRematchSession = (
 } | null => {
   const outcome = acceptRematch({ id: sessionId, playerId });
   if (!outcome) return null;
-  // V3: Initialize BGS and execute the first bot turn on a new rematch; an
-  // existing one only re-registers.
-  void registerRematchBotGamesV3(
-    outcome.result.newSession,
-    outcome.kind === "started",
-  );
+  // V3: build the rematch's bot session and play the bot's first turn if it
+  // is due; a session that exists or is being built is left alone.
+  void registerRematchBotGamesV3(outcome.result.newSession);
   return outcome;
 };
 
