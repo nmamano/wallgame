@@ -964,7 +964,8 @@ describe("bot connection lifecycle", () => {
       humans.push(human);
       await human.waitForState((s) => s.state.status === "playing");
     }
-    expect(startsOf(community)).toBe(limit);
+    // The session start follows the connect asynchronously.
+    await community.waitFor(() => startsOf(community) === limit);
 
     // One game more is refused at creation, with a reason.
     const refused = await playVsBot(

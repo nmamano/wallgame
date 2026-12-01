@@ -584,13 +584,14 @@ const executeBotTurnV3 = async (sessionId: string): Promise<void> => {
 };
 
 /**
- * Why a BGS rebuild was asked for. Three values rather than one per call site:
- * the diagnostic question is which MECHANISM was in play, and the three
- * takeback entry points (offer, accept, and the requestTakeback action frame)
- * are one mechanism seen from three frames. Kept short and distinct - these are
- * read as a group-by.
+ * Why a BGS rebuild was asked for. One value per mechanism rather than one per
+ * call site: the diagnostic question is which MECHANISM was in play, and the
+ * three takeback entry points (offer, accept, and the requestTakeback action
+ * frame) are one mechanism seen from three frames. "connect" is a new game's
+ * first build, with no history yet. Kept short and distinct - these are read
+ * as a group-by.
  */
-export type ResyncTrigger = "takeback" | "reattach" | "lead-in";
+export type ResyncTrigger = "takeback" | "reattach" | "lead-in" | "connect";
 
 /**
  * The one rebuild running for each game. A request that arrives while one runs
@@ -611,8 +612,9 @@ const rebuildOwners = new Map<string, RebuildOwner>();
  *
  * Used when a takeback is accepted in a bot game, by the bot-client reattach
  * path to heal every active game after a connection drop (the rebuild is
- * idempotent against whatever state the client lost or kept), and to build the
- * session for a puzzle whose lead-in gives it history before any BGS exists.
+ * idempotent against whatever state the client lost or kept), and to build
+ * every new game's first session when its player connects: with the history a
+ * puzzle's lead-in gives it before any BGS exists, or with none ("connect").
  *
  * ONE OWNER PER GAME. Rebuilds used to run concurrently, each starting with its
  * own End and superseding the others by a generation token. But a superseded
@@ -635,7 +637,7 @@ export const resyncBgsFromHistory = (
   /**
    * WHICH CALLER ASKED FOR THIS REBUILD, recorded on any forfeit it causes.
    *
-   * Required, with no default, on purpose. This function has five callers and
+   * Required, with no default, on purpose. This function has six callers and
    * only three are takebacks, but every failure inside it used to record
    * "...-after-takeback" - a literal, not a measurement. Board task e6c86b8b
    * found seven production forfeits carrying that string with no way to tell a
@@ -953,6 +955,10 @@ const initializeBotGameOnStart = async (sessionId: string): Promise<void> => {
     return; // Not a bot game
   }
 
+  // A rebuild already owns this game's session (a second connect while the
+  // first start runs, or a reattach): it plays the bot's turn if one is due.
+  if (getResetPromise(sessionId)) return;
+
   // Check if BGS already exists (e.g., rematch flow already created it, or reconnect)
   const existingBgs = getBgs(sessionId);
   if (existingBgs) {
@@ -970,46 +976,25 @@ const initializeBotGameOnStart = async (sessionId: string): Promise<void> => {
     return;
   }
 
-  // S-P1: a puzzle game with a scripted lead-in already has real history
-  // BEFORE any BGS exists. The fresh-init path below assumes ply 0, which
-  // desyncs the engine from the game forever (the sync guard then correctly
-  // refuses every bot turn). Build the session through the history rebuild
-  // instead — it starts the BGS from the authored (pre-position) config,
-  // replays the recorded moves, and resigns the bot on any failure.
-  if (session.gameState.history.length > 0) {
-    console.info("[ws] initializing BGS via history rebuild (lead-in game)", {
-      sessionId,
-      historyLength: session.gameState.history.length,
-      botCompositeId: botPlayer.botCompositeId,
-    });
-    await resyncBgsFromHistory(sessionId, botPlayer.botCompositeId, "lead-in");
-    return;
-  }
-
-  // Initialize BGS for this bot game
+  // Build the session through the history rebuild, also for a game with no
+  // history yet. The rebuild is the one owner of a game's session build: a
+  // newer request (a bot-client reattach, a takeback) folds into it and the
+  // stale pass stands down quietly, where a separate first start used to be
+  // cancelled by the reattach's rebuild and then forfeit the game as a failed
+  // start (game VxSFNGyI, 2026-12-01). It starts the session, gets the first
+  // evaluation, replays the history (S-P1: a puzzle's scripted lead-in is
+  // already in it), plays the bot's turn if one is due, and resigns the bot
+  // on a real failure.
   logLine("[ws] initializing BGS on player connect", {
     sessionId,
     botCompositeId: botPlayer.botCompositeId,
+    historyLength: session.gameState.history.length,
   });
-
-  const success = await initializeBotGameSession(session, botPlayer);
-  if (!success) {
-    console.error("[ws] failed to initialize BGS on connect", {
-      sessionId,
-      botCompositeId: botPlayer.botCompositeId,
-    });
-    await resignBotOnFailure(
-      session,
-      botPlayer.playerId,
-      "bgs-init-failed-on-connect",
-    );
-    return;
-  }
-
-  // If it's the bot's turn, execute the first move
-  if (session.gameState.turn === botPlayer.playerId) {
-    void executeBotTurnV3(sessionId);
-  }
+  await resyncBgsFromHistory(
+    sessionId,
+    botPlayer.botCompositeId,
+    session.gameState.history.length > 0 ? "lead-in" : "connect",
+  );
 };
 
 const ensureAuthorizedPlayer = (

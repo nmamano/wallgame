@@ -821,4 +821,116 @@ describe("a bot request that times out on a silent connection", () => {
     human.close();
     bot1.drop();
   }, 30000);
+
+  // The first start of a new game and a reattach (task 3e7ca1b7). Game
+  // VxSFNGyI (2026-12-01): the first start was sent, the socket died 32 ms
+  // later, and the reattach's rebuild ended the session, which cancelled the
+  // first start; its caller then forfeited the game as a failed start.
+
+  /** A new game: the human connects, the bot gets its first start. */
+  const startNewGame = async (
+    clientId: string,
+    userId: string,
+    hangs: (m: CustomBotServerMessage) => boolean,
+  ) => {
+    const bot1 = await openAutoBot(clientId, ["b"], hangs);
+    const { status, body } = await playVsBot(
+      userId,
+      `${clientId}:b`,
+      gameConfig,
+      true,
+    );
+    expect(status).toBe(201);
+    const play = body as PlayVsBotResponse;
+    const human = await openHumanSocket(userId, play.gameId, play.socketToken);
+    const connectedAt = Date.now();
+    await human.waitForState((s) => s.state.status === "playing");
+    await bot1.waitFor((m) => m.type === "start_game_session");
+    return { bot1, human, startMs: Date.now() - connectedAt };
+  };
+
+  it("keeps a new game when the bot reattaches while its first start is unanswered", async () => {
+    const clientId = "st-first-race";
+    const { bot1, human } = await startNewGame(
+      clientId,
+      "user-st11",
+      hangsOnStart,
+    );
+
+    // The drop and the reattach come before the first start times out.
+    bot1.drop();
+    const bot2 = await openAutoBot(clientId, ["b"]);
+    await bot2.waitFor((m) => m.type === "start_game_session");
+    await sleep(TEST_REQUEST_TIMEOUT_MS + 200);
+    expect(latestState(human).status).toBe("playing");
+
+    await humanMove(human, "---", 3, 1);
+    await human.waitForState(
+      (s) => s.state.history.length >= 2 && s.state.turn === 1,
+    );
+    expect(latestState(human).status).toBe("playing");
+
+    human.close();
+    bot2.drop();
+  }, 30000);
+
+  it("still forfeits a new game whose first start fails for real", async () => {
+    // The engine never answers the start, and the socket still talks.
+    const clientId = "st-first-real";
+    const { bot1, human } = await startNewGame(
+      clientId,
+      "user-st12",
+      hangsOnStart,
+    );
+    bot1.ping();
+
+    // Ended at the request timeout, well before a grace would end, with the
+    // client still registered: the start failure resigned the bot. No move
+    // was played, so the abort rule records it as aborted (no stored row).
+    const ended = await human.waitForState(
+      (s) => s.state.status === "finished" || s.state.status === "aborted",
+      TEST_REQUEST_TIMEOUT_MS + 1500,
+    );
+    expect(ended.state.result?.reason).toBe("aborted");
+    expect(await listBotIds("standard")).toContain(`${clientId}:b`);
+
+    human.close();
+    bot1.drop();
+  }, 30000);
+
+  it("starts a new game's session as fast as before", async () => {
+    // Each start goes through the rebuild now; it must not delay the game.
+    const times: number[] = [];
+    const bot = await openAutoBot("st-first-speed", ["b"]);
+    for (let i = 0; i < 5; i++) {
+      const userId = `user-st13-${i}`;
+      const { status, body } = await playVsBot(
+        userId,
+        "st-first-speed:b",
+        gameConfig,
+        true,
+      );
+      expect(status).toBe(201);
+      const play = body as PlayVsBotResponse;
+      const before = bot.transcript.length;
+      const connectedAt = Date.now();
+      const human = await openHumanSocket(
+        userId,
+        play.gameId,
+        play.socketToken,
+      );
+      await bot.waitFor(
+        (m) =>
+          m.type === "evaluate_position" && bot.transcript.indexOf(m) >= before,
+      );
+      times.push(Date.now() - connectedAt);
+      human.close();
+    }
+    times.sort((a, b) => a - b);
+    console.info(
+      `[bot-12] connect -> first evaluate_position at the bot, ms: ${times.join(", ")} (median ${times[2]})`,
+    );
+    expect(times[2]).toBeLessThan(250);
+    bot.drop();
+  }, 30000);
 });
