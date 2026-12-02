@@ -73,7 +73,11 @@ export function buildRobotsTxt(): string {
 export interface EnabledSavedPuzzle extends SavedPuzzleRef {
   author: string;
   difficulty: number | null;
-  variant: Variant;
+  /**
+   * Null when the row's config has no variant: `config` is jsonb, so nothing
+   * in this query guarantees the key, and a page must not fail over a hint.
+   */
+  variant: Variant | null;
 }
 
 /**
@@ -104,7 +108,7 @@ export async function fetchEnabledSavedPuzzles(): Promise<
       displayName: savedPuzzlesTable.displayName,
       author: savedPuzzlesTable.author,
       difficulty: savedPuzzlesTable.difficulty,
-      variant: sql<Variant>`${savedPuzzlesTable.config}->>'variant'`,
+      variant: sql<Variant | null>`${savedPuzzlesTable.config}->>'variant'`,
     })
     .from(savedPuzzlesTable)
     .where(eq(savedPuzzlesTable.enabled, true))

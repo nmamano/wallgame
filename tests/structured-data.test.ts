@@ -293,6 +293,17 @@ describe("pageHeadForPath: title, description and heading", () => {
     ).toBe("Corner trap by Tim. Variant: Classic.");
   });
 
+  it("leaves out the variant when the row's config has none, and still serves the page", async () => {
+    const head = await pageHeadForPath("/puzzles/7", () =>
+      Promise.resolve([{ ...PUZZLES[1], variant: null }]),
+    );
+    expect(head.meta).toEqual({
+      title: "Puzzle 7 - Wall Game puzzles",
+      description: "Puzzle 7 by Nilo. Difficulty: 4/5.",
+    });
+    expect(head.heading).toBe("Puzzle 7");
+  });
+
   it("gives a puzzle not in the enabled list the generic copy and no heading", async () => {
     const head = await pageHeadForPath("/puzzles/8", load);
     expect(head.meta).toEqual(DEFAULT_PAGE_META);

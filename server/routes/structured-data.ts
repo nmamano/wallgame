@@ -144,7 +144,9 @@ export function savedPuzzlePageMeta(puzzle: EnabledSavedPuzzle): PageMeta {
   const sentences = [
     byline ? `${puzzle.displayName} ${byline}.` : `${puzzle.displayName}.`,
     ...(difficulty ? [`${difficulty}.`] : []),
-    `Variant: ${variantDisplayName(puzzle.variant)}.`,
+    ...(puzzle.variant
+      ? [`Variant: ${variantDisplayName(puzzle.variant)}.`]
+      : []),
   ];
   return {
     title: `${puzzle.displayName} - Wall Game puzzles`,
