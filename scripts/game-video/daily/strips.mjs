@@ -177,6 +177,36 @@ const esc = (text) =>
   String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
+ * The page of the strips: a section per row of `plan`, its lines, then its
+ * four frames with their labels. `src(frame, row, i)` gives each image's
+ * src. No ffmpeg and no Chrome, so a test can read the layout directly.
+ * @param {StripRow[]} plan
+ * @param {(frame: { t: number, label: string }, row: number, i: number) => string} src
+ */
+export const stripsHtml = (plan, src) => {
+  const rows = plan.map(
+    (row, r) => `<section>
+  ${row.lines.map((l, i) => `<p class="l${i}">${esc(l)}</p>`).join("")}
+  <div class="frames">${row.frames
+    .map(
+      (f, i) =>
+        `<figure><img src="${esc(src(f, r, i))}"><figcaption>${esc(f.label)}</figcaption></figure>`,
+    )
+    .join("")}</div>
+</section>`,
+  );
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  body { margin: 0; background: #111; color: #eee; font: 15px sans-serif; width: max-content; }
+  section { padding: 8px; border-bottom: 2px solid #333; }
+  p { margin: 2px 0; } .l0 { font-weight: bold; font-size: 17px; } .l1 { color: #fde68a; }
+  .frames { display: flex; gap: 4px; margin-top: 6px; }
+  figure { margin: 0; width: ${FRAME_WIDTH}px; }
+  img { display: block; width: ${FRAME_WIDTH}px; }
+  figcaption { font-size: 13px; padding: 2px 0; }
+</style></head><body>${rows.join("")}</body></html>`;
+};
+
+/**
  * Writes the strips of `plan` as one PNG at `out`: a row per event, its text
  * above its four frames. ffmpeg only cuts the frames; Chrome lays out the
  * page (the static ffmpeg on this box has no text filter). Throws with
@@ -212,26 +242,7 @@ export const writeStrips = async ({ mp4, plan, out, ffmpeg = "ffmpeg" }) => {
     return `data:image/png;base64,${readFileSync(png).toString("base64")}`;
   };
   try {
-    const rows = plan.map(
-      (row, r) => `<section>
-  ${row.lines.map((l, i) => `<p class="l${i}">${esc(l)}</p>`).join("")}
-  <div class="frames">${row.frames
-    .map(
-      (f, i) =>
-        `<figure><img src="${frame(f.t, `r${r}f${i}.png`)}"><figcaption>${esc(f.label)}</figcaption></figure>`,
-    )
-    .join("")}</div>
-</section>`,
-    );
-    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-  body { margin: 0; background: #111; color: #eee; font: 15px sans-serif; width: max-content; }
-  section { padding: 8px; border-bottom: 2px solid #333; }
-  p { margin: 2px 0; } .l0 { font-weight: bold; font-size: 17px; } .l1 { color: #fde68a; }
-  .frames { display: flex; gap: 4px; margin-top: 6px; }
-  figure { margin: 0; width: ${FRAME_WIDTH}px; }
-  img { display: block; width: ${FRAME_WIDTH}px; }
-  figcaption { font-size: 13px; padding: 2px 0; }
-</style></head><body>${rows.join("")}</body></html>`;
+    const html = stripsHtml(plan, (f, r, i) => frame(f.t, `r${r}f${i}.png`));
     // Loaded here, so the app can import timelineOf without Playwright.
     const { chromium } = await import("playwright-core");
     const browser = await chromium.launch({ executablePath: CHROME });

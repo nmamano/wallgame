@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { clipSoundName } from "../overlay-clips.mjs";
 import { OVERLAYS } from "../overlays.mjs";
-import { stripPlan, timelineOf, writeStrips } from "./strips.mjs";
+import { stripPlan, stripsHtml, timelineOf, writeStrips } from "./strips.mjs";
 import { testTmp } from "../test-tmp";
 
 /** This file's temp dirs, removed after its tests (cb84d862). */
@@ -148,10 +148,33 @@ describe("event strips", () => {
     ]);
   });
 
+  test("the page has a section per event: its lines, then its four frames", () => {
+    const plan = stripPlan(TIMELINE, 45);
+    const html = stripsHtml(plan, (f, r, i) => `r${r}f${i}<${f.t}>`);
+    const sections = html.split("<section>").slice(1);
+    expect(sections).toHaveLength(plan.length);
+    sections.forEach((section, r) => {
+      const srcs = [...section.matchAll(/<img src="([^"]*)">/g)].map(
+        (m) => m[1],
+      );
+      expect(srcs).toEqual(
+        plan[r].frames.map((f, i) => `r${r}f${i}&#60;${f.t}&#62;`),
+      );
+      for (const line of plan[r].lines) {
+        expect(section).toContain(line.replace(/&/g, "&#38;"));
+      }
+      expect(section.indexOf("<p ")).toBeLessThan(section.indexOf("<img "));
+    });
+  });
+
   const CHROME = "/usr/bin/google-chrome";
   const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
+  // The one end-to-end check: ffmpeg cuts the frames and Chrome shoots the
+  // page. One event (four ffmpeg calls) on a small, cheap clip: the layout
+  // per row is the test above. Chrome's first start on a fresh CI runner is
+  // the slow part (2-11 s on GitHub, 2026-12-02).
   test.skipIf(!existsSync(CHROME) || !hasFfmpeg)(
-    "the strips are one PNG with a row per event",
+    "the strips are one PNG, four frames wide",
     async () => {
       const dir = TEST_TMP.dir("strips-test-");
       const mp4 = join(dir, "v.mp4");
@@ -161,29 +184,28 @@ describe("event strips", () => {
         "-f",
         "lavfi",
         "-i",
-        "testsrc=size=360x640:rate=30:duration=3",
+        "testsrc=size=90x160:rate=10:duration=2",
         "-pix_fmt",
         "yuv420p",
+        "-preset",
+        "ultrafast",
         mp4,
       ]);
       const plan = stripPlan(
         {
           moves: [{ ply: 0, at: 1 }],
-          events: [
-            { index: 0, ply: 0, kind: "zoom", start: 0.8, end: 2 },
-            { index: 1, ply: 0, kind: "laugh", start: 2, end: 3 },
-          ],
+          events: [{ index: 0, ply: 0, kind: "zoom", start: 0.8, end: 1.9 }],
           sounds: [],
         },
-        3,
+        2,
       );
       const out = join(dir, "strips.png");
       await writeStrips({ mp4, plan, out });
       const png = readFileSync(out);
       expect(png.subarray(1, 4).toString()).toBe("PNG");
-      // Four 270-wide frames side by side, two rows of 480-high frames.
+      // Four 270-wide frames side by side; a 90x160 clip scales to 480 high.
       expect(png.readUInt32BE(16)).toBeGreaterThanOrEqual(4 * 270);
-      expect(png.readUInt32BE(20)).toBeGreaterThan(2 * 480);
+      expect(png.readUInt32BE(20)).toBeGreaterThan(480);
       rmSync(dir, { recursive: true });
     },
     30_000,
