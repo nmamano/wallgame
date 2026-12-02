@@ -33,6 +33,8 @@ import {
   forcedWinLine,
   missedWinLine,
   PUZZLE_RISK_AFTER,
+  pickMarkLine,
+  pickMarks,
   puzzleGate,
   puzzlePlies,
   paceLine,
@@ -1811,6 +1813,90 @@ describe("the forced search skips a ply where no puzzle can pass (cycle 9)", () 
     expect(line).toContain("ply 38 (move 20.");
     expect(line).toEndWith(
       `(${kept.size} of ${game.moves.length} plies searched; ${skipped} skipped: the mover stays above 50% after the move, no puzzle (C87))`,
+    );
+  });
+});
+
+describe("pick marks: the known pick rules a game fails before any script (cycle 10)", () => {
+  const marksOf = (id: string, withForced = true) => {
+    const { game, engine, deep, forced } = loadFixture(id);
+    const facts = gameFacts(
+      game,
+      engine,
+      deep ?? null,
+      withForced ? (forced ?? null) : null,
+    );
+    return pickMarks(facts, labelGame(facts));
+  };
+
+  test("C83 c6KnUshV: the winner's shown huh 3 plies before the end is out; Nil's seat is a side", () => {
+    const m = marksOf("c6KnUshV");
+    expect(m).toEqual({ winnerHuhAtEnd: [28], noSide: false, puzzles: null });
+    expect(pickMarkLine(m)).toBe(
+      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); puzzle: not searched (--forced)",
+    );
+  });
+
+  test("no approved video of the fixtures is marked out", () => {
+    for (const id of [
+      "Rfk8_nWJ",
+      "AGrQGHWG",
+      "_T3d_YPz",
+      "6eLdTxTn",
+      "KqbeyXIF",
+      "EDP5pYum",
+      "qKeMIIRp",
+    ]) {
+      const m = marksOf(id);
+      expect([id, m.winnerHuhAtEnd, m.noSide]).toEqual([id, [], false]);
+    }
+  });
+
+  test("C87: the puzzle mark lists only the plies that pass the gate", () => {
+    expect(marksOf("EDP5pYum").puzzles).toEqual([38]);
+    expect(marksOf("KqbeyXIF").puzzles).toEqual([]);
+    expect(pickMarkLine(marksOf("EDP5pYum"))).toBe(
+      "Pick marks: no rule fails; puzzle: ply 38 passes (C87)",
+    );
+    expect(pickMarkLine(marksOf("KqbeyXIF"))).toBe(
+      "Pick marks: no rule fails; puzzle: none passes (C87)",
+    );
+  });
+
+  test("C83 (1): two guests have no side to root for; a bot or Nil gives one", () => {
+    const { game, engine } = loadFixture("EDP5pYum");
+    const seats = (names: [string, string], kind: "guest" | "member") =>
+      names.map((name, i) => ({ playerOrder: i + 1, kind, name }));
+    const noSide = (g: SemanticGame) =>
+      pickMarks(
+        gameFacts(g, engine, null, null),
+        labelGame(gameFacts(g, engine, null, null)),
+      ).noSide;
+    expect(
+      noSide({ ...game, seats: seats(["Guest A", "Guest B"], "guest") }),
+    ).toBe(true);
+    expect(
+      noSide({ ...game, seats: seats(["Nil", "Red player"], "member") }),
+    ).toBe(false);
+    expect(noSide(game)).toBe(false);
+  });
+});
+
+describe("a game with every ply skipped says 0 searched, not 'not searched' (VR1 N2, cycle 9)", () => {
+  test("the mover above 50% after every move: 0 of M searched, M skipped", () => {
+    const { game, engine } = loadFixture("EDP5pYum");
+    // Every move leaves its mover at 75%: the chance swings each ply.
+    const swing = {
+      ...engine,
+      evaluationsP1: engine.evaluationsP1.map((_, i) =>
+        i % 2 === 1 ? 0.5 : -0.5,
+      ),
+    };
+    const facts = gameFacts(game, swing, null, []);
+    expect(puzzlePlies(facts)).toEqual([]);
+    const n = game.moves.length;
+    expect(forcedWinLine(facts, seatColorsOf(game))).toBe(
+      `Forced wins: none missed (0 of ${n} plies searched; ${n} skipped: the mover stays above 50% after the move, no puzzle (C87))`,
     );
   });
 });

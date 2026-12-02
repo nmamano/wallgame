@@ -85,6 +85,8 @@ import {
   forcedWinLine,
   missedWinLine,
   paceLine,
+  pickMarkLine,
+  pickMarks,
   puzzlePlies,
   seatColorsOf,
   renderTable,
@@ -297,8 +299,8 @@ const deepOnGpu = async (games: SemanticGame[], dir: string) => {
 const readForced = (dir: string, gameId: string): ForcedWin[] | null => {
   const folder = join(dir, `${gameId}.forced`);
   if (!existsSync(folder)) return null;
-  const found = readdirSync(folder)
-    .filter((f) => f.endsWith(".json"))
+  const files = readdirSync(folder).filter((f) => f.endsWith(".json"));
+  const found = files
     .map(
       (f) =>
         JSON.parse(readFileSync(join(folder, f), "utf8")) as {
@@ -309,7 +311,10 @@ const readForced = (dir: string, gameId: string): ForcedWin[] | null => {
     .filter((x) => x.version === FORCED_VERSION)
     .map((x) => x.result)
     .sort((a, b) => a.ply - b.ply);
-  return found.length > 0 ? found : null;
+  // The folder exists once a search ran, so an empty one means every ply
+  // was skipped (VR1 N2, cycle 9): "0 of M plies searched", never "not
+  // searched". Files of an older version only: not searched (yet).
+  return found.length === 0 && files.length > 0 ? null : found;
 };
 
 /**
@@ -398,9 +403,10 @@ const main = async () => {
       shootTiles(candidate, tiles);
       semantics.seen = checkSeen(semantics, tiles);
     }
+    const marks = pickMarks(facts, labels);
     writeFileSync(
       join(args.out, `${game.gameId}.semantics.json`),
-      JSON.stringify(semantics, null, 1),
+      JSON.stringify({ ...semantics, marks }, null, 1),
     );
     writeFileSync(join(args.out, `${game.gameId}.md`), renderTable(semantics));
     const counts = new Map<string, number>();
@@ -416,6 +422,7 @@ const main = async () => {
       console.log(`  ${missedWinLine(labels.missedWins, seatColorsOf(game))}`);
     if (facts.forced)
       console.log(`  ${forcedWinLine(facts, seatColorsOf(game))}`);
+    console.log(`  ${pickMarkLine(marks)}`);
   }
 };
 

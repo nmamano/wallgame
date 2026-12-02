@@ -55,7 +55,7 @@ import {
   type Pace,
 } from "./labels";
 import type { PlySeen } from "./vision";
-import { TRIVIAL_SHARE, type ForcedWin } from "./forced-win";
+import { COVERED_VARIANTS, TRIVIAL_SHARE, type ForcedWin } from "./forced-win";
 import { siteMove, siteMoveNumber } from "../site-move.mjs";
 import { dailySeatColors } from "../edl.mjs";
 
@@ -888,7 +888,10 @@ export const forcedWinLine = (
 ): string => {
   const forced = facts.forced;
   if (forced === null) return "Forced wins: not searched (--forced)";
-  if (forced.some((f) => !f.covered))
+  if (
+    forced.some((f) => !f.covered) ||
+    !COVERED_VARIANTS.includes(facts.game.variant)
+  )
     return `Forced wins: not covered for ${facts.game.variant}`;
   const names = namesOf(facts);
   const stored = new Set(forced.map((f) => f.ply));
@@ -918,6 +921,84 @@ export const forcedWinLine = (
   return `Forced wins: ${missed.map(one).join("; ")}${tail}`;
 };
 
+/**
+ * Nil's own seat: his games are a source even against another member (C81),
+ * so a game with his seat has a side to root for.
+ */
+export const NIL_SEAT_NAME = "Nil";
+/** C83 (2): a shown huh of the winner this close to the end is out. */
+export const HUH_END_PLIES = 6;
+
+/**
+ * The known pick rules a game fails before any script work (cycle 10, the
+ * C81 week read: twins and the C83 shape cost 2 items and 2 days with no
+ * pick, found only after the script). Exact rules only; a twin of a recent
+ * video (C84) is the Director's read of the one-line story, not a mark.
+ */
+export interface PickMarks {
+  /**
+   * C83 (2), the Director 2026-11-29 (Dm_9w-6c, as c6K and ZKvmC_pT): the
+   * winner's shown huh plies in the last HUH_END_PLIES plies. Any: out.
+   */
+  winnerHuhAtEnd: number[];
+  /** C83 (1): no official bot seat and no Nil seat: no side to root for. */
+  noSide: boolean;
+  /**
+   * C87: the plies whose missed forced win passes the puzzle gate; null when
+   * the forced search did not run.
+   */
+  puzzles: number[] | null;
+}
+
+export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
+  const n = facts.game.moves.length;
+  const winner = facts.winner;
+  const winnerHuhAtEnd =
+    winner === null
+      ? []
+      : labels.plies
+          .filter(
+            (l) =>
+              l.ply >= n - HUH_END_PLIES &&
+              l.mover === winner &&
+              l.huh?.shown === true,
+          )
+          .map((l) => l.ply);
+  const noSide = !facts.game.seats.some(
+    (s) => s.kind === "official bot" || s.name === NIL_SEAT_NAME,
+  );
+  const puzzles =
+    facts.forced === null
+      ? null
+      : facts.forced
+          .filter((f) => {
+            if (f.turns === null || f.playedVerdict === "found") return false;
+            const gate = puzzleGate(facts, f);
+            return gate.known && gate.pass;
+          })
+          .map((f) => f.ply);
+  return { winnerHuhAtEnd, noSide, puzzles };
+};
+
+/** The marks in one line for the report and the CLI. */
+export const pickMarkLine = (m: PickMarks): string => {
+  const out = [
+    ...(m.winnerHuhAtEnd.length > 0
+      ? [
+          `the winner's shown huh at ${m.winnerHuhAtEnd.join(", ")}, near the end (C83)`,
+        ]
+      : []),
+    ...(m.noSide ? ["no bot and no Nil seat, no side to root for (C83)"] : []),
+  ];
+  const puzzle =
+    m.puzzles === null
+      ? "not searched (--forced)"
+      : m.puzzles.length === 0
+        ? "none passes (C87)"
+        : `ply ${m.puzzles.join(", ")} passes (C87)`;
+  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}; puzzle: ${puzzle}`;
+};
+
 const seenCell = (x: PlySeen | undefined) =>
   x === undefined ? "?" : `${x.seen ? "seen" : "NOT seen"}: ${x.reason}`;
 
@@ -940,6 +1021,8 @@ export const renderTable = (s: GameSemantics): string => {
       : missedWinLine(s.labels.missedWins, seatColorsOf(s.facts.game)),
     "",
     forcedWinLine(s.facts, seatColorsOf(s.facts.game)),
+    "",
+    pickMarkLine(pickMarks(s.facts, s.labels)),
     "",
     `https://wallgame.io/game/${game.gameId}  ·  engine: ${s.facts.engineBotId ?? "none"}  ·  move = wallgame.io's move list (N. first player, N... second player); ply = 0-based turn`,
     "",
