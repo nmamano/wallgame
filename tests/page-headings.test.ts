@@ -71,10 +71,33 @@ describe("a page's heading and its first-response <h1>", () => {
     });
   }
 
-  it("/play shows no heading, and its <h1> is the label of its nav button", () => {
-    expect(source("routes/play.tsx")).not.toMatch(/<h1\b/);
+  it("/play renders one hidden <h1> from the table, the label of its nav button", () => {
+    const text = source("routes/play.tsx");
+    expect(text.match(/<h1\b/g)).toHaveLength(1);
+    expect(text).toContain(
+      '<h1 className="sr-only">{PAGE_HEADINGS["/play"]}</h1>',
+    );
     expect(source("components/navigation.tsx")).toContain(
       `{ label: "${PAGE_HEADINGS["/play"]}", href: "/play" }`,
     );
+  });
+
+  /**
+   * A puzzle page's first-response <h1> is the puzzle's name
+   * (server/routes/structured-data.ts). Its states are exclusive, so each
+   * renders one: the name in the puzzle's header, the name hidden while a
+   * card stands in for the puzzle, or the "no longer available" heading when
+   * there is no puzzle (and so no hidden name).
+   */
+  it("/puzzles/<n> renders the puzzle's name as its <h1> in every state that has a puzzle", () => {
+    const text = source("routes/puzzles.$id.tsx");
+    expect(text).toMatch(/<h1[^>]*>\s*\{puzzleName\}\s*<\/h1>/);
+    expect(text).toContain(
+      '{puzzle && <h1 className="sr-only">{puzzle.displayName}</h1>}',
+    );
+    expect(text).toMatch(
+      /<h1[^>]*>\s*This puzzle is no longer available\s*<\/h1>/,
+    );
+    expect(text.match(/<h1\b/g)).toHaveLength(3);
   });
 });

@@ -215,6 +215,11 @@ function PuzzlePage() {
 
   const shell = (children: ReactNode) => (
     <div className="container mx-auto py-12 px-4 max-w-lg">
+      {/* While a card stands in for the puzzle, the page's one H1 is still
+          its name, as in the first response (board 299b63c8); hidden, as the
+          card says what is happening. With no puzzle there is no name, and the
+          "no longer available" card has its own heading. */}
+      {puzzle && <h1 className="sr-only">{puzzle.displayName}</h1>}
       <div className="mb-4">
         <Link
           to="/puzzles"
@@ -552,9 +557,11 @@ function PuzzlePageContent({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-xl font-semibold text-foreground">
+                {/* The page's one H1, the name its first response names too
+                    (server/routes/structured-data.ts, board 299b63c8). */}
+                <h1 className="text-xl font-semibold text-foreground">
                   {puzzleName}
-                </h2>
+                </h1>
                 {/* Difficulty is metadata about the puzzle, not a control, so it
                     belongs with the byline rather than in the button row. It
                     shows the same 1-5 tier as the listing - a player who picked

@@ -33,6 +33,7 @@ import { createGameSession, joinGameSession } from "@/lib/api";
 import { saveGameHandshake, clearGameHandshake } from "@/lib/game-session";
 import { usePlayVsBotMutation } from "@/hooks/use-bots";
 import { isEmbedded, PORTAL_RATED_UNAVAILABLE } from "@/lib/embedded-mode";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/play")({
   component: GameSetup,
@@ -475,6 +476,10 @@ function GameSetup() {
   return (
     <div className={isSmallScreen ? "py-2" : "container mx-auto py-8 px-4"}>
       <div className={isSmallScreen ? "" : "max-w-5xl mx-auto"}>
+        {/* The page shows no heading of its own; this hidden one is the same
+            H1 its first response carries (board 299b63c8), the label of its
+            highlighted nav button. */}
+        <h1 className="sr-only">{PAGE_HEADINGS["/play"]}</h1>
         <Wrapper
           className={
             isSmallScreen ? "" : "border-border/50 bg-card/50 backdrop-blur"
