@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { Hono } from "hono";
 import { SITE_ORIGIN } from "./seo";
-import { pageHeadForPath } from "./structured-data";
+import { pageHeadForPath, type PageHead } from "./structured-data";
 import {
   normalizePath,
   pageMetaForPath,
@@ -84,6 +84,11 @@ export interface HtmlShell {
    * data goes (./structured-data.ts).
    */
   headCloseOffset: number;
+  /**
+   * Where the app's root element opens in the last piece: just after
+   * `<div id="root">`, the one place a page's heading goes.
+   */
+  rootOpenOffset: number;
 }
 
 /** The CSP hash source of each <script> with no src attribute. */
@@ -242,11 +247,13 @@ export function parseHtmlShell(template: string): HtmlShell {
   }
   pieces.push(template.slice(cursor));
 
+  const headClose = locateHeadClose(template, cursor);
   return {
     pieces,
     values: slots.map(({ value, escape }) => ({ value, escape })),
     inlineScriptHashes: inlineScriptHashes(template),
-    headCloseOffset: locateHeadClose(template, cursor) - cursor,
+    headCloseOffset: headClose - cursor,
+    rootOpenOffset: locateRootOpen(template, headClose) - cursor,
   };
 }
 
@@ -267,31 +274,70 @@ function locateHeadClose(template: string, afterLastSlot: number): number {
 }
 
 /**
- * @param path the page's canonical path (./structured-data.ts PageHead), which
- * picks the copy and fills the canonical link, og:url and twitter:url.
- * @param structuredData serialized JSON-LD (./structured-data.ts). When it is
- * absent the document is exactly what it was before structured data existed:
- * no element, not even whitespace, is added.
+ * The one `<div id="root">`, the app's mount point, after `</head>`. Other
+ * attributes may sit on either side of the id, as with the tags above.
  */
-export function renderPageShell(
-  shell: HtmlShell,
-  path: string,
-  structuredData?: string,
-): string {
-  const meta = metaForPath(path);
+function locateRootOpen(template: string, headClose: number): number {
+  const matches = [...template.matchAll(/<div[^>]*\sid="root"[^>]*>/g)];
+  if (matches.length !== 1) {
+    throw new Error(
+      `HTML shell: expected exactly one <div id="root"> in ${SHELL_FILE}, found ${matches.length}.`,
+    );
+  }
+  if (matches[0].index < headClose) {
+    throw new Error(
+      `HTML shell: <div id="root"> in ${SHELL_FILE} comes before </head>.`,
+    );
+  }
+  return matches[0].index + matches[0][0].length;
+}
+
+/**
+ * Visually hidden, the usual screen-reader-only rule, as a style attribute
+ * because the stylesheet may not have loaded (the CSP allows inline styles,
+ * ../content-security-policy.ts).
+ */
+const HIDDEN_STYLE =
+  "position:absolute;width:1px;height:1px;margin:-1px;padding:0;" +
+  "overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
+
+/**
+ * The page's heading for a crawler that does not run JavaScript.
+ *
+ * Inside the app's root, because React replaces the root's children when it
+ * first renders: once the app runs, this element is gone and the page's own
+ * heading, with the same text, is the only `<h1>`. Hidden, so the page looks
+ * exactly as it did before: until the app runs it shows nothing, as before,
+ * and nothing moves when it does.
+ */
+function headingElement(heading: string): string {
+  return `<h1 style="${HIDDEN_STYLE}">${escapeHtmlText(heading)}</h1>`;
+}
+
+/**
+ * @param head what the page says about itself (./structured-data.ts): its
+ * canonical path fills the canonical link, og:url and twitter:url, and its
+ * copy fills the title and descriptions. Its structured data goes just before
+ * `</head>` and its heading just inside the app's root; when either is absent
+ * nothing, not even whitespace, is added in its place.
+ */
+export function renderPageShell(shell: HtmlShell, head: PageHead): string {
+  const meta = { ...head.meta, url: metaForPath(head.canonicalPath).url };
 
   let html = shell.pieces[0];
   shell.values.forEach(({ value, escape }, index) => {
-    const piece = shell.pieces[index + 1];
-    const isLast = index === shell.values.length - 1;
     html += escape(meta[value]);
-    html +=
-      isLast && structuredData !== undefined
-        ? piece.slice(0, shell.headCloseOffset) +
-          `<script type="application/ld+json">${structuredData}</script>` +
-          piece.slice(shell.headCloseOffset)
-        : piece;
+    if (index < shell.values.length - 1) html += shell.pieces[index + 1];
   });
+
+  const last = shell.pieces[shell.pieces.length - 1];
+  html += last.slice(0, shell.headCloseOffset);
+  if (head.structuredData !== undefined) {
+    html += `<script type="application/ld+json">${head.structuredData}</script>`;
+  }
+  html += last.slice(shell.headCloseOffset, shell.rootOpenOffset);
+  if (head.heading !== undefined) html += headingElement(head.heading);
+  html += last.slice(shell.rootOpenOffset);
 
   return html;
 }
@@ -363,10 +409,6 @@ export const registerHtmlShell = (app: Hono, shell: HtmlShell) => {
     }
 
     const head = await pageHeadForPath(c.req.path);
-    return c.body(
-      renderPageShell(shell, head.canonicalPath, head.structuredData),
-      200,
-      headers,
-    );
+    return c.body(renderPageShell(shell, head), 200, headers);
   });
 };

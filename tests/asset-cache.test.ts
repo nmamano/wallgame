@@ -28,7 +28,7 @@ const SHELL = `<!doctype html>
     <meta name="twitter:description" content="d" />
     <title>t</title>
   </head>
-  <body><script type="module" src="/assets/index-AbCd1234.js"></script></body>
+  <body><div id="root"></div><script type="module" src="/assets/index-AbCd1234.js"></script></body>
 </html>
 `;
 

@@ -28,6 +28,7 @@ import type { LiveGameSummary } from "../../../shared/contracts/games";
 import type { LiveGamesServerMessage } from "../../../shared/contracts/websocket-messages";
 import { getBoardSizeBucket } from "../../../shared/domain/past-games";
 import { variantDisplayName } from "../../../shared/domain/game-types";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/live-games")({
   component: LiveGames,
@@ -197,7 +198,7 @@ function LiveGames() {
         className={isSmallScreen ? "py-4 px-3" : "container mx-auto py-8 px-4"}
       >
         <h1 className="text-2xl sm:text-4xl font-serif font-bold tracking-tight text-foreground text-balance mb-4 sm:mb-8">
-          Live Games
+          {PAGE_HEADINGS["/live-games"]}
         </h1>
 
         {/* Filters */}

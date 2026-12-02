@@ -572,7 +572,12 @@ describe("a puzzle page's structured data and canonical path", () => {
         item: `https://wallgame.io/puzzles/${slug}`,
       });
       // Board c69ad0f8: the page's canonical link names the same address.
-      expect((await headFor(path)).canonicalPath).toBe(`/puzzles/${slug}`);
+      const head = await headFor(path);
+      expect(head.canonicalPath).toBe(`/puzzles/${slug}`);
+      // Board 299b63c8: the page's own title and heading, from the same row.
+      expect(head.meta.title).toBe(`${row.displayName} - Wall Game puzzles`);
+      expect(head.meta.description).toStartWith(row.displayName);
+      expect(head.heading).toBe(row.displayName);
     }
   });
 

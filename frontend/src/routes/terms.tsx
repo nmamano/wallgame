@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MarkdownPage } from "@/components/markdown-page";
 import { contactMarkdown } from "@/lib/external-links";
 import { isEmbedded } from "@/lib/embedded-mode";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/terms")({
   component: Terms,
@@ -55,7 +56,7 @@ ${contactMarkdown(embedded)}
 function Terms() {
   return (
     <MarkdownPage
-      title="Terms of Use"
+      title={PAGE_HEADINGS["/terms"]}
       subtitle="The rules for using Wall Game"
       markdown={termsContent(isEmbedded())}
     />

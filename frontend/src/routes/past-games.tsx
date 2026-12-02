@@ -40,6 +40,7 @@ import { PastGamePlayerToken } from "@/components/past-game-player-token";
 import { parsePastGamesNavState } from "@/lib/navigation-state";
 import { useLocalStorageState } from "@/hooks/use-local-storage";
 import { messageFromApiErrorBody } from "@/lib/api-error";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/past-games")({
   component: PastGames,
@@ -146,7 +147,7 @@ function PastGames() {
       >
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-8">
           <h1 className="text-2xl sm:text-4xl font-serif font-bold tracking-tight text-foreground text-balance">
-            Past Games
+            {PAGE_HEADINGS["/past-games"]}
           </h1>
           <div
             className="inline-flex rounded-md border border-border/60 p-0.5"

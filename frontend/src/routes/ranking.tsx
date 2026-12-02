@@ -38,6 +38,7 @@ import type {
 } from "../../../shared/contracts/ranking";
 import { useLocalStorageState } from "@/hooks/use-local-storage";
 import { messageFromApiErrorBody } from "@/lib/api-error";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/ranking")({
   component: Ranking,
@@ -200,7 +201,7 @@ function Ranking() {
         className={isSmallScreen ? "py-4 px-3" : "container mx-auto py-8 px-4"}
       >
         <h1 className="text-2xl sm:text-4xl font-serif font-bold tracking-tight text-foreground mb-4 sm:mb-8 text-balance">
-          Ranking
+          {PAGE_HEADINGS["/ranking"]}
         </h1>
 
         {/* Filters */}

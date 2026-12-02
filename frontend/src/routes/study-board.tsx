@@ -32,6 +32,7 @@ import {
   type PlayerColor,
 } from "@/lib/player-colors";
 import { assetUrl } from "@/lib/asset-url";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/study-board")({
   component: StudyBoard,
@@ -187,7 +188,7 @@ function StudyBoard() {
     <div className="min-h-screen bg-background">
       <div className="container mx-auto py-8 px-4">
         <h1 className="text-4xl font-serif font-bold tracking-tight text-foreground mb-8 text-balance">
-          Study Board
+          {PAGE_HEADINGS["/study-board"]}
         </h1>
 
         <div className="flex flex-col lg:flex-row gap-6 items-start">

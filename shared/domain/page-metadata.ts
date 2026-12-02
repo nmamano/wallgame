@@ -108,6 +108,41 @@ const PAGE_META: Record<(typeof CANONICAL_PATHS)[number], PageMeta> = {
 };
 
 /**
+ * The main heading each canonical page shows, which the server also sends as
+ * the `<h1>` of the first response (server/routes/html-shell.ts): a crawler
+ * that does not run JavaScript reads the same heading a visitor sees. The
+ * pages render their heading from this table, so the two cannot drift.
+ *
+ * The home page is deliberately absent: its first response stays exactly as
+ * Growth set it while its title test reads on (2026-12-02).
+ *
+ * `/play` shows no heading of its own; its text is the navigation label that
+ * leads there, which is what a visitor on that page sees highlighted.
+ */
+export const PAGE_HEADINGS: Record<
+  Exclude<(typeof CANONICAL_PATHS)[number], "/">,
+  string
+> = {
+  "/play": "Play",
+  "/puzzles": "Puzzles",
+  "/learn": "Learn",
+  "/ranking": "Ranking",
+  "/live-games": "Live Games",
+  "/past-games": "Past Games",
+  "/about": "About",
+  "/study-board": "Study Board",
+  "/privacy": "Privacy Policy",
+  "/terms": "Terms of Use",
+};
+
+/** The heading of a canonical page, or undefined for any other path. */
+export function pageHeadingForPath(path: string): string | undefined {
+  return (PAGE_HEADINGS as Record<string, string | undefined>)[
+    normalizePath(path)
+  ];
+}
+
+/**
  * What a path we have no copy for gets: every game, puzzle and campaign level,
  * plus anything that does not resolve at all. Item-specific metadata for those
  * needs the database and is separate work.

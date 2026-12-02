@@ -12,7 +12,9 @@
  *
  * The same puzzle lookup also names the page (board c69ad0f8): a puzzle page
  * opened by its row id gets the numbered address as its canonical link, the
- * address the breadcrumb and the sitemap use.
+ * address the breadcrumb and the sitemap use. It also gives the page its own
+ * title, description and heading (board 299b63c8), so no two puzzles share
+ * the generic copy.
  *
  * Deliberately not here:
  *
@@ -28,14 +30,22 @@
 
 import {
   normalizePath,
+  pageHeadingForPath,
   pageMetaForPath,
+  type PageMeta,
 } from "../../shared/domain/page-metadata";
 import {
   resolveSavedPuzzle,
   savedPuzzlePath,
   type SavedPuzzleRef,
 } from "../../shared/domain/puzzle-links";
-import { fetchEnabledSavedPuzzles, SITE_ORIGIN } from "./seo";
+import { savedPuzzleCredits } from "../../shared/contracts/puzzles";
+import { variantDisplayName } from "../../shared/domain/game-types";
+import {
+  fetchEnabledSavedPuzzles,
+  SITE_ORIGIN,
+  type EnabledSavedPuzzle,
+} from "./seo";
 
 /** The names match the visible navigation (frontend/src/components/navigation.tsx). */
 const HOME_CRUMB = { name: "Wall Game", path: "/" };
@@ -123,7 +133,26 @@ export function serializeJsonLd(data: unknown): string {
  */
 const PUZZLE_LOOKUP_TIMEOUT_MS = 1000;
 
-/** What the first response says about a page beyond its route's fixed copy. */
+/**
+ * A puzzle page's title and description, built only from what the page shows
+ * (Wall Game PM, 2026-12-02): its name, the byline and difficulty of its card,
+ * and the variant the game page names. No other words, so every puzzle reads
+ * as itself and nothing a visitor cannot see is promised.
+ */
+export function savedPuzzlePageMeta(puzzle: EnabledSavedPuzzle): PageMeta {
+  const { byline, difficulty } = savedPuzzleCredits(puzzle);
+  const sentences = [
+    byline ? `${puzzle.displayName} ${byline}.` : `${puzzle.displayName}.`,
+    ...(difficulty ? [`${difficulty}.`] : []),
+    `Variant: ${variantDisplayName(puzzle.variant)}.`,
+  ];
+  return {
+    title: `${puzzle.displayName} - Wall Game puzzles`,
+    description: sentences.join(" "),
+  };
+}
+
+/** What the first response says about a page. */
 export interface PageHead {
   /**
    * The page's own address, for its canonical link and its og:url and
@@ -132,18 +161,38 @@ export interface PageHead {
    * sitemap's URL, whichever slug opened the page.
    */
   canonicalPath: string;
+  /**
+   * The title and description: the route's fixed copy, or a found puzzle's
+   * own (savedPuzzlePageMeta).
+   */
+  meta: PageMeta;
+  /**
+   * The `<h1>` of the first response, the heading the page shows once it
+   * runs. Absent on the home page and on every page outside the sitemap.
+   */
+  heading?: string;
   /** Serialized JSON-LD, absent on a page that carries none. */
   structuredData?: string;
 }
 
+/** The head every page has without a database: its route's fixed copy. */
+export function fixedPageHead(path: string): PageHead {
+  return {
+    canonicalPath: path,
+    meta: pageMetaForPath(path),
+    heading: pageHeadingForPath(path),
+  };
+}
+
 /**
- * The head of a page: its canonical path and its JSON-LD.
+ * The head of a page: its canonical path, title, description, heading and
+ * JSON-LD.
  *
  * Fails OPEN, unlike the sitemap: the page is the product and the markup is a
  * hint to search engines. A database error costs the hint, and a stalled
  * database costs the hint after `timeoutMs`; neither costs the page. On a
- * failed lookup the canonical path stays the path as requested, which is what
- * every page carried before the lookup existed. Only a per-puzzle path ever
+ * failed lookup the page gets what every puzzle page carried before the lookup
+ * existed: the path as requested, the generic copy and no heading. Only a per-puzzle path ever
  * calls `loadPuzzles`, so no other page waits on the database; the home
  * page's block is fixed.
  *
@@ -152,21 +201,22 @@ export interface PageHead {
  */
 export async function pageHeadForPath(
   path: string,
-  loadPuzzles: () => Promise<SavedPuzzleRef[]> = fetchEnabledSavedPuzzles,
+  loadPuzzles: () => Promise<EnabledSavedPuzzle[]> = fetchEnabledSavedPuzzles,
   timeoutMs: number = PUZZLE_LOOKUP_TIMEOUT_MS,
 ): Promise<PageHead> {
+  const fixed = fixedPageHead(path);
   if (normalizePath(path) === "/") {
     return {
-      canonicalPath: path,
+      ...fixed,
       structuredData: serializeJsonLd(homeStructuredData()),
     };
   }
 
   const param = puzzlePageParam(path);
-  if (param === null) return { canonicalPath: path };
+  if (param === null) return fixed;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let puzzles: SavedPuzzleRef[];
+  let puzzles: EnabledSavedPuzzle[];
   try {
     puzzles = await Promise.race([
       loadPuzzles(),
@@ -182,15 +232,19 @@ export async function pageHeadForPath(
       path,
       error,
     });
-    return { canonicalPath: path };
+    return fixed;
   } finally {
     clearTimeout(timer);
   }
 
   const puzzle = resolveSavedPuzzle(puzzles, param);
-  if (!puzzle) return { canonicalPath: path };
+  if (!puzzle) return fixed;
   return {
     canonicalPath: savedPuzzlePath(puzzle),
+    meta: savedPuzzlePageMeta(puzzle),
+    // The name the page shows: in its header on an authored line, and in
+    // "Starting Puzzle 7…" before a bot game opens.
+    heading: puzzle.displayName,
     structuredData: serializeJsonLd(puzzleBreadcrumbList(puzzle)),
   };
 }

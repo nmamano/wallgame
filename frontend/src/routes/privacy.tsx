@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MarkdownPage } from "@/components/markdown-page";
 import { contactMarkdown } from "@/lib/external-links";
 import { isEmbedded } from "@/lib/embedded-mode";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/privacy")({
   component: Privacy,
@@ -89,7 +90,7 @@ ${contactMarkdown(embedded)}
 function Privacy() {
   return (
     <MarkdownPage
-      title="Privacy Policy"
+      title={PAGE_HEADINGS["/privacy"]}
       subtitle="What data Wall Game keeps, and why"
       markdown={privacyContent(isEmbedded())}
     />

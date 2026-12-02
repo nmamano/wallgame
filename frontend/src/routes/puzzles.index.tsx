@@ -39,9 +39,12 @@ import {
 } from "@/lib/puzzle-sort";
 import {
   SYNTHETIC_AUTHOR,
+  savedPuzzleCredits,
   type PuzzleVoteState,
   type SavedPuzzle,
 } from "../../../shared/contracts/puzzles";
+
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/puzzles/")({
   /**
@@ -243,7 +246,7 @@ function Puzzles() {
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <div className="mb-8">
         <h1 className="text-4xl font-serif font-bold tracking-tight text-foreground mb-4 text-balance">
-          Puzzles
+          {PAGE_HEADINGS["/puzzles"]}
         </h1>
         <p className="text-lg text-muted-foreground leading-relaxed">
           Sharpen your tactical skills.
@@ -467,24 +470,17 @@ function PuzzlesSection() {
    */
   const renderCard = (puzzle: SavedPuzzle) => {
     const authored = puzzle.author !== SYNTHETIC_AUTHOR;
+    const credits = savedPuzzleCredits(puzzle);
     const completed = isPuzzleCompleted(puzzle.id);
     const playback = playbackFor(puzzle);
     return (
       <PuzzleCard
         key={puzzle.id}
         title={puzzle.displayName}
-        // "by synthetic" on every generated card is noise; a byline is worth
-        // showing only when a person is behind it.
-        subtitle={authored ? `by ${puzzle.author}` : undefined}
-        // Generated puzzles show NO difficulty (Nil, 2026-08-04). The
-        // pipeline does not produce one, so today the column is null for all
-        // of them — the author test is here so a stray value could never
-        // surface a number nobody stands behind.
-        badge={
-          authored && puzzle.difficulty !== null
-            ? `Difficulty: ${puzzle.difficulty}/5`
-            : undefined
-        }
+        // A byline and a difficulty only when a person is behind the puzzle
+        // (savedPuzzleCredits says why).
+        subtitle={credits.byline}
+        badge={credits.difficulty}
         completed={completed}
         actionLabel={puzzleActionLabel(completed)}
         // Also pending while we do not yet know who can play this puzzle: a

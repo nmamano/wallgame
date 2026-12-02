@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MarkdownPage } from "@/components/markdown-page";
 import { DISCORD_INVITE_URL } from "@/lib/external-links";
 import { isEmbedded } from "@/lib/embedded-mode";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/about")({
   component: About,
@@ -59,7 +60,7 @@ The game is inspired by classic strategy games like ${
 function About() {
   return (
     <MarkdownPage
-      title="About"
+      title={PAGE_HEADINGS["/about"]}
       subtitle="What is Wall Game?"
       markdown={aboutContent(isEmbedded())}
     />

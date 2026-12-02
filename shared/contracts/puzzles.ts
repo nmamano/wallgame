@@ -78,6 +78,29 @@ export const puzzleDifficultySchema = z.number().int().min(1).max(5).nullable();
  */
 export const SYNTHETIC_AUTHOR = "synthetic";
 
+/**
+ * What a puzzle shows about who made it and how hard it is: the byline and the
+ * difficulty badge of its listing card. Generated puzzles show neither (Nil,
+ * 2026-08-04): "by synthetic" is noise, and the pipeline produces no
+ * difficulty, so the author test also keeps a stray value from surfacing a
+ * number nobody stands behind. One rule for the card and for the puzzle
+ * page's first response (shared/domain/page-metadata.ts), so a crawler reads
+ * what a visitor sees.
+ */
+export function savedPuzzleCredits(puzzle: {
+  author: string;
+  difficulty: number | null;
+}): { byline?: string; difficulty?: string } {
+  if (puzzle.author === SYNTHETIC_AUTHOR) return {};
+  return {
+    byline: `by ${puzzle.author}`,
+    difficulty:
+      puzzle.difficulty === null
+        ? undefined
+        : `Difficulty: ${puzzle.difficulty}/5`,
+  };
+}
+
 const savedPuzzleRowBase = z.object({
   id: nonempty,
   displayName: nonempty,

@@ -18,9 +18,11 @@ import {
 // titles; the server composes it with the origin rather than owning it.
 import { normalizePath } from "../shared/domain/page-metadata";
 import {
+  fixedPageHead,
   homeStructuredData,
   serializeJsonLd,
 } from "../server/routes/structured-data";
+import { CANONICAL_PATHS, PAGE_HEADINGS } from "../shared/domain/page-metadata";
 
 let createApp: typeof import("../server/app").createApp;
 
@@ -59,7 +61,9 @@ const FIXTURE = `<!doctype html>
     />
     <title>Original title</title>
   </head>
-  <body></body>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>
 `;
 
@@ -212,6 +216,8 @@ const ALL_MARKERS: { label: string; pattern: RegExp }[] = [
   { label: "twitter:url", pattern: /<meta[^>]*\sname="twitter:url"[^>]*>/ },
   // Not a value but the place structured data goes (./structured-data.test.ts).
   { label: "</head>", pattern: /<\/head>/ },
+  // Not a value but the place the heading goes.
+  { label: '<div id="root">', pattern: /<div id="root">/ },
 ];
 
 describe("parseHtmlShell", () => {
@@ -239,9 +245,12 @@ describe("parseHtmlShell", () => {
 <meta content="Original social title" name="twitter:title" />
 <meta content="Original description." name="twitter:description" />
 <meta content="https://wallgame.io/" name="twitter:url" />
-<title>Original title</title></head></html>`;
+<title>Original title</title></head><body><div id="root"></div></body></html>`;
 
-    const html = renderPageShell(parseHtmlShell(reordered), "/puzzles");
+    const html = renderPageShell(
+      parseHtmlShell(reordered),
+      fixedPageHead("/puzzles"),
+    );
 
     // Asserted against the raw bytes rather than through readMetadata, whose
     // own patterns expect the identifying attribute first - which is the point.
@@ -261,6 +270,15 @@ describe("parseHtmlShell", () => {
     );
 
     expect(() => parseHtmlShell(duplicated)).toThrow(/expected exactly one/);
+  });
+
+  it("refuses an app root that comes before </head>", () => {
+    const early = FIXTURE.replace('<div id="root"></div>', "").replace(
+      "<title>",
+      '<div id="root"></div><title>',
+    );
+
+    expect(() => parseHtmlShell(early)).toThrow(/comes before <\/head>/);
   });
 
   it("refuses a </head> that comes before a rewritten value", () => {
@@ -286,7 +304,9 @@ describe("renderPageShell", () => {
   it("rewrites all nine values for a known page", () => {
     const shell = parseHtmlShell(FIXTURE);
 
-    const metadata = readMetadata(renderPageShell(shell, "/puzzles"));
+    const metadata = readMetadata(
+      renderPageShell(shell, fixedPageHead("/puzzles")),
+    );
     const expected = metaForPath("/puzzles");
 
     expect(metadata.title).toBe(expected.title);
@@ -303,7 +323,7 @@ describe("renderPageShell", () => {
   it("leaves the rest of the document alone", () => {
     const shell = parseHtmlShell(FIXTURE);
 
-    const html = renderPageShell(shell, "/play");
+    const html = renderPageShell(shell, fixedPageHead("/play"));
 
     expect(html).toStartWith("<!doctype html>");
     expect(html).toContain('<meta property="og:type" content="website" />');
@@ -315,11 +335,41 @@ describe("renderPageShell", () => {
     const shell = parseHtmlShell(FIXTURE);
     const script = '<script type="application/ld+json">{"a":1}</script>';
 
-    const html = renderPageShell(shell, "/puzzles/7", '{"a":1}');
+    const head = fixedPageHead("/puzzles/7");
+
+    const html = renderPageShell(shell, { ...head, structuredData: '{"a":1}' });
 
     expect(html).toContain(`${script}</head>`);
     expect(html.split(script)).toHaveLength(2);
-    expect(html.replace(script, "")).toBe(renderPageShell(shell, "/puzzles/7"));
+    expect(html.replace(script, "")).toBe(renderPageShell(shell, head));
+  });
+
+  it("puts the heading just inside the app root, hidden, and changes nothing else", () => {
+    const shell = parseHtmlShell(FIXTURE);
+    const head = fixedPageHead("/terms");
+
+    const html = renderPageShell(shell, head);
+
+    const heading =
+      /<div id="root">(<h1 style="([^"]*)">([^<]*)<\/h1>)<\/div>/.exec(html);
+    expect(heading?.[3]).toBe("Terms of Use");
+    // Hidden until React replaces the root's children: nothing shows, so
+    // nothing moves when the app's own heading takes its place.
+    expect(heading?.[2]).toContain("position:absolute");
+    expect(heading?.[2]).toContain("clip:rect(0,0,0,0)");
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html.replace(heading![1], "")).toBe(
+      renderPageShell(shell, { ...head, heading: undefined }),
+    );
+  });
+
+  it("escapes a heading as text", () => {
+    const html = renderPageShell(parseHtmlShell(FIXTURE), {
+      ...fixedPageHead("/puzzles/7"),
+      heading: "Tom & Jerry <b>",
+    });
+
+    expect(html).toContain(">Tom &amp; Jerry &lt;b&gt;</h1>");
   });
 
   it("escapes a title as text and an attribute as an attribute", () => {
@@ -471,7 +521,7 @@ describe("the served document", () => {
 
     for (const path of ["/play", "/puzzles", "/learn", "/game/abc123"]) {
       const html = await (await app.request(path)).text();
-      expect(html).toBe(renderPageShell(shell, path));
+      expect(html).toBe(renderPageShell(shell, fixedPageHead(path)));
       expect(html).not.toContain("application/ld+json");
     }
   });
@@ -490,6 +540,22 @@ describe("the served document", () => {
       expect(quiet).toHaveBeenCalled();
     } finally {
       quiet.mockRestore();
+    }
+  });
+
+  /**
+   * Board 299b63c8 (Bing, 2026-12-02: "H1 tag missing" on every indexed
+   * page). The home page keeps its first response as Growth set it.
+   */
+  it("gives every sitemap page but the home page one heading", async () => {
+    const { app } = createApp({ htmlShell: parseHtmlShell(FIXTURE) });
+
+    for (const path of CANONICAL_PATHS) {
+      const html = await (await app.request(path)).text();
+      const headings = [...html.matchAll(/<h1[^>]*>([^<]*)<\/h1>/g)].map(
+        ([, text]) => text,
+      );
+      expect(headings).toEqual(path === "/" ? [] : [PAGE_HEADINGS[path]]);
     }
   });
 

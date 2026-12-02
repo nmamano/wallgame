@@ -11,6 +11,7 @@ import { RuleGuide } from "@/components/rule-guide";
 import { resolvePlayerColorPair } from "@/lib/player-colors";
 import { helpRuleVariants } from "../../../shared/domain/variant-rules";
 import { variantDisplayName } from "../../../shared/domain/game-types";
+import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 const rulesContent = `
 The Wall Game is a two-player, turn-based, strategy board game played on a rectangular grid. Each player controls a cat and a mouse, and the goal is to catch the opponent's mouse before they catch yours.
@@ -144,7 +145,7 @@ function Learn() {
         <div className="max-w-3xl mx-auto">
           <div className="space-y-2 mb-8">
             <h1 className="text-4xl font-serif font-bold tracking-tight text-foreground text-balance">
-              Learn
+              {PAGE_HEADINGS["/learn"]}
             </h1>
             <p className="text-lg text-muted-foreground">
               Rules, notation, and game variants

@@ -1,6 +1,7 @@
 /**
  * Board 456de365: the BreadcrumbList on a puzzle page. Board c69ad0f8: the
- * canonical path the same lookup gives the page.
+ * canonical path the same lookup gives the page. Board 299b63c8: its title,
+ * description and heading.
  *
  * No database: the puzzle list is passed in, which is also how the
  * database-fault case is reached. tests/integration/puzzle-votes.test.ts runs
@@ -14,13 +15,36 @@ import {
   pageHeadForPath,
   serializeJsonLd,
 } from "../server/routes/structured-data";
-import type { SavedPuzzleRef } from "../shared/domain/puzzle-links";
-import { pageMetaForPath } from "../shared/domain/page-metadata";
+import type { EnabledSavedPuzzle } from "../server/routes/seo";
+import {
+  CANONICAL_PATHS,
+  DEFAULT_PAGE_META,
+  PAGE_HEADINGS,
+  pageMetaForPath,
+} from "../shared/domain/page-metadata";
 
-const PUZZLES: SavedPuzzleRef[] = [
-  { id: "rowid-one", displayName: "Puzzle 1" },
-  { id: "rowid-seven", displayName: "Puzzle 7" },
-  { id: "rowid-unnumbered", displayName: "Corner trap" },
+const PUZZLES: EnabledSavedPuzzle[] = [
+  {
+    id: "rowid-one",
+    displayName: "Puzzle 1",
+    author: "synthetic",
+    difficulty: null,
+    variant: "standard",
+  },
+  {
+    id: "rowid-seven",
+    displayName: "Puzzle 7",
+    author: "Nilo",
+    difficulty: 4,
+    variant: "classic",
+  },
+  {
+    id: "rowid-unnumbered",
+    displayName: "Corner trap",
+    author: "Tim",
+    difficulty: null,
+    variant: "classic",
+  },
 ];
 
 const load = () => Promise.resolve(PUZZLES);
@@ -178,7 +202,7 @@ describe("pageHeadForPath: structured data", () => {
       const started = performance.now();
       const json = await structuredDataForPath(
         "/puzzles/7",
-        () => new Promise<SavedPuzzleRef[]>(() => undefined),
+        () => new Promise<EnabledSavedPuzzle[]>(() => undefined),
         20,
       );
       expect(json).toBeUndefined();
@@ -243,5 +267,59 @@ describe("pageHeadForPath: canonical path", () => {
     } finally {
       quiet.mockRestore();
     }
+  });
+});
+
+describe("pageHeadForPath: title, description and heading", () => {
+  it("builds a puzzle's copy only from what its page shows", async () => {
+    const seven = await pageHeadForPath("/puzzles/rowid-seven", load);
+    expect(seven.meta).toEqual({
+      title: "Puzzle 7 - Wall Game puzzles",
+      description: "Puzzle 7 by Nilo. Difficulty: 4/5. Variant: Classic.",
+    });
+    expect(seven.heading).toBe("Puzzle 7");
+
+    // A generated puzzle shows no byline and no difficulty on its card.
+    const one = await pageHeadForPath("/puzzles/1", load);
+    expect(one.meta).toEqual({
+      title: "Puzzle 1 - Wall Game puzzles",
+      description: "Puzzle 1. Variant: Standard.",
+    });
+
+    // An authored puzzle with no difficulty shows its byline only.
+    expect(
+      (await pageHeadForPath("/puzzles/rowid-unnumbered", load)).meta
+        .description,
+    ).toBe("Corner trap by Tim. Variant: Classic.");
+  });
+
+  it("gives a puzzle not in the enabled list the generic copy and no heading", async () => {
+    const head = await pageHeadForPath("/puzzles/8", load);
+    expect(head.meta).toEqual(DEFAULT_PAGE_META);
+    expect(head.heading).toBeUndefined();
+  });
+
+  it("gives the generic copy and no heading when the database fails", async () => {
+    const quiet = spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const head = await pageHeadForPath("/puzzles/7", () =>
+        Promise.reject(new Error("connection refused")),
+      );
+      expect(head.meta).toEqual(DEFAULT_PAGE_META);
+      expect(head.heading).toBeUndefined();
+    } finally {
+      quiet.mockRestore();
+    }
+  });
+
+  it("gives every sitemap page but the home page its heading, and the route's copy", async () => {
+    for (const path of CANONICAL_PATHS) {
+      const head = await pageHeadForPath(path, load);
+      expect(head.meta).toEqual(pageMetaForPath(path));
+      expect(head.heading).toBe(path === "/" ? undefined : PAGE_HEADINGS[path]);
+    }
+    expect((await pageHeadForPath("/game/abc123", load)).heading).toBe(
+      undefined,
+    );
   });
 });

@@ -19,6 +19,7 @@ import {
   savedPuzzlePath,
   type SavedPuzzleRef,
 } from "../../shared/domain/puzzle-links";
+import type { Variant } from "../../shared/domain/game-types";
 
 /**
  * Sitemap entries have to be absolute, so the origin is written down once here.
@@ -64,6 +65,18 @@ export function buildRobotsTxt(): string {
 }
 
 /**
+ * What a puzzle's page shows about it before any game starts: its name, its
+ * byline and difficulty (savedPuzzleCredits), and its variant, which the game
+ * page names. The puzzle page's first response is built from these and
+ * nothing else (./structured-data.ts).
+ */
+export interface EnabledSavedPuzzle extends SavedPuzzleRef {
+  author: string;
+  difficulty: number | null;
+  variant: Variant;
+}
+
+/**
  * Every puzzle a stranger can open, in listing order.
  *
  * `enabled` is the same filter the public listing uses, so a retired puzzle
@@ -71,7 +84,9 @@ export function buildRobotsTxt(): string {
  * (./structured-data.ts) - for the same reason it leaves the page. Both read
  * this one query, so the two cannot disagree about which puzzles exist.
  */
-export async function fetchEnabledSavedPuzzles(): Promise<SavedPuzzleRef[]> {
+export async function fetchEnabledSavedPuzzles(): Promise<
+  EnabledSavedPuzzle[]
+> {
   // Imported HERE rather than at the top of the file, because server/db opens
   // a Postgres pool at import time and demands DATABASE_URL. A top-level
   // import put that demand on every module that builds the app: four test
@@ -81,12 +96,15 @@ export async function fetchEnabledSavedPuzzles(): Promise<SavedPuzzleRef[]> {
   // the request that asked for it.
   const { db } = await import("../db");
   const { savedPuzzlesTable } = await import("../db/schema/saved-puzzles");
-  const { asc, eq } = await import("drizzle-orm");
+  const { asc, eq, sql } = await import("drizzle-orm");
 
   return db
     .select({
       id: savedPuzzlesTable.id,
       displayName: savedPuzzlesTable.displayName,
+      author: savedPuzzlesTable.author,
+      difficulty: savedPuzzlesTable.difficulty,
+      variant: sql<Variant>`${savedPuzzlesTable.config}->>'variant'`,
     })
     .from(savedPuzzlesTable)
     .where(eq(savedPuzzlesTable.enabled, true))
