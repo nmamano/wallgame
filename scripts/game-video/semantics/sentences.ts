@@ -921,11 +921,6 @@ export const forcedWinLine = (
   return `Forced wins: ${missed.map(one).join("; ")}${tail}`;
 };
 
-/**
- * Nil's own seat: his games are a source even against another member (C81),
- * so a game with his seat has a side to root for.
- */
-export const NIL_SEAT_NAME = "Nil";
 /** C83 (2): a shown huh of the winner this close to the end is out. */
 export const HUH_END_PLIES = 6;
 
@@ -941,7 +936,10 @@ export interface PickMarks {
    * winner's shown huh plies in the last HUH_END_PLIES plies. Any: out.
    */
   winnerHuhAtEnd: number[];
-  /** C83 (1): no official bot seat and no Nil seat: no side to root for. */
+  /**
+   * C83 (1): no official bot seat and no seat of Nil (kind "nil", from his
+   * user id; his games are a source even against a member, C81).
+   */
   noSide: boolean;
   /**
    * C87: the plies whose missed forced win passes the puzzle gate; null when
@@ -965,7 +963,7 @@ export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
           )
           .map((l) => l.ply);
   const noSide = !facts.game.seats.some(
-    (s) => s.kind === "official bot" || s.name === NIL_SEAT_NAME,
+    (s) => s.kind === "official bot" || s.kind === "nil",
   );
   const puzzles =
     facts.forced === null

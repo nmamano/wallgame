@@ -17,6 +17,7 @@ import {
 } from "./facts";
 import { deepCommand } from "./deep-check";
 import type { ForcedWin } from "./forced-win";
+import type { SeatKind } from "../daily-candidates";
 import type { ConfigFile } from "../../../official-custom-bot-client/src/config-schema";
 import {
   countersShow,
@@ -1863,21 +1864,37 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
     );
   });
 
-  test("C83 (1): two guests have no side to root for; a bot or Nil gives one", () => {
+  test("C83 (1): two guests have no side to root for; a bot or Nil's seat (by kind, not name) gives one", () => {
     const { game, engine } = loadFixture("EDP5pYum");
-    const seats = (names: [string, string], kind: "guest" | "member") =>
-      names.map((name, i) => ({ playerOrder: i + 1, kind, name }));
+    const seats = (
+      a: [string, SeatKind],
+      b: [string, SeatKind],
+    ): SemanticGame["seats"] =>
+      [a, b].map(([name, kind], i) => ({ playerOrder: i + 1, kind, name }));
     const noSide = (g: SemanticGame) =>
       pickMarks(
         gameFacts(g, engine, null, null),
         labelGame(gameFacts(g, engine, null, null)),
       ).noSide;
     expect(
-      noSide({ ...game, seats: seats(["Guest A", "Guest B"], "guest") }),
+      noSide({
+        ...game,
+        seats: seats(["Guest A", "guest"], ["Guest B", "guest"]),
+      }),
     ).toBe(true);
     expect(
-      noSide({ ...game, seats: seats(["Nil", "Red player"], "member") }),
+      noSide({
+        ...game,
+        seats: seats(["nil", "nil"], ["Red player", "member"]),
+      }),
     ).toBe(false);
+    // The name alone is not Nil: a member named "Nil" is a member.
+    expect(
+      noSide({
+        ...game,
+        seats: seats(["Nil", "member"], ["Guest B", "guest"]),
+      }),
+    ).toBe(true);
     expect(noSide(game)).toBe(false);
   });
 });
