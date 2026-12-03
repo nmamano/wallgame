@@ -159,8 +159,12 @@ const BUN = ".bun/bin/bun";
 export const WORKERS = 8;
 const DESKTOP_RUN = join(homedir(), "nil/infra/bin/desktop-run");
 
-/** Between two tries of a remote step that failed (ssh dropped). */
-const RETRY_MS = 5_000;
+/**
+ * Between two tries of a remote step that failed (ssh dropped). The env
+ * override is for render-4090-cleanup.test.ts only, which drives the copy
+ * failures through all three tries (as BGS_REQUEST_TIMEOUT_MS on the server).
+ */
+const RETRY_MS = Number(process.env.WALLGAME_RENDER_RETRY_MS) || 5_000;
 const COPY_ATTEMPTS = 3;
 /**
  * One remote wait for the job's end: it checks the meta file every 0.25 s

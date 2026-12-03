@@ -11,8 +11,11 @@
  * render. A preview and a quick look end through the same two calls as a
  * full render (failCleaned, cleanRemote), so they need no case of their own.
  *
- * Slow on purpose: the two cases where scp fails wait out the runner's three
- * copy tries, 5 s apart (COPY_ATTEMPTS, RETRY_MS), about 15 s each.
+ * The two cases where scp fails go through the runner's three copy tries
+ * (COPY_ATTEMPTS). The wait between tries is 5 s in a real run; here it is
+ * RETRY_MS_IN_TEST through the runner's WALLGAME_RENDER_RETRY_MS, which took
+ * those two cases from about 15 s each to well under 1 s (task 2a0b3866).
+ * The fake scp counts its calls, so the cases still show three tries.
  */
 import { describe, expect, test } from "bun:test";
 import {
@@ -26,6 +29,8 @@ import { join } from "node:path";
 import { CAPTURE_CACHE, REMOTE_JOBS } from "./render-4090.mjs";
 import { PAWN_ART_PROBE } from "../capture-cache.mjs";
 import { testTmp } from "../test-tmp";
+
+const RETRY_MS_IN_TEST = 20;
 
 /** This file's temp dirs, removed after its tests (cb84d862). */
 const TEST_TMP = testTmp();
@@ -72,6 +77,7 @@ cd ${remote} && HOME=${remote} PATH=${bin}:$PATH exec bash -c "$cmd"
   script(
     join(bin, "scp"),
     `#!/usr/bin/env bash
+echo scp >> ${t}/scp.log
 dest="\${@: -1}"; code=0; re='${scpFails}'
 for a in "$@"; do
   case "$a" in fakehost:*)
@@ -126,6 +132,7 @@ echo "started job-${UNIT}"
     HOME: local,
     PATH: `${bin}:${process.env.PATH}`,
     WALLGAME_GPU_HOST: "fakehost",
+    WALLGAME_RENDER_RETRY_MS: String(RETRY_MS_IN_TEST),
     TMPDIR: TEST_TMP.root,
   };
   return {
@@ -150,7 +157,11 @@ const runToEnd = async (mode: Mode, scpFails = "") => {
     new Response(p.stdout).text(),
     new Response(p.stderr).text(),
   ]);
-  return { ...job, code, stdout, stderr };
+  const scpCalls = existsSync(join(job.t, "scp.log"))
+    ? readFileSync(join(job.t, "scp.log"), "utf8").split("\n").filter(Boolean)
+        .length
+    : 0;
+  return { ...job, code, stdout, stderr, scpCalls };
 };
 
 describe("render-4090.mjs deletes its folders on the 4090 at every end", () => {
@@ -184,9 +195,11 @@ describe("render-4090.mjs deletes its folders on the 4090 at every end", () => {
     const r = await runToEnd("fail-nolog");
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("could not copy the render log back");
+    // The log copy, all three tries.
+    expect(r.scpCalls).toBe(3);
     expect(existsSync(r.jobDir)).toBe(false);
     expect(existsSync(r.unitDir)).toBe(false);
-  }, 30_000);
+  });
 
   test("desktop-run refuses the job after the send", async () => {
     const r = await runToEnd("start-fail");
@@ -199,9 +212,11 @@ describe("render-4090.mjs deletes its folders on the 4090 at every end", () => {
     const r = await runToEnd("ok-render", "out\\.mp4$");
     expect(r.code).toBe(1);
     expect(r.stderr).toContain(`it stays on the 4090 in `);
+    // The result and log copy once, then the video copy's three tries.
+    expect(r.scpCalls).toBe(4);
     expect(existsSync(join(r.jobDir, "out.mp4"))).toBe(true);
     expect(existsSync(r.unitDir)).toBe(false);
-  }, 30_000);
+  });
 
   test("SIGTERM during the render stops the unit, then deletes", async () => {
     const job = setup("running");
