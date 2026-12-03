@@ -53,6 +53,17 @@ import type {
 // --- Test Harness ---
 // ================================
 
+/**
+ * The server's BGS request timeout in this file, shortened from 10 s (the V3
+ * spec) through its test-only override, as bot-12 does. Read when the server
+ * module loads, so it is set before the import below. The two start-timeout
+ * tests wait 1.5 times this to see what the server does when it fires; at
+ * 10 s those two waits cost 24 s of every CI run (task 2a0b3866). Every other
+ * test here answers each request at once, so none of them comes near it.
+ */
+const TEST_BGS_REQUEST_TIMEOUT_MS = 2_000;
+process.env.BGS_REQUEST_TIMEOUT_MS = String(TEST_BGS_REQUEST_TIMEOUT_MS);
+
 let container: StartedTestContainer | undefined;
 let server: ReturnType<typeof Bun.serve> | null = null;
 let baseUrl: string;
@@ -316,10 +327,10 @@ interface BotSocket {
    * Everything buffered since the last drain, emptied.
    *
    * `waitForMessage` cannot answer two questions these BGS-lifecycle tests
-   * need. It gives up after 5 s, which is shorter than the server's 10 s
-   * BGS_REQUEST_TIMEOUT_MS, so it cannot see a message the server sends when
-   * that timeout fires. And it cannot assert an ABSENCE at all: a test that
-   * needs "no end_game_session was sent here" has nothing to wait for.
+   * need. It fails on the first message of another type, so it cannot collect
+   * what the server sends when a request timeout fires among other messages.
+   * And it cannot assert an ABSENCE at all: a test that needs "no
+   * end_game_session was sent here" has nothing to wait for.
    */
   drainMessages: () => CustomBotServerMessage[];
   sendAttach: (
@@ -1165,33 +1176,24 @@ describe("custom bot WebSocket integration V3", () => {
         "A pawn cannot immediately return to its previous cell",
       );
 
-      // 2. THE ENGINE WAS NEVER ASKED. This is what makes the forfeit
-      //    impossible rather than merely unlikely: no apply_move can fail if no
-      //    apply_move is ever sent. A timeout is the pass; any message arriving
-      //    (an apply_move, or an end_game_session from a resignation) fails with
-      //    a different error, so this cannot pass for the wrong reason.
-      let engineWasAsked: CustomBotServerMessage | null = null;
-      let silence: Error | null = null;
-      try {
-        engineWasAsked = await botSocket.waitForMessage("apply_move");
-      } catch (error) {
-        silence = error as Error;
-      }
-      expect(engineWasAsked).toBeNull();
-      expect(silence?.message).toMatch(/Timeout waiting for "apply_move"/);
-
-      // 3. The session is unharmed: the same seat plays a LEGAL move and the
+      // 2. The session is unharmed: the same seat plays a LEGAL move and the
       //    game goes on. A refusal broadcasts no state of its own, so this is
-      //    what shows the human was not left wedged — and it is the sharper
-      //    assertion anyway, because it pins that the engine IS asked for a
-      //    legal move. The silence above was the illegal move being stopped,
-      //    not a dead socket.
+      //    what shows the human was not left wedged.
       const afterLegal = await humanMove(humanSocket, "Cb3", 3);
       expect(afterLegal.state.status).toBe("playing");
       expect(afterLegal.state.result).toBeUndefined();
       expect(afterLegal.state.history).toHaveLength(1);
       expect(afterLegal.state.turn).toBe(2);
 
+      // 3. THE ENGINE WAS NEVER ASKED about the backtrack. This is what makes
+      //    the forfeit impossible rather than merely unlikely: no apply_move
+      //    can fail if no apply_move is ever sent. The bot socket delivers in
+      //    order, and the backtrack came first, so its apply_move (or an
+      //    end_game_session from a resignation) would arrive BEFORE the legal
+      //    move's: waitForMessage fails on any other message type, and the
+      //    move check fails on an apply_move of the backtrack. The FIRST
+      //    message the engine gets is the legal move. (This used to wait 5 s
+      //    of silence first; the order proves the same, task 2a0b3866.)
       const applied = await botSocket.waitForMessage("apply_move");
       expect(applied.bgsId).toBe(bgsId);
       expect(applied.move).toBe("Cb3");
@@ -1326,8 +1328,9 @@ describe("custom bot WebSocket integration V3", () => {
    * production. It is a correctness fix, not an incident response, which is why
    * the change is one send and not a drain protocol.
    *
-   * These tests use drainMessages rather than waitForMessage because the server
-   * acts at ten seconds and waitForMessage gives up at five.
+   * These tests use drainMessages rather than waitForMessage: they must also
+   * see that NOTHING was sent, which waitForMessage cannot assert. The server
+   * acts at TEST_BGS_REQUEST_TIMEOUT_MS (shortened for this file, see the top).
    */
   const startTimeoutGameConfig: GameConfiguration = {
     timeControl: { initialSeconds: 600, incrementSeconds: 0, preset: "rapid" },
@@ -1372,7 +1375,7 @@ describe("custom bot WebSocket integration V3", () => {
       // The whole fixture: answer NOTHING, so the server's start request times
       // out. A wedged engine is exactly the case that used to leak.
       botSocket.drainMessages();
-      await sleep(12_000);
+      await sleep(TEST_BGS_REQUEST_TIMEOUT_MS * 1.5);
 
       const afterTimeout = botSocket.drainMessages();
       const ends = afterTimeout.filter((m) => m.type === "end_game_session");
@@ -1422,7 +1425,7 @@ describe("custom bot WebSocket integration V3", () => {
       botSocket.sendGameSessionStarted(start.bgsId, true);
 
       // The initial look-ahead must be answered or the game does not stay
-      // healthy: an unanswered evaluate_position times out at ten seconds too,
+      // healthy: an unanswered evaluate_position times out at the same limit,
       // resigns the bot, and ends the game - which sends end_game_session
       // through the ordinary game-end cleanup and would fail this test for a
       // reason that has nothing to do with the change. The first run did
@@ -1432,12 +1435,12 @@ describe("custom bot WebSocket integration V3", () => {
       botSocket.sendEvaluateResponse(initialEval.bgsId, 0, "---", 0.0);
       botSocket.drainMessages();
 
-      // Well past the ten-second BGS timeout, so a server that sent the end
+      // Well past the BGS timeout, so a server that sent the end
       // unconditionally, or that failed to cancel the start timer on success,
       // would have shown it by now. The game is timed with 600 s and at move
       // zero, so neither its clock nor the five-minute unstarted-timed band can
       // end it inside this window either.
-      await sleep(12_000);
+      await sleep(TEST_BGS_REQUEST_TIMEOUT_MS * 1.5);
 
       const seen = botSocket.drainMessages();
       expect(seen.filter((m) => m.type === "end_game_session")).toHaveLength(0);

@@ -174,6 +174,11 @@ jobs:
       # clones a migrated template database inside it), which needs the Docker
       # daemon that ubuntu-latest already provides.
       #
+      # The runner runs 4 test files at a time and starts the slowest first.
+      # One at a time, this step took about 290 s (board task 2a0b3866). When
+      # the suite takes more than 240 s, the runner adds a warning to the run
+      # page with the 5 slowest files.
+      #
       # The reaper (Ryuk) is Testcontainers' cleanup container, and failing to
       # start it aborts the run - which happened on this runner on 2026-08-05
       # ("Failed to connect to Reaper", run 31037300193) and could only ever

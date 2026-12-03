@@ -134,10 +134,76 @@ async function startSharedPostgres(): Promise<{
   return { container, adminUrl, setupMs: performance.now() - startedAt };
 }
 
-async function runTests() {
-  const testFiles = collectTestFiles();
+/**
+ * How many test files run at the same time. Each file has its own process and
+ * its own database, so files do not share state.
+ *
+ * One file at a time, the suite took 468 s on auntie-2 (2026-12-03) and about
+ * 290 s in the CI test step. Most files spend their time waiting (sockets,
+ * timers, child processes), not on the CPU, so 4 files at a time took 96-101 s
+ * on auntie-2 (3 runs, 2026-12-04). GitHub's ubuntu-latest runner has 4 CPUs.
+ *
+ * TEST_WORKERS overrides it, for example TEST_WORKERS=1 to read one file's
+ * output without others mixed in around it.
+ */
+const DEFAULT_WORKERS = 4;
 
-  console.log(`Found ${testFiles.length} test files\n`);
+/**
+ * These files start first. With 4 workers, the suite cannot end before its
+ * slowest file does, so a long file that starts last makes the whole run wait
+ * on it alone. Times are one-file-at-a-time on auntie-2, 2026-12-03/04. All
+ * other files are much shorter. When a new file gets this slow, add it here:
+ * each run prints its 5 slowest files.
+ */
+const START_FIRST = [
+  "scripts/game-video/daily/daily.test.ts", // 48 s
+  "tests/integration/offboard-frame-refused.test.ts", // 27 s
+  "tests/integration/eval-bar.test.ts", // 24 s
+  "tests/integration/bot-12-silent-timeout.test.ts",
+  "official-custom-bot-client/src/engine-failure.test.ts",
+  "tests/integration/bot-7-connection-lifecycle.test.ts",
+];
+
+/**
+ * In GitHub Actions, a suite slower than this adds a warning to the run page,
+ * so the test step does not grow again without anyone seeing it (board task
+ * 2a0b3866: it grew to about 290 s before anyone looked).
+ */
+const SLOW_SUITE_WARNING_SECONDS = 240;
+
+function readWorkerCount(): number {
+  const raw = process.env.TEST_WORKERS;
+  if (raw === undefined || raw === "") return DEFAULT_WORKERS;
+  const workers = Number(raw);
+  if (!Number.isInteger(workers) || workers < 1) {
+    console.error(`TEST_WORKERS must be a whole number of 1 or more: ${raw}`);
+    process.exit(1);
+  }
+  return workers;
+}
+
+/** The START_FIRST files in their order, then all other files A-Z. */
+function orderSlowestFirst(files: string[]): string[] {
+  const present = new Set(files);
+  for (const file of START_FIRST) {
+    if (!present.has(file)) {
+      console.warn(
+        `START_FIRST names ${file}, which is not a test file. Remove it from scripts/run-tests.ts.`,
+      );
+    }
+  }
+  const first = START_FIRST.filter((file) => present.has(file));
+  const firstSet = new Set(first);
+  return [...first, ...files.filter((file) => !firstSet.has(file))];
+}
+
+async function runTests() {
+  const testFiles = orderSlowestFirst(collectTestFiles());
+  const workers = readWorkerCount();
+
+  console.log(
+    `Found ${testFiles.length} test files, running ${workers} at a time\n`,
+  );
 
   const shared = await startSharedPostgres();
   console.log(
@@ -151,49 +217,51 @@ async function runTests() {
   dbTimings.set("shared_setup_ms", shared.setupMs);
   const suiteStartedAt = performance.now();
 
-  for (const file of testFiles) {
-    console.log(`\n${"=".repeat(60)}`);
-    console.log(`Running: ${file}`);
-    console.log("=".repeat(60));
-
+  // A file's output is printed in one piece when the file ends, so output from
+  // files that run at the same time does not mix.
+  const runOne = async (file: string) => {
     const fileStartedAt = performance.now();
-
-    // Run tests and capture output
     const proc = Bun.spawn([process.execPath, "test", file], {
       stdout: "pipe",
       stderr: "pipe",
       env: { ...process.env, [SHARED_PG_URL_ENV]: shared.adminUrl },
     });
-
     const [stdout, stderr] = await Promise.all([
-      proc.stdout ? new Response(proc.stdout).text() : "",
-      proc.stderr ? new Response(proc.stderr).text() : "",
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
     ]);
-
     const exitCode = await proc.exited;
     const elapsedMs = performance.now() - fileStartedAt;
     fileTimes.push({ file, ms: elapsedMs });
     collectDbTimings(dbTimings, stdout);
     collectDbTimings(dbTimings, stderr);
     const elapsed = `${(elapsedMs / 1000).toFixed(1)}s`;
-
     if (exitCode === 0) {
       passed++;
       console.log(`✓ ${file} passed (${elapsed})`);
     } else {
       failed++;
       console.log(`✗ ${file} failed (${elapsed})`);
-      // Only show detailed output on failure
       if (stdout.trim()) console.log(stdout.trim());
       if (stderr.trim()) console.error(stderr.trim());
     }
-  }
+  };
+
+  // Each worker takes the next file from the queue when its file ends.
+  const queue = [...testFiles];
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      for (let file = queue.shift(); file; file = queue.shift()) {
+        await runOne(file);
+      }
+    }),
+  );
 
   const totalSeconds = (performance.now() - suiteStartedAt) / 1000;
 
   console.log(`\n${"=".repeat(60)}`);
   console.log(`Results: ${passed} passed, ${failed} failed`);
-  console.log(`Total: ${totalSeconds.toFixed(1)}s`);
+  console.log(`Total: ${totalSeconds.toFixed(1)}s with ${workers} workers`);
 
   if (dbTimings.size > 0) {
     const dbTotalMs = [...dbTimings.values()].reduce((sum, ms) => sum + ms, 0);
@@ -206,11 +274,21 @@ async function runTests() {
   }
 
   const slowest = [...fileTimes].sort((a, b) => b.ms - a.ms).slice(0, 5);
+  const slowestLines = slowest.map(
+    ({ file, ms }) => `${(ms / 1000).toFixed(1)}s ${file}`,
+  );
   console.log("Slowest files:");
-  for (const { file, ms } of slowest) {
-    console.log(`  ${(ms / 1000).toFixed(1)}s ${file}`);
-  }
+  for (const line of slowestLines) console.log(`  ${line}`);
   console.log("=".repeat(60));
+
+  if (process.env.GITHUB_ACTIONS && totalSeconds > SLOW_SUITE_WARNING_SECONDS) {
+    // A workflow command keeps one line; %0A is its encoded line break.
+    const message = [
+      `The test suite took ${totalSeconds.toFixed(0)} s, more than ${SLOW_SUITE_WARNING_SECONDS} s. Slowest files:`,
+      ...slowestLines,
+    ].join("%0A");
+    console.log(`::warning title=Slow test suite::${message}`);
+  }
 
   // Stop the container BEFORE process.exit: exit() does not unwind the stack,
   // so a finally around the loop would never run. If this process dies without
