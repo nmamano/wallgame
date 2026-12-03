@@ -63,3 +63,25 @@ export const routeNear = (
         clear,
     );
   });
+
+/**
+ * The box [x0, y0, x1, y1] over every cell of the routes, each cell whole:
+ * `toPoint` places a cell's centre, and `half` is half a cell's pitch, in
+ * the same units. The puzzle hold fills it from another screenshot to take
+ * the page's arrow off (render-game-video.mjs PUZZLE_CLEAN).
+ * @param {number[][][]} routes
+ * @param {(cell: number[]) => { x: number, y: number }} toPoint
+ * @param {{ x: number, y: number }} half
+ * @returns {[number, number, number, number]}
+ */
+export const routesBox = (routes, toPoint, half) => {
+  const points = routes.flat().map(toPoint);
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  return [
+    Math.min(...xs) - half.x,
+    Math.min(...ys) - half.y,
+    Math.max(...xs) + half.x,
+    Math.max(...ys) + half.y,
+  ];
+};

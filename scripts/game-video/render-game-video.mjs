@@ -228,7 +228,7 @@ import {
   pawnUnderName,
   nameMeetsDots,
 } from "./mark-fit.mjs";
-import { pageArrows, routeNear } from "./page-arrows.mjs";
+import { pageArrows, routeNear, routesBox } from "./page-arrows.mjs";
 import {
   allocateFrameRanges,
   restAfterEvents,
@@ -4319,6 +4319,69 @@ const PUZZLE = (() => {
 })();
 
 /**
+ * The puzzle hold without the page's last-move arrow (Nil, 2026-11-27,
+ * C87: "the highlighting ... on the mouse move are distracting. Just show
+ * a normal board"; the render vet of 3itY, 2026-12-03: the page's own thin
+ * arrow of the move before the puzzle still showed on the hold). The board
+ * is a screenshot that carries that arrow, so the hold fills a box over it
+ * (every cell of its routes, whole) from the next screenshot, the board
+ * after the puzzle's move. That board shows the same cells without the
+ * arrow when the puzzle's move changes nothing near the box: no pawn of
+ * it moves there (its own arrow), and no wall it places comes near it;
+ * and the move before the puzzle placed no wall near it either (the
+ * page's glow on a new wall would stop at the box's edge). Otherwise the
+ * hold keeps the arrow, and the lint warns (puzzle-arrow).
+ * { box, problems }, or null with no puzzle or no arrow to take off.
+ */
+const PUZZLE_CLEAN = (() => {
+  if (!PUZZLE || PUZZLE.ply < 1) return null;
+  const variant = replay.state.config.variant;
+  const [before, hold, next] = [-1, 0, 1].map(
+    (d) => REPLAYED.states[PUZZLE.board + d],
+  );
+  const arrows = pageArrows(before, hold, variant);
+  if (arrows.length === 0) return null;
+  const box = routesBox(
+    arrows.flatMap((a) => a.routes),
+    cellAt,
+    { x: GRID.pitchX / 2, y: GRID.pitchY / 2 },
+  );
+  const nearBox = (pt) => boxDistance(pt, box);
+  const point = ([x, y]) => ({ x, y });
+  const terms = (state) =>
+    state.grid.getWalls().map((w) => wallToStandardNotation(w, GRID.rows));
+  const newWallsNear = (from, to) => {
+    const had = new Set(terms(from));
+    return terms(to)
+      .filter((t) => !had.has(t))
+      .filter((t) => {
+        const [x1, y1, x2, y2] = wallLine(t);
+        return routeNear(
+          [
+            [x1, y1],
+            [x2, y2],
+          ],
+          point,
+          nearBox,
+        );
+      });
+  };
+  const problems = [
+    ...pageArrows(hold, next, variant)
+      .filter((a) => a.routes.some((r) => routeNear(r, cellAt, nearBox)))
+      .map((a) => `ply ${PUZZLE.ply} moves the ${a.type} near it`),
+    ...newWallsNear(hold, next).map(
+      (t) => `ply ${PUZZLE.ply} places ${t} near it`,
+    ),
+    ...newWallsNear(before, hold).map(
+      (t) =>
+        `ply ${PUZZLE.ply - 1} placed ${t} near it, and the page's glow on it would be cut`,
+    ),
+  ];
+  return { box, problems };
+})();
+
+/**
  * The hunter's and the target's cells of the closest hunt at a board, as
  * [row, col]: the race's moment, which an overlay must not hide. None in a
  * variant where nothing hunts.
@@ -4744,6 +4807,14 @@ const renderStyle = async (styleName) => {
       `puzzle ${PUZZLE.n}: the position before ply ${PUZZLE.ply} (move ${PUZZLE.move}), ${seatColors[PUZZLE.mover]} to move ("${PUZZLE.text}"); the ${who} on ${where}, ${PUZZLE.steps} steps from its target; a plain board (no ring, no last move)`,
       0,
     );
+    if (PUZZLE_CLEAN && PUZZLE_CLEAN.problems.length > 0) {
+      fault(
+        "puzzle-arrow",
+        PUZZLE.ply,
+        `the puzzle hold keeps the page's arrow of ply ${PUZZLE.ply - 1}: the board after ply ${PUZZLE.ply} cannot fill its box, because ${PUZZLE_CLEAN.problems.join("; ")}`,
+        0,
+      );
+    }
   }
   /**
    * Queue `sound` for the mix at `at` s. `leadIn` s of silence at the file's
@@ -7779,6 +7850,18 @@ const renderStyle = async (styleName) => {
       readingSeconds({}, words) + TEXT_TIMING.overlayPop,
     );
     puzzleQuiet = [elapsed, null];
+    // The page's last-move arrow, filled from the next board (PUZZLE_CLEAN).
+    const holdErase =
+      PUZZLE_CLEAN && PUZZLE_CLEAN.problems.length === 0
+        ? {
+            a: 1,
+            wall: null,
+            old: fileUrl(boardFrames[PUZZLE.board + 1]),
+            cur: fileUrl(boardFrames[PUZZLE.board]),
+            box: PUZZLE_CLEAN.box,
+            caps: [],
+          }
+        : null;
     const holdFrames = frames(hold);
     for (let i = 0; i < holdFrames; i += 1) {
       const t = i / FPS;
@@ -7789,6 +7872,7 @@ const renderStyle = async (styleName) => {
         playState(PUZZLE.board, {
           caption: wallz ? PUZZLE.text : "",
           fastForward: null,
+          erase: holdErase,
           puzzle: {
             cta: PUZZLE.cta,
             t,

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { CustomSetupStandardInitialState } from "../../shared/domain/game-types";
 import { replayDistances } from "./race-replay";
-import { pageArrows, routeNear } from "./page-arrows.mjs";
+import { pageArrows, routeNear, routesBox } from "./page-arrows.mjs";
 
 // 4x4, player 2 to move. P2's cat on a1 [3,0] makes one diagonal 2-step
 // move to b2 [2,1]: the board's arrow is an L through b1 [3,1] (the row
@@ -116,5 +116,44 @@ describe("the page's move arrows for the callback lint (2026-11-02, the L arrow)
         ],
       },
     ]);
+  });
+});
+
+describe("routesBox", () => {
+  test("covers every cell of the routes whole, the L's corner too", () => {
+    // Cells as [row, col] on a grid of unit pitch, centres at +0.5.
+    const centre = ([row, col]: number[]) => ({ x: col + 0.5, y: row + 0.5 });
+    const half = { x: 0.5, y: 0.5 };
+    // A straight 2-step move up a column: e6 -> e4 on an 8x8 board.
+    expect(
+      routesBox(
+        [
+          [
+            [2, 4],
+            [4, 4],
+          ],
+        ],
+        centre,
+        half,
+      ),
+    ).toEqual([4, 2, 5, 5]);
+    // A diagonal move with its L: both shapes, so the corner b1 is inside.
+    expect(
+      routesBox(
+        [
+          [
+            [3, 0],
+            [2, 1],
+          ],
+          [
+            [3, 0],
+            [3, 1],
+            [2, 1],
+          ],
+        ],
+        centre,
+        half,
+      ),
+    ).toEqual([0, 2, 2, 4]);
   });
 });
