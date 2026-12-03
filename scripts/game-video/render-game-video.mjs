@@ -4329,8 +4329,10 @@ const PUZZLE = (() => {
  * arrow when the puzzle's move changes nothing near the box: no pawn of
  * it moves there (its own arrow), and no wall it places comes near it;
  * and the move before the puzzle placed no wall near it either (the
- * page's glow on a new wall would stop at the box's edge). Otherwise the
- * hold keeps the arrow, and the lint warns (puzzle-arrow).
+ * page's glow on a new wall would stop at the box's edge), and the
+ * puzzle's move does not end the game (the next board can carry the end
+ * picture). Otherwise the hold keeps the arrow, and the lint warns
+ * (puzzle-arrow).
  * { box, problems }, or null with no puzzle or no arrow to take off.
  */
 const PUZZLE_CLEAN = (() => {
@@ -4367,6 +4369,8 @@ const PUZZLE_CLEAN = (() => {
       });
   };
   const problems = [
+    // The board after a game-ending move can carry the end picture.
+    ...(next.status === "playing" ? [] : [`ply ${PUZZLE.ply} ends the game`]),
     ...pageArrows(hold, next, variant)
       .filter((a) => a.routes.some((r) => routeNear(r, cellAt, nearBox)))
       .map((a) => `ply ${PUZZLE.ply} moves the ${a.type} near it`),
