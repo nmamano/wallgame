@@ -167,6 +167,11 @@
  *             grey, the camera pushes in on the move's cell and holds for
  *             `holdSeconds` (default 0.9), then the move lands. Its sound
  *             plays as the freeze starts. For a SAVE or the winning move.
+ *             `frame` (optional: cells and walls, as a zoom's) is what the
+ *             push frames in place of the move's cell (Wall Game Director,
+ *             2026-12-03: 3itY's freeze on d1 in the bottom row framed b-f,
+ *             rows 1-4, so the cat on f1 was cut and the mouse on a1 out of
+ *             view; a1-f1 shows the cat and the path to the mouse).
  *     react   `emoji` (skull, mind-blown, fire, moai, clown, eyes) pops on
  *             `cell` and floats up.
  *     path    the hunter on `cell` (after the move) shows its shortest walk
@@ -620,7 +625,7 @@ const KIND_FIELDS = {
   brilliant: ["cell"],
   trap: ["walls", "text"],
   race: [],
-  freeze: ["holdSeconds"],
+  freeze: ["holdSeconds", "frame"],
   react: ["cell", "emoji"],
   path: ["cell", "compare", "holdSeconds", "hunter"],
   overlay: [
@@ -1344,6 +1349,18 @@ export const validateEdl = (raw) => {
       }
       if (ev.kind === "freeze") {
         out.holdSeconds = ev.holdSeconds ?? DEFAULT_FREEZE_HOLD_SECONDS;
+        out.frame = ev.frame ?? null;
+        if (
+          out.frame !== null &&
+          (!Array.isArray(out.frame) ||
+            out.frame.length === 0 ||
+            out.frame.length > EDL_LIMITS.frameTerms ||
+            out.frame.some((t) => !CELL.test(t) && !WALL.test(t)))
+        ) {
+          fail(
+            `${where}: frame must list 1..${EDL_LIMITS.frameTerms} cells (g4) or walls (^h4, >h4), or be absent (the move's cell)`,
+          );
+        }
         if (!isNumberIn(out.holdSeconds, EDL_LIMITS.freezeHoldSeconds)) {
           fail(
             `${where}: holdSeconds must be ${EDL_LIMITS.freezeHoldSeconds.join("..")}`,
@@ -1788,7 +1805,7 @@ export const checkEdlAgainstGame = (
   }
   edl.events.forEach((ev, i) => {
     const terms =
-      ev.kind === "zoom"
+      ev.kind === "zoom" || (ev.kind === "freeze" && ev.frame)
         ? ev.frame
         : ev.kind === "trap"
           ? ev.walls

@@ -170,6 +170,20 @@ describe("the moment kinds", () => {
     expect(one({ ply: 1, kind: "freeze", holdSeconds: 5 })).toBe(false);
   });
 
+  test("a freeze may name what its push frames, as a zoom does", () => {
+    const one = (ev: object) => validateEdl({ ...base, events: [ev] }).ok;
+    const framed = accept({
+      ...base,
+      events: [{ ply: 1, kind: "freeze", frame: ["a1", ">c1", "f1"] }],
+    });
+    expect(framed.events[0]).toMatchObject({ frame: ["a1", ">c1", "f1"] });
+    const plain = accept({ ...base, events: [{ ply: 1, kind: "freeze" }] });
+    expect(plain.events[0]).toMatchObject({ frame: null });
+    expect(one({ ply: 1, kind: "freeze", frame: [] })).toBe(false);
+    expect(one({ ply: 1, kind: "freeze", frame: ["a9x"] })).toBe(false);
+    expect(one({ ply: 1, kind: "freeze", frame: "a1" })).toBe(false);
+  });
+
   test("an explain names its hunter and the script's facts, and is its ply's only explanation", () => {
     const explain = {
       ply: 12,

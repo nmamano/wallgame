@@ -7196,8 +7196,9 @@ const renderStyle = async (styleName) => {
 
   /**
    * A freeze (edl.mjs), BEFORE the move of `plyIndex` lands: the position
-   * before it goes grey and the camera pushes in on the move's cell, holds,
-   * and the move then cuts in at full size. Its sound starts with it.
+   * before it goes grey and the camera pushes in on the move's cell (or on
+   * the event's `frame`), holds, and the move then cuts in at full size. Its
+   * sound starts with it.
    */
   const playFreeze = async (ply, plyIndex) => {
     const ev = eventsAt(plyIndex).find((e) => e.kind === "freeze");
@@ -7208,7 +7209,7 @@ const renderStyle = async (styleName) => {
     }
     const start = elapsed;
     if (ev.sound) cueEvent(meme(ev.sound), ev);
-    const z = frameZoom([termOfCell(at)], FREEZE_SCALE, {
+    const z = frameZoom(ev.frame ?? [termOfCell(at)], FREEZE_SCALE, {
       boards: [ply - 1],
       label: `freeze on ply ${plyIndex}`,
       report: (kind, m) => fault(kind, plyIndex, m),
