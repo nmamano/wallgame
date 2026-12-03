@@ -1989,8 +1989,8 @@ export const besidePlaces = (asset, reach, pawn, pitch) => {
   return out;
 };
 
-/** A rank's distance, in cells, to 1e-6 of a cell. @param {number} v */
-const roundRank = (v) => Math.round(v * 1e6) / 1e6;
+/** Two rank lengths, in cells, closer than this tie (placeNear). */
+const RANK_TIE = 1e-6;
 
 /**
  * The place of a picture tied to a pawn (`pawn`; Nil, 2026-10-30, C20:
@@ -2053,24 +2053,24 @@ export const placeNear = (
           (tail !== null && tailHits(tail, p.full, walls, pitch).length > 0)
             ? 1
             : 0,
-        // Beside: the art's middle nearest the pawn. Rounded, so a true tie
-        // (above and below a pawn) keeps the places' order and does not go
-        // to float noise in the pawn's measured place, which changes from
-        // run to run (3itY, 2026-12-03: one list put its clip on top, then
-        // below).
-        length: roundRank(
-          beside
-            ? Math.hypot(
-                (p.full.x + p.full.w / 2 - pawn.x) / pitch.x,
-                (p.full.y + p.full.h / 2 - pawn.y) / pitch.y,
-              )
-            : tailLength(line, pitch),
-        ),
+        // Beside: the art's middle nearest the pawn.
+        length: beside
+          ? Math.hypot(
+              (p.full.x + p.full.w / 2 - pawn.x) / pitch.x,
+              (p.full.y + p.full.h / 2 - pawn.y) / pitch.y,
+            )
+          : tailLength(line, pitch),
       };
     })
     .sort(
       (a, b) =>
-        a.onWall - b.onWall || a.length - b.length || b.p.scale - a.p.scale,
+        a.onWall - b.onWall ||
+        // Lengths under RANK_TIE apart are a tie, so a true tie (above and
+        // below a pawn) keeps the places' order and does not go to float
+        // noise in the pawn's measured place, which changes from run to run
+        // (3itY, 2026-12-03: one list put its clip on top, then below).
+        (Math.abs(a.length - b.length) < RANK_TIE ? 0 : a.length - b.length) ||
+        b.p.scale - a.p.scale,
     );
   for (const crossWalls of [false, true]) {
     for (const { p, tail, onWall } of ranked) {
