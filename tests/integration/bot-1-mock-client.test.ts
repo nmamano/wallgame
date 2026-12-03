@@ -1374,10 +1374,20 @@ describe("custom bot WebSocket integration V3", () => {
 
       // The whole fixture: answer NOTHING, so the server's start request times
       // out. A wedged engine is exactly the case that used to leak.
+      // Poll, not one fixed sleep: when 4 test files share the CPUs, the
+      // frame can arrive well after the server's timer fires. A pass takes
+      // about the timeout; a slow runner gets up to 5 times it.
       botSocket.drainMessages();
-      await sleep(TEST_BGS_REQUEST_TIMEOUT_MS * 1.5);
+      const afterTimeout: CustomBotServerMessage[] = [];
+      const deadline = Date.now() + TEST_BGS_REQUEST_TIMEOUT_MS * 5;
+      while (
+        !afterTimeout.some((m) => m.type === "end_game_session") &&
+        Date.now() < deadline
+      ) {
+        await sleep(100);
+        afterTimeout.push(...botSocket.drainMessages());
+      }
 
-      const afterTimeout = botSocket.drainMessages();
       const ends = afterTimeout.filter((m) => m.type === "end_game_session");
       expect(ends).toHaveLength(1);
       expect(ends[0]).toMatchObject({ type: "end_game_session", bgsId });
@@ -1390,6 +1400,10 @@ describe("custom bot WebSocket integration V3", () => {
       const afterLate = botSocket.drainMessages();
       expect(
         afterLate.filter((m) => m.type === "evaluate_position"),
+      ).toHaveLength(0);
+      // The poll stops at the first end, so a second end shows here.
+      expect(
+        afterLate.filter((m) => m.type === "end_game_session"),
       ).toHaveLength(0);
     } finally {
       humanSocket?.close();
