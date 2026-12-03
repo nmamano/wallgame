@@ -837,6 +837,25 @@ describe("a green-screen clip stands next to its pawn (Nil, 2026-11-05, C59)", (
     expect(touches(place!.full, pawn)).toBe(true);
   });
 
+  test("a tie above and below goes to above, whatever the float noise (3itY, 2026-12-03)", () => {
+    // The 3itY render's own numbers: its pitch and bro's cat on e4, where
+    // the two places lie the same distance away. The sums that place them
+    // differ in the last bit, and that once put the clip below.
+    const pitch = { x: 0.1235767326732674, y: 0.1235767326732674 };
+    const pawn = { x: 0.5608446782178218, y: 0.5617110148514851 };
+    const box = {
+      x0: pawn.x - pitch.x / 2,
+      y0: pawn.y - pitch.y / 2,
+      x1: pawn.x + pitch.x / 2,
+      y1: pawn.y + pitch.y / 2,
+      what: "a pawn",
+    };
+    const jjj = OVERLAYS["gs-jjj-laugh"] as Parameters<typeof placeNear>[0];
+    expect(placeNear(jjj, [box], NO_REACH, pawn, [], pitch)?.where).toBe(
+      "beside-top",
+    );
+  });
+
   test("with every side busy it takes no far place", () => {
     const pawn = { x: 0.4375, y: 0.5625 };
     // The pawn's neighbours, two cells deep on every side.

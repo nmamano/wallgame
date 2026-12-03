@@ -1939,7 +1939,8 @@ export const standsBeside = (asset) =>
  * pawn's cell on one side, left or right of it standing on the cell's row,
  * centred on it or hanging from its top, or above or below it, centred or
  * at either end of the cell, slid along that side to stay inside the
- * board. Named "beside-<side>". In no order (placeNear ranks them).
+ * board. Named "beside-<side>". placeNear ranks them; on a tie it keeps
+ * this order, so above the pawn comes before below it.
  * @param {{ size: { w: number, h: number }, small?: { w: number, h: number } }} asset
  * @param {(scale: number) => Reach} reach
  * @param {{ x: number, y: number }} pawn its centre in the board
@@ -1987,6 +1988,9 @@ export const besidePlaces = (asset, reach, pawn, pitch) => {
   }
   return out;
 };
+
+/** A rank's distance, in cells, to 1e-6 of a cell. @param {number} v */
+const roundRank = (v) => Math.round(v * 1e6) / 1e6;
 
 /**
  * The place of a picture tied to a pawn (`pawn`; Nil, 2026-10-30, C20:
@@ -2049,13 +2053,19 @@ export const placeNear = (
           (tail !== null && tailHits(tail, p.full, walls, pitch).length > 0)
             ? 1
             : 0,
-        // Beside: the art's middle nearest the pawn.
-        length: beside
-          ? Math.hypot(
-              (p.full.x + p.full.w / 2 - pawn.x) / pitch.x,
-              (p.full.y + p.full.h / 2 - pawn.y) / pitch.y,
-            )
-          : tailLength(line, pitch),
+        // Beside: the art's middle nearest the pawn. Rounded, so a true tie
+        // (above and below a pawn) keeps the places' order and does not go
+        // to float noise in the pawn's measured place, which changes from
+        // run to run (3itY, 2026-12-03: one list put its clip on top, then
+        // below).
+        length: roundRank(
+          beside
+            ? Math.hypot(
+                (p.full.x + p.full.w / 2 - pawn.x) / pitch.x,
+                (p.full.y + p.full.h / 2 - pawn.y) / pitch.y,
+              )
+            : tailLength(line, pitch),
+        ),
       };
     })
     .sort(
