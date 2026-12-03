@@ -173,6 +173,11 @@ export const MEME_SOUNDS = {
   // string tremolo crescendo the uploader made, CC0 on freesound.org
   // (meme-sounds.md), the upload as is, measured 2026-11-23.
   "tremolo-1": { lufs: -26.3, truePeak: -17.4 },
+  // The capture, on the catching cat, the chomp-1 line (Director Rewriter,
+  // meme cycle 11, 2026-12-03): a cartoon gulp the uploader recorded, CC0
+  // on freesound.org (meme-sounds.md), the upload as is, measured
+  // 2026-12-03.
+  "gulp-1": { lufs: -12.3, truePeak: 0.3 },
 };
 
 /**
@@ -246,6 +251,7 @@ export const MEME_FAMILIES = {
     "a stand-off: the cat knocks on the wall between it and the mouse (only on a knock event)",
   tremolo:
     "a threat that a save answers on the next move, on the threatened mouse: strings swell (as ooh)",
+  gulp: "the capture: the cat swallows the mouse whole (a gulp, on the catching cat)",
 };
 
 /**
@@ -266,8 +272,8 @@ export const MEME_FAMILIES = {
  * fall and fightbell, chomp (a mouth's bite, no word), crowdlaugh (an
  * audience off screen, as ooh), and gasp and scream (no word,
  * as scared-2), bonk-1 (a drum hit), yoshi (game sound effects, no
- * word), gameover-1 (an 8-bit tune), knock-1 (knocks on a door), and tremolo-1
- * (strings). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
+ * word), gameover-1 (an 8-bit tune), knock-1 (knocks on a door), tremolo-1
+ * (strings), and gulp-1 (a throat's gulp, no word). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
  * uhoh-1's sting). Not known (no source line says, and agents cannot hear): scared-3 ("Shocked sound") and pointing
  * (a part of a Spider-Man theme song).
  */
@@ -347,6 +353,8 @@ export const MEME_SOURCE_NOTES = {
     "high claim risk: Super Mario World game audio (Nintendo); Nil's own pick",
   "whistle-1":
     'low claim risk, unheard: a "Morricone-inspired" tune, so a claim if it quotes a film theme; a 3.5 s cut of a 42 s whistle, not used until Nil hears it',
+  "gulp-1":
+    "low claim risk: the uploader's own voice recording, a cartoon gulp with no word, CC0",
 };
 
 /**

@@ -566,3 +566,29 @@ its true peak then about -12 dBTP). On a `scared` mark it plays 3 dB lower
 (STING_STEP, Nil 2026-10-26), as ooh-1 does: -24 LUFS on the 4090 test
 kit (6eL ply 6). Its swell peaks about 1.2 s after it starts: the threat's
 ply holds 1.2 s or more.
+
+## gulp-1, the cat swallows the mouse (2026-12-03)
+
+Director Rewriter, meme cycle 11 (director repo 77255ce; Video Script
+Reviewer GO 2026-12-03): a sound for the `capture` line, on the catching
+cat (the chomp-1 line), one cat-side capture sound a video. New family
+gulp. Not a voice: a throat's gulp, with no word. The page shows "Creative
+Commons 0" and says how the sound was made (the renderer read it on
+2026-12-03): "Just a clear regular gulp. cartoon style. Recorded on BLUE
+Snowball microphone 8.10.2017 - Recording for my own animation series,
+Mars TV. (Voice of Marty the goofball Martian)." The file is Freesound's
+HQ preview mp3 as the Director Rewriter fetched it, with no cut: sha256
+7cfa5164c1a1f1c4b8e7f52b2dbd27ff8980131c6ef9e695f66aa7f83f027cae.
+
+| Key    | Freesound title | Length | Uploader   | Why it is safe                                                                             | Claim risk | Source page                                            |
+| ------ | --------------- | ------ | ---------- | ------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------ |
+| gulp-1 | Gulp.mp3        | 1.1 s  | nikki_bass | CC0; the uploader's own recording, "cartoon style" (the page, 851 downloads on 2026-12-03) | LOW        | https://freesound.org/people/nikki_bass/sounds/403935/ |
+
+Agents cannot hear, so this is measured, not heard (2026-12-03, the peak
+per 0.1 s on the mono mix). A small breath first (-31 dB, 0-0.1 s), the
+gulp at 0.1-0.5 s with its loudest sample at 0.21 s, then under -84 dB
+from 0.5 s. The breath is over -45 dB, so it has no LEAD_INS entry: the
+gulp's hit is about 0.2 s after the sound starts. Measured with
+make-sound-reel.mjs --measure: -12.3 LUFS momentary max, +0.3 dBTP, so
+memeGain plays it 10.3 dB lower (the -10 dBTP ceiling), at about -22.6
+LUFS.
