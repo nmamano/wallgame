@@ -940,7 +940,9 @@ export interface PickMarks {
    * No official bot seat: two humans, in any mix (Nil, members, guests).
    * INFO, never OUT (the Director, 2026-12-04, from C16, C24, C42, C81,
    * C83): such a game passes only with a simple one-line story and one
-   * protagonist (C83 (1)), and that is the Director's read.
+   * protagonist (C83 (1)), and that is the Director's read. A custom
+   * (non-official) bot has no seat kind of its own, so a human against one
+   * shows this too; harmless, as it is information (VR1 N3).
    */
   twoHumans: boolean;
   /**

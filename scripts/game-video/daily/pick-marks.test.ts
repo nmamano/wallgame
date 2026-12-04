@@ -49,4 +49,20 @@ describe("pick marks in crew.mjs facts and pick (Wall Game PM, 2026-12-04)", () 
     );
     expect(pickMarksOf("x", join(dir, "missing"))).toBeNull();
   });
+
+  test("a file cut off mid-write is skipped, not a crash (VR1 N1)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "marks-"));
+    day(dir, "2026-12-01", "3itYGlon", {
+      winnerHuhAtEnd: [],
+      twoHumans: false,
+      puzzles: [23],
+      line: "Pick marks: no rule fails; puzzle: ply 23 passes (C87)",
+    });
+    mkdirSync(join(dir, "rank-2026-12-02"), { recursive: true });
+    writeFileSync(
+      join(dir, "rank-2026-12-02", "3itYGlon.semantics.json"),
+      '{"facts": {"game"',
+    );
+    expect(pickMarksOf("3itYGlon", dir)?.day).toBe("2026-12-01");
+  });
 });

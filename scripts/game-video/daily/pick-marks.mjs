@@ -29,13 +29,20 @@ export const pickMarksOf = (gameId, dir = SEMANTICS_DIR) => {
   for (const d of days) {
     const file = join(dir, d, `${gameId}.semantics.json`);
     if (!existsSync(file)) continue;
-    const marks = JSON.parse(readFileSync(file, "utf8")).marks;
+    let marks;
+    try {
+      marks = JSON.parse(readFileSync(file, "utf8")).marks;
+    } catch {
+      // A file cut off mid-write: skip it, so one bad file does not stop
+      // facts for every candidate (VR1 N1).
+      continue;
+    }
     if (!marks?.line) continue;
     return {
       line: marks.line,
       day: d.slice("rank-".length),
       // Only the C83 (2) end is an OUT; two humans is information.
-      out: marks.winnerHuhAtEnd.length > 0,
+      out: (marks.winnerHuhAtEnd?.length ?? 0) > 0,
     };
   }
   return null;
