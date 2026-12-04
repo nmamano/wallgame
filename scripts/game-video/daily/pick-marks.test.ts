@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { testTmp } from "../test-tmp";
 import { pickMarksLine, pickMarksOf } from "./pick-marks.mjs";
+
+const TEST_TMP = testTmp();
 
 const day = (dir: string, d: string, gameId: string, marks: object) => {
   mkdirSync(join(dir, `rank-${d}`), { recursive: true });
@@ -14,7 +16,7 @@ const day = (dir: string, d: string, gameId: string, marks: object) => {
 
 describe("pick marks in crew.mjs facts and pick (Wall Game PM, 2026-12-04)", () => {
   test("the newest ranking that scanned the game gives the line, and OUT", () => {
-    const dir = mkdtempSync(join(tmpdir(), "marks-"));
+    const dir = TEST_TMP.dir("marks-");
     day(dir, "2026-11-29", "Dm_9w-6c", {
       winnerHuhAtEnd: [],
       twoHumans: false,
@@ -36,7 +38,7 @@ describe("pick marks in crew.mjs facts and pick (Wall Game PM, 2026-12-04)", () 
   });
 
   test("a game no ranking scanned says not known, never no rule fails", () => {
-    const dir = mkdtempSync(join(tmpdir(), "marks-"));
+    const dir = TEST_TMP.dir("marks-");
     day(dir, "2026-12-01", "other123", {
       winnerHuhAtEnd: [],
       twoHumans: false,
@@ -51,7 +53,7 @@ describe("pick marks in crew.mjs facts and pick (Wall Game PM, 2026-12-04)", () 
   });
 
   test("a file cut off mid-write is skipped, not a crash (VR1 N1)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "marks-"));
+    const dir = TEST_TMP.dir("marks-");
     day(dir, "2026-12-01", "3itYGlon", {
       winnerHuhAtEnd: [],
       twoHumans: false,
