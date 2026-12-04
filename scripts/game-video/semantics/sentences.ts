@@ -937,10 +937,12 @@ export interface PickMarks {
    */
   winnerHuhAtEnd: number[];
   /**
-   * C83 (1): no official bot seat and no seat of Nil (kind "nil", from his
-   * user id; his games are a source even against a member, C81).
+   * No official bot seat: two humans, in any mix (Nil, members, guests).
+   * INFO, never OUT (the Director, 2026-12-04, from C16, C24, C42, C81,
+   * C83): such a game passes only with a simple one-line story and one
+   * protagonist (C83 (1)), and that is the Director's read.
    */
-  noSide: boolean;
+  twoHumans: boolean;
   /**
    * C87: the plies whose missed forced win passes the puzzle gate; null when
    * the forced search did not run.
@@ -962,9 +964,7 @@ export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
               l.huh?.shown === true,
           )
           .map((l) => l.ply);
-  const noSide = !facts.game.seats.some(
-    (s) => s.kind === "official bot" || s.kind === "nil",
-  );
+  const twoHumans = !facts.game.seats.some((s) => s.kind === "official bot");
   const puzzles =
     facts.forced === null
       ? null
@@ -975,7 +975,7 @@ export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
             return gate.known && gate.pass;
           })
           .map((f) => f.ply);
-  return { winnerHuhAtEnd, noSide, puzzles };
+  return { winnerHuhAtEnd, twoHumans, puzzles };
 };
 
 /** The marks in one line for the report and the CLI. */
@@ -986,15 +986,17 @@ export const pickMarkLine = (m: PickMarks): string => {
           `the winner's shown huh at ${m.winnerHuhAtEnd.join(", ")}, near the end (C83)`,
         ]
       : []),
-    ...(m.noSide ? ["no bot and no Nil seat, no side to root for (C83)"] : []),
   ];
+  const info = m.twoHumans
+    ? "; two humans: the C83 (1) story test (one simple line, one protagonist)"
+    : "";
   const puzzle =
     m.puzzles === null
       ? "not searched (--forced)"
       : m.puzzles.length === 0
         ? "none passes (C87)"
         : `ply ${m.puzzles.join(", ")} passes (C87)`;
-  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}; puzzle: ${puzzle}`;
+  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; puzzle: ${puzzle}`;
 };
 
 const seenCell = (x: PlySeen | undefined) =>

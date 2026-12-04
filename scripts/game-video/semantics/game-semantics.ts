@@ -406,7 +406,12 @@ const main = async () => {
     const marks = pickMarks(facts, labels);
     writeFileSync(
       join(args.out, `${game.gameId}.semantics.json`),
-      JSON.stringify({ ...semantics, marks }, null, 1),
+      // With its report line: crew.mjs facts and pick print it (pick-marks.mjs).
+      JSON.stringify(
+        { ...semantics, marks: { ...marks, line: pickMarkLine(marks) } },
+        null,
+        1,
+      ),
     );
     writeFileSync(join(args.out, `${game.gameId}.md`), renderTable(semantics));
     const counts = new Map<string, number>();

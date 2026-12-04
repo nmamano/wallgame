@@ -368,6 +368,7 @@ import {
 } from "./script.mjs";
 import { timelineOf } from "./strips.mjs";
 import { heldWords } from "./review-asks.mjs";
+import { pickMarksLine, pickMarksOf } from "./pick-marks.mjs";
 
 const OFFICE = "http://localhost:4000";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1047,6 +1048,7 @@ const commands = {
       console.log(
         `rank ${rank}: ${seatsLine(c)}, ${c.variant}, ${c.movesCount} plies`,
       );
+      console.log(`  ${pickMarksLine(c.gameId)}`);
       for (const f of c.facts) console.log(`  ${f}`);
       // For the edit list: 0-based plies, cells after the ply, and the walls
       // that caused the jump (marked *) in the notation a zoom frame takes.
@@ -1092,6 +1094,14 @@ const commands = {
       });
     }
     console.log(`picked: ${item.id}`);
+    const gid = item.candidate?.gameId;
+    if (gid) {
+      console.log(pickMarksLine(gid));
+      if (pickMarksOf(gid)?.out)
+        console.log(
+          "NOTE: the pick marks say OUT (a known pick rule fails); discard it before any script unless you overrule the mark",
+        );
+    }
     for (const o of item.sameGame) {
       console.log(
         `NOTE: another video of this game is ${o.id} (${o.state}); only one of them can be approved`,

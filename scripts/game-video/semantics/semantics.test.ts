@@ -1832,9 +1832,10 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
 
   test("C83 c6KnUshV: the winner's shown huh 3 plies before the end is out; Nil's seat is a side", () => {
     const m = marksOf("c6KnUshV");
-    expect(m).toEqual({ winnerHuhAtEnd: [28], noSide: false, puzzles: null });
+    // Nil vs a member: two humans, information only (the story test).
+    expect(m).toEqual({ winnerHuhAtEnd: [28], twoHumans: true, puzzles: null });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); puzzle: not searched (--forced)",
+      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); two humans: the C83 (1) story test (one simple line, one protagonist); puzzle: not searched (--forced)",
     );
   });
 
@@ -1849,7 +1850,7 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
       "qKeMIIRp",
     ]) {
       const m = marksOf(id);
-      expect([id, m.winnerHuhAtEnd, m.noSide]).toEqual([id, [], false]);
+      expect([id, m.winnerHuhAtEnd, m.twoHumans]).toEqual([id, [], false]);
     }
   });
 
@@ -1864,38 +1865,54 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
     );
   });
 
-  test("C83 (1): two guests have no side to root for; a bot or Nil's seat (by kind, not name) gives one", () => {
+  test("C83 (1): two humans in any mix are information, never OUT; a bot seat clears it (the Director, 2026-12-04)", () => {
     const { game, engine } = loadFixture("EDP5pYum");
     const seats = (
       a: [string, SeatKind],
       b: [string, SeatKind],
     ): SemanticGame["seats"] =>
       [a, b].map(([name, kind], i) => ({ playerOrder: i + 1, kind, name }));
-    const noSide = (g: SemanticGame) =>
+    const marks = (g: SemanticGame) =>
       pickMarks(
         gameFacts(g, engine, null, null),
         labelGame(gameFacts(g, engine, null, null)),
-      ).noSide;
+      );
+    const humans: [string, SeatKind][][] = [
+      [
+        ["Red player", "member"],
+        ["Blue player", "member"],
+      ],
+      [
+        ["Guest A", "guest"],
+        ["Guest B", "guest"],
+      ],
+      [
+        ["Red player", "member"],
+        ["Guest B", "guest"],
+      ],
+      [
+        ["nil", "nil"],
+        ["Red player", "member"],
+      ],
+    ];
+    for (const [a, b] of humans) {
+      const m = marks({ ...game, seats: seats(a, b) });
+      expect(m.twoHumans).toBe(true);
+      expect(pickMarkLine(m)).toStartWith(
+        "Pick marks: no rule fails; two humans: the C83 (1) story test",
+      );
+    }
+    // A human vs a bot, and bot vs bot (C81): no mark.
+    expect(marks(game).twoHumans).toBe(false);
     expect(
-      noSide({
+      marks({
         ...game,
-        seats: seats(["Guest A", "guest"], ["Guest B", "guest"]),
-      }),
-    ).toBe(true);
-    expect(
-      noSide({
-        ...game,
-        seats: seats(["nil", "nil"], ["Red player", "member"]),
-      }),
+        seats: seats(
+          ["Normal Bot", "official bot"],
+          ["Superhuman Bot", "official bot"],
+        ),
+      }).twoHumans,
     ).toBe(false);
-    // The name alone is not Nil: a member named "Nil" is a member.
-    expect(
-      noSide({
-        ...game,
-        seats: seats(["Nil", "member"], ["Guest B", "guest"]),
-      }),
-    ).toBe(true);
-    expect(noSide(game)).toBe(false);
   });
 });
 
