@@ -475,11 +475,15 @@ for (const [flagName, field] of [
 const CAPTION = EDL?.caption ?? "";
 /** The caption's second beat (edl.mjs payoff), or null for one caption. */
 const PAYOFF = EDL?.payoff ?? null;
+/** The caption's third beat (edl.mjs payoff2), or null. */
+const PAYOFF2 = EDL?.payoff2 ?? null;
+/** The payoff beats in order, each { ply, text }. */
+const PAYOFFS = [PAYOFF, PAYOFF2].filter((p) => p !== null);
 /** Every caption the video shows, setup first; empty without a caption. */
-const CAPTIONS = CAPTION ? [CAPTION, ...(PAYOFF ? [PAYOFF.text] : [])] : [];
+const CAPTIONS = CAPTION ? [CAPTION, ...PAYOFFS.map((p) => p.text)] : [];
 /** The caption over the position after `boardIndex` plies. */
 const captionAt = (boardIndex) =>
-  PAYOFF && boardIndex > PAYOFF.ply ? PAYOFF.text : CAPTION;
+  PAYOFFS.findLast((p) => boardIndex > p.ply)?.text ?? CAPTION;
 const EVENTS = EDL?.events ?? [];
 const eventsAt = (plyIndex) => EVENTS.filter((e) => e.ply === plyIndex);
 /**
@@ -5690,6 +5694,27 @@ const renderStyle = async (styleName) => {
     return worst;
   };
   const placeOverlays = async () => {
+    /*
+      The payoff is read before payoff2 takes its place (Nil, 2026-12-04,
+      C90: a third caption beat), as an overlay's words are.
+    */
+    if (PAYOFF2) {
+      const at = (p) => moveTimes.findLast((m) => m.ply === p.ply)?.at;
+      const [from, to] = [at(PAYOFF), at(PAYOFF2)];
+      const read = readingSeconds({}, PAYOFF.text);
+      if (
+        from !== undefined &&
+        to !== undefined &&
+        to - from + 0.5 / FPS < read
+      ) {
+        fault(
+          "reading-time",
+          PAYOFF.ply,
+          `the payoff "${PAYOFF.text}" shows ${(to - from).toFixed(2)} s before payoff2 takes its place, and it needs ${read} s to be read: slow the plies between ${PAYOFF.ply} and ${PAYOFF2.ply} with pace, or move a beat`,
+          from,
+        );
+      }
+    }
     for (const w of overlayWindows) {
       const where = `the ${w.ev.asset} overlay on ply ${w.ev.ply}`;
       /*
@@ -5915,22 +5940,24 @@ const renderStyle = async (styleName) => {
         (TIG v-2026-11-22-3's vet: "cardio's over" showed 0.71 s, then the
         wasted band took its place).
       */
-      const payoffAt =
-        PAYOFF && moveTimes.findLast((m) => m.ply === PAYOFF.ply)?.at;
+      // The payoff beat on screen when the card opens (payoff2 after its ply).
+      const shown = PAYOFFS.map((p) => ({
+        p,
+        at: moveTimes.findLast((m) => m.ply === p.ply)?.at,
+      })).findLast((b) => b.at !== undefined && w.start >= b.at);
       if (
         place.where === "caption" &&
         DEATH_CARDS.includes(w.asset.card) &&
-        payoffAt !== undefined &&
-        w.start >= payoffAt
+        shown !== undefined
       ) {
-        const payoffRead = readingSeconds({}, PAYOFF.text);
-        const payoffFor = w.start - payoffAt;
+        const payoffRead = readingSeconds({}, shown.p.text);
+        const payoffFor = w.start - shown.at;
         if (payoffFor + 0.5 / FPS < payoffRead) {
           fault(
             "reading-time",
             w.ev.ply,
-            `the payoff "${PAYOFF.text}" shows ${payoffFor.toFixed(2)} s before ${where} takes the caption's place for good, and it needs ${payoffRead} s to be read: hold the ply longer before the card (a zoom's holdSeconds), or start the payoff on an earlier ply`,
-            payoffAt,
+            `the payoff "${shown.p.text}" shows ${payoffFor.toFixed(2)} s before ${where} takes the caption's place for good, and it needs ${payoffRead} s to be read: hold the ply longer before the card (a zoom's holdSeconds), or start the payoff on an earlier ply`,
+            shown.at,
           );
         }
       }
@@ -6696,6 +6723,7 @@ const renderStyle = async (styleName) => {
         .then((beats) => ({
           ...(CAPTIONS[0] && { caption: beats[0] }),
           ...(CAPTIONS[1] && { payoff: beats[1] }),
+          ...(CAPTIONS[2] && { payoff2: beats[2] }),
           ...(PUZZLE && { puzzle: beats[CAPTIONS.length] }),
         }))
     : null;

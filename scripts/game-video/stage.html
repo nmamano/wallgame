@@ -4048,6 +4048,7 @@
           board: box($("boardWrap")),
           ...(captions[0] && { caption: captionBox(captions[0]) }),
           ...(captions[1] && { payoff: captionBox(captions[1]) }),
+          ...(captions[2] && { payoff2: captionBox(captions[2]) }),
           ...(puzzle && { puzzle: captionBox(puzzle) }),
           ...(race && { race: box($("race")) }),
           ...(goal && { goalLine: box($("goal")) }),

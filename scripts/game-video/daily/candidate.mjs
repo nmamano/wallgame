@@ -92,9 +92,9 @@ export const edlSummary = (edl) => [
   ...(edl.coldOpenPly != null
     ? [`cold open: the position after ply ${edl.coldOpenPly}`]
     : []),
-  ...(edl.payoff
-    ? [`from ply ${edl.payoff.ply}: video caption "${edl.payoff.text}"`]
-    : []),
+  ...[edl.payoff, edl.payoff2]
+    .filter(Boolean)
+    .map((p) => `from ply ${p.ply}: video caption "${p.text}"`),
   ...(edl.pace ?? []).map(
     (p) =>
       `plies ${p.fromPly}-${p.toPly}: ${p.secondsPerMove} s per move${p.fastForward ? `, fast-forward ${fastForwardTag(p.secondsPerMove)}` : ""}`,
@@ -215,13 +215,12 @@ export const storyProblems = (
       "when the caption is first read",
     );
   }
-  if (edl.payoff) {
-    mismatch(
-      "payoff",
-      edl.payoff.text,
-      [edl.payoff.ply, edl.payoff.ply + 1],
-      `around ply ${edl.payoff.ply}`,
-    );
+  for (const [name, p] of [
+    ["payoff", edl.payoff],
+    ["payoff 2", edl.payoff2],
+  ]) {
+    if (!p) continue;
+    mismatch(name, p.text, [p.ply, p.ply + 1], `around ply ${p.ply}`);
   }
   // The stored result first: on a resigned game the race has no winner.
   const winner = result?.winner ?? raceWinner(distances);

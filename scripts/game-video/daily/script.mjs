@@ -253,6 +253,11 @@ export const scriptDraft = ({ item, edl, timeline, timesNote, checklist }) => {
     "TEXTS",
     `- caption (0 s): ${edl?.caption ? quoted(edl.caption) : "<caption>"}. True: <the fact it rests on>`,
     `- payoff (from ply ${edl?.payoff?.ply ?? "?"}): ${edl?.payoff ? quoted(edl.payoff.text) : "<payoff>"}. True: <...>`,
+    ...(edl?.payoff2
+      ? [
+          `- payoff 2 (from ply ${edl.payoff2.ply}): ${quoted(edl.payoff2.text)}. True: <...>`,
+        ]
+      : []),
     `- ending bar (ply ${last}): ${bar ? quoted(bar.text) : "<ending line>"}. Pays off: <the hook>`,
     "",
     "FACTS (the game record; plies 0-based)",
@@ -263,8 +268,12 @@ export const scriptDraft = ({ item, edl, timeline, timesNote, checklist }) => {
     ...plies.map((ply) => {
       const here = events.filter((e) => e.ply === ply);
       const text = here.map(eventText).filter(Boolean);
-      const payoff =
-        edl?.payoff?.ply === ply ? [`payoff "${edl.payoff.text}"`] : [];
+      const payoff = [
+        ["payoff", edl?.payoff],
+        ["payoff 2", edl?.payoff2],
+      ]
+        .filter(([, p]) => p?.ply === ply)
+        .map(([name, p]) => `${name} "${p.text}"`);
       const label = here.find((e) => e.kind === "explain")?.label;
       return [
         ply,
@@ -317,6 +326,7 @@ export const batchLines = (items, selfId) => {
         `- ${it.id} (game ${it.gameId}, ${it.state})`,
         `caption "${edl.caption ?? ""}"`,
         edl.payoff ? `payoff "${edl.payoff.text}"` : null,
+        edl.payoff2 ? `payoff 2 "${edl.payoff2.text}"` : null,
         clips.length ? `cut-outs and toasts: ${clips.join(", ")}` : null,
         of((e) => e.kind === "trap").length
           ? `trap words: ${of((e) => e.kind === "trap").join(", ")}`

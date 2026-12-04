@@ -2033,6 +2033,7 @@ export const createDaily = ({
       [
         ["video caption", edl.caption ?? ""],
         ["video payoff", edl.payoff?.text ?? ""],
+        ["video payoff 2", edl.payoff2?.text ?? ""],
         ...edl.events
           .filter((e) => e.text)
           .map((e, i) => [`stamp ${i + 1}`, e.text]),

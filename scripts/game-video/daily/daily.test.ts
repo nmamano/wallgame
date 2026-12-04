@@ -1155,6 +1155,7 @@ test("the edit list summary names the start, the cold open, the payoff, a race f
       ],
       caption: "Red is 2 steps from winning",
       payoff: { ply: 22, text: "one wall later: 12" },
+      payoff2: { ply: 30, text: "and then 2" },
       vsSound: "shotgun-2",
       finishSound: "shotgun-2",
       startPly: 6,
@@ -1181,6 +1182,7 @@ test("the edit list summary names the start, the cold open, the payoff, a race f
     "starts at ply 6",
     "cold open: the position after ply 22",
     'from ply 22: video caption "one wall later: 12"',
+    'from ply 30: video caption "and then 2"',
     "plies 6-15: 0.2 s per move, fast-forward x4",
     "plies 16-21: 1 s per move",
     "ply 22: race counter flash",
@@ -2071,6 +2073,19 @@ describe("what a stranger reads matches what the video shows", () => {
     expect(storyProblems(payoff("2 to 12"), game)).toEqual([]);
     expect(storyProblems(payoff("now it's 11"), game)).toEqual([
       "the payoff says 11, but the race counter shows 2 or 9 or 12 around ply 3; use a number that the counter shows then, or say it in words",
+    ]);
+  });
+
+  test("payoff 2's number is checked as the payoff's is (C90)", () => {
+    const both = (text: string) =>
+      list({
+        caption: "Can Blue keep Red out?",
+        payoff: { ply: 2, text: "watch this" },
+        payoff2: { ply: 3, text },
+      });
+    expect(storyProblems(both("2 to 12"), game)).toEqual([]);
+    expect(storyProblems(both("now it's 11"), game)).toEqual([
+      "the payoff 2 says 11, but the race counter shows 2 or 9 or 12 around ply 3; use a number that the counter shows then, or say it in words",
     ]);
   });
 

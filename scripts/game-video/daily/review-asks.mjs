@@ -173,7 +173,7 @@ export const askPrompt = (item, card, previous) => {
     ...(item.caption === null
       ? []
       : [
-          `On the video: "${item.caption}"${item.payoff?.text ? ` then "${item.payoff.text}"` : ""}`,
+          `On the video: "${item.caption}"${item.payoff?.text ? ` then "${item.payoff.text}"` : ""}${item.edl?.doc?.payoff2?.text ? ` then "${item.edl.doc.payoff2.text}"` : ""}`,
         ]),
     `Post: ${card.caption}`,
     ...(card.youtubeTitle ? [`YouTube title: ${card.youtubeTitle}`] : []),

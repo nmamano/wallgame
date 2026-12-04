@@ -856,6 +856,51 @@ describe("the payoff caption beat", () => {
     expect(at(2)).toEqual([]);
     expect(at(3)).toHaveLength(1);
   });
+
+  test("a second payoff (payoff2) follows the payoff, with the same limits (C90)", () => {
+    const payoff = { ply: 4, text: "3 to 13. humbled 💀" };
+    const payoff2 = { ply: 9, text: "free win. bro's just trolling 😭" };
+    expect(accept({ ...base, payoff })).toMatchObject({ payoff2: null });
+    expect(accept({ ...base, payoff, payoff2 })).toMatchObject({
+      payoff,
+      payoff2,
+    });
+    const refused = (raw: object) => validateEdl({ ...base, ...raw }).ok;
+    expect(refused({ payoff2 })).toBe(false);
+    expect(refused({ payoff, payoff2: { ply: 4, text: "same ply" } })).toBe(
+      false,
+    );
+    expect(refused({ payoff, payoff2: { ply: 3, text: "before" } })).toBe(
+      false,
+    );
+    expect(refused({ payoff, payoff2: { ply: 9, text: "" } })).toBe(false);
+    expect(
+      refused({ payoff, payoff2: { ply: 9, text: "a b c d e f g" } }),
+    ).toBe(false);
+    expect(refused({ payoff, payoff2: { ply: 9, text: "ok", at: 1 } })).toBe(
+      false,
+    );
+  });
+
+  test("payoff2 is on a ply the game has", () => {
+    const game = {
+      notations: ["Ce7", "Cf7", "^a4.^h4"],
+      cols: 8,
+      rows: 8,
+      initialState: START_8,
+    };
+    const at = (ply: number) =>
+      checkEdlAgainstGame(
+        accept({
+          ...base,
+          payoff: { ply: 0, text: "now" },
+          payoff2: { ply, text: "then" },
+        }),
+        game,
+      );
+    expect(at(2)).toEqual([]);
+    expect(at(3)).toHaveLength(1);
+  });
 });
 
 describe("fastForward pace ranges", () => {

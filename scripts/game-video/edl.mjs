@@ -38,6 +38,11 @@
  *            line, then its payoff. Same limits as the caption; it needs a
  *            caption to replace. Absent
  *            (null after validation): one caption for the whole video.
+ *   payoff2  optional: { ply, text }, a third caption beat (Nil, 2026-12-04,
+ *            C90: the 3itY script's "payoff 2" names a turn after the
+ *            payoff). From the move of `ply` on, `text` replaces the
+ *            payoff. Same limits; it needs a payoff, on an earlier ply.
+ *            Absent (null after validation): the payoff stays to the end.
  *   ending   required: the daily app rotates replay, gg and ko, so a render
  *            never falls back to one silently.
  *   music    optional: 0 to 3 cues { fromPly, track }, where `track` is a
@@ -790,6 +795,7 @@ export const validateEdl = (raw) => {
       "gameId",
       "caption",
       "payoff",
+      "payoff2",
       "ending",
       "music",
       "startPly",
@@ -962,6 +968,27 @@ export const validateEdl = (raw) => {
         fail("payoff.text must not be empty");
       }
       if (caption === "") fail("payoff needs a caption to replace");
+    }
+  }
+  const payoff2 = raw.payoff2 ?? null;
+  if (payoff2 !== null) {
+    if (typeof payoff2 !== "object" || Array.isArray(payoff2)) {
+      fail("payoff2 must be { ply, text }, or absent for one payoff");
+    } else {
+      unknown(payoff2, ["ply", "text"], "payoff2");
+      if (!isPly(payoff2.ply)) fail("payoff2.ply must be a 0-based ply");
+      checkCaptionText(payoff2.text, "payoff2.text");
+      if (typeof payoff2.text === "string" && payoff2.text.trim() === "") {
+        fail("payoff2.text must not be empty");
+      }
+      if (payoff === null) fail("payoff2 needs a payoff to replace");
+      else if (isPly(payoff.ply) && isPly(payoff2.ply)) {
+        if (payoff2.ply <= payoff.ply) {
+          fail(
+            `payoff2.ply (${payoff2.ply}) must come after payoff.ply (${payoff.ply})`,
+          );
+        }
+      }
     }
   }
 
@@ -1660,6 +1687,7 @@ export const validateEdl = (raw) => {
       gameId: raw.gameId,
       caption,
       payoff,
+      payoff2,
       ending: raw.ending,
       music,
       startPly,
@@ -1778,6 +1806,7 @@ export const checkEdlAgainstGame = (
     edl.startPly,
     ...(edl.coldOpenPly === null ? [] : [edl.coldOpenPly]),
     ...(edl.payoff === null ? [] : [edl.payoff.ply]),
+    ...(edl.payoff2 ? [edl.payoff2.ply] : []),
     ...edl.pace.flatMap((s) => [s.fromPly, s.toPly]),
     ...edl.events.map((e) => e.ply),
     ...(edl.music ?? []).map((c) => c.fromPly),
