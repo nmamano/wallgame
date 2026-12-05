@@ -53,6 +53,7 @@ import {
   type Link,
   type MissedWin,
   type Pace,
+  THREAT_WALK,
 } from "./labels";
 import type { PlySeen } from "./vision";
 import { COVERED_VARIANTS, TRIVIAL_SHARE, type ForcedWin } from "./forced-win";
@@ -270,7 +271,9 @@ export const factsOf = (
           ? `The cat is ${steps(l.huh.walk)} from ${who}'s mouse, and the mouse can step out of its reach, but ${who} leaves the mouse where it is.`
           : l.huh.kind === "mouse-into-reach"
             ? `${who}'s mouse steps to ${steps(l.huh.walk)} from the cat, into its reach.`
-            : `${who}'s cat and ${who}'s mouse stand on the same cell.`,
+            : l.huh.kind === "walk-away"
+              ? `${who}'s cat was ${steps(l.huh.walk)} from the mouse and steps away from it, with no threat to answer.`
+              : `${who}'s cat and ${who}'s mouse stand on the same cell.`,
     );
   }
   const tagText = l.tags.filter((t) => t !== l.label);
@@ -937,6 +940,18 @@ export interface PickMarks {
    */
   winnerHuhAtEnd: number[];
   /**
+   * C90 (Nil, 2026-12-04, 3itYGlon 34/36): the plies where a cat walks away
+   * from the mouse it chases (huh walk-away). INFO: the story must name it
+   * (the Director), or drop the game.
+   */
+  walkAways: number[];
+  /**
+   * The plies where the mover could capture this turn and did not (a cat
+   * within THREAT_WALK of the mouse), whatever the engine says (the
+   * Director, 2026-12-04, mQNu6AvL 13). INFO.
+   */
+  freeWins: number[];
+  /**
    * No official bot seat: two humans, in any mix (Nil, members, guests).
    * INFO, never OUT (the Director, 2026-12-04, from C16, C24, C42, C81,
    * C83): such a game passes only with a simple one-line story and one
@@ -963,7 +978,8 @@ export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
             (l) =>
               l.ply >= n - HUH_END_PLIES &&
               l.mover === winner &&
-              l.huh?.shown === true,
+              l.huh?.shown === true &&
+              l.huh.kind !== "walk-away",
           )
           .map((l) => l.ply);
   const twoHumans = !facts.game.seats.some((s) => s.kind === "official bot");
@@ -977,7 +993,17 @@ export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
             return gate.known && gate.pass;
           })
           .map((f) => f.ply);
-  return { winnerHuhAtEnd, twoHumans, puzzles };
+  const walkAways = labels.plies
+    .filter((l) => l.huh?.kind === "walk-away")
+    .map((l) => l.ply);
+  const freeWins = labels.plies
+    .filter(
+      (l) =>
+        l.huh?.kind === "missed-capture" ||
+        (l.huh?.kind === "walk-away" && l.huh.walk <= THREAT_WALK),
+    )
+    .map((l) => l.ply);
+  return { winnerHuhAtEnd, walkAways, freeWins, twoHumans, puzzles };
 };
 
 /** The marks in one line for the report and the CLI. */
@@ -989,9 +1015,23 @@ export const pickMarkLine = (m: PickMarks): string => {
         ]
       : []),
   ];
-  const info = m.twoHumans
-    ? "; two humans: the C83 (1) story test (one simple line, one protagonist)"
-    : "";
+  const info = [
+    ...(m.freeWins.length > 0
+      ? [`a free win ignored at ${m.freeWins.join(", ")} (C90)`]
+      : []),
+    ...(m.walkAways.length > 0
+      ? [
+          `a cat walks away from the mouse at ${m.walkAways.join(", ")}: the story must name it (C90)`,
+        ]
+      : []),
+    ...(m.twoHumans
+      ? [
+          "two humans: the C83 (1) story test (one simple line, one protagonist)",
+        ]
+      : []),
+  ]
+    .map((x) => `; ${x}`)
+    .join("");
   const puzzle =
     m.puzzles === null
       ? "not searched (--forced)"

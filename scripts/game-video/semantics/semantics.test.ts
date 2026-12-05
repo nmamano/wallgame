@@ -1833,9 +1833,15 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
   test("C83 c6KnUshV: the winner's shown huh 3 plies before the end is out; Nil's seat is a side", () => {
     const m = marksOf("c6KnUshV");
     // Nil vs a member: two humans, information only (the story test).
-    expect(m).toEqual({ winnerHuhAtEnd: [28], twoHumans: true, puzzles: null });
+    expect(m).toEqual({
+      winnerHuhAtEnd: [28],
+      walkAways: [],
+      freeWins: [28],
+      twoHumans: true,
+      puzzles: null,
+    });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); two humans: the C83 (1) story test (one simple line, one protagonist); puzzle: not searched (--forced)",
+      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C90); two humans: the C83 (1) story test (one simple line, one protagonist); puzzle: not searched (--forced)",
     );
   });
 
@@ -1850,7 +1856,12 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
       "qKeMIIRp",
     ]) {
       const m = marksOf(id);
-      expect([id, m.winnerHuhAtEnd, m.twoHumans]).toEqual([id, [], false]);
+      expect([id, m.winnerHuhAtEnd, m.twoHumans, m.walkAways]).toEqual([
+        id,
+        [],
+        false,
+        [],
+      ]);
     }
   });
 
@@ -1932,5 +1943,64 @@ describe("a game with every ply skipped says 0 searched, not 'not searched' (VR1
     expect(forcedWinLine(facts, seatColorsOf(game))).toBe(
       `Forced wins: none missed (0 of ${n} plies searched; ${n} skipped: the mover stays above 50% after the move, no puzzle (C87))`,
     );
+  });
+});
+
+describe("C90: a cat that walks away from the mouse is a shown huh, and an INFO mark", () => {
+  test("3itYGlon 34 and 36: bro's cat steps away (2 -> 4, then 4 -> 6) with Cd1 a capture at 34", () => {
+    const l = fixtureLabels("3itYGlon");
+    expect(l.plies[34]).toMatchObject({
+      mover: 1,
+      huh: { kind: "walk-away", walk: 2, shown: true },
+    });
+    expect(l.plies[36]).toMatchObject({
+      mover: 1,
+      huh: { kind: "walk-away", walk: 4, shown: true },
+    });
+    expect(isBoardMoment(l.plies[34])).toBe(true);
+  });
+
+  test("the marks name it as INFO (never OUT) and the free win at 34; the puzzle at 23 passes", () => {
+    const { game, engine, forced } = loadFixture("3itYGlon");
+    const facts = gameFacts(game, engine, null, forced!);
+    const m = pickMarks(facts, labelGame(facts));
+    expect(m).toMatchObject({
+      winnerHuhAtEnd: [],
+      walkAways: [34, 36],
+      freeWins: [34],
+      puzzles: [23],
+    });
+    expect(pickMarkLine(m)).toBe(
+      "Pick marks: no rule fails; a free win ignored at 34 (C90); a cat walks away from the mouse at 34, 36: the story must name it (C90); puzzle: ply 23 passes (C87)",
+    );
+  });
+
+  test("a missed capture at walk 1 stays missed-capture (the C83 end), not walk-away", () => {
+    expect(fixtureLabels("c6KnUshV").plies[28].huh).toEqual({
+      kind: "missed-capture",
+      walk: 1,
+      shown: true,
+    });
+  });
+
+  test("a walk-away by the winner at the very end is INFO, not the C83 OUT", () => {
+    const { game, engine, forced } = loadFixture("3itYGlon");
+    // Cut the game after ply 36 with bro the winner: the walk-away is then
+    // in the last 6 plies.
+    const cut = { ...game, moves: game.moves.slice(0, 38) };
+    const e = {
+      ...engine,
+      evaluationsP1: engine.evaluationsP1.slice(0, 39),
+      bestMoves: engine.bestMoves.slice(0, 39),
+    };
+    const facts = gameFacts(
+      cut,
+      e,
+      null,
+      forced!.filter((f) => f.ply < 38),
+    );
+    const m = pickMarks(facts, labelGame(facts));
+    expect(m.walkAways).toEqual([34, 36]);
+    expect(m.winnerHuhAtEnd).toEqual([]);
   });
 });

@@ -89,6 +89,15 @@ export type Tag =
  *   out of reach (ZZi1Fjp_ ply 62). Needs the engine.
  * - mouse-into-reach: the mover's own mouse steps from out of the cat's
  *   reach into it (NxKhTj4H ply 21, C28: "a doomed run").
+ * - walk-away (C90, Nil 2026-12-04 on 3itYGlon 34: "the blue cat started
+ *   moving away from the red mouse for no reason. this is not
+ *   acknowledged, hence confusing"): the mover's cat was WALK_AWAY_CHASE or
+ *   fewer steps from the mouse, and its own step (read alone, afterSteps)
+ *   makes that walk longer, while no cat is within THREAT_WALK of the
+ *   mover's own mouse (nothing forces it). Always shown: the hunter leaves
+ *   and its counter climbs. A missed capture at walk 1 stays missed-capture
+ *   (that shown huh is the C83 end); at walk 2 the walk-away is what the
+ *   board shows (3itYGlon 34).
  * - cat-on-own-mouse: the mover's cat and mouse end on one cell, and did not
  *   start on one (NxKhTj4H plies 3, 7, C28: "his cat stands on his
  *   mouse's square"). Not when the cat's step makes its own walk shorter:
@@ -116,6 +125,7 @@ export interface Huh {
     | "missed-capture"
     | "ignored-threat"
     | "mouse-into-reach"
+    | "walk-away"
     | "cat-on-own-mouse";
   walk: number;
   shown: boolean;
@@ -133,6 +143,13 @@ export const DESTROY_WALK = 10;
 
 /** A cat this close reaches its prey on its next turn (two steps). */
 export const THREAT_WALK = 2;
+
+/**
+ * C90: a cat this close to the mouse that steps away is a walk-away huh.
+ * Measured 2026-12-05 on 1,387 stored scans: at 4 it fires in 24 games and
+ * on 0 of the 68 posted ones; at 6, 61 games.
+ */
+export const WALK_AWAY_CHASE = 4;
 /** A drop in the mover's win chance this large is a blunder. */
 export const BLUNDER_DROP = 0.2;
 /**
@@ -618,6 +635,21 @@ const huhOf = (f: PlyFacts): Huh | null => {
     (h) => isAnimal(h) && h.before > 0 && h.before <= THREAT_WALK,
   );
   const shownAt = (walk: number) => walk <= SHOWN_WALK;
+  if (reach.length > 0 && shownAt(closest(reach)))
+    return { kind: "missed-capture", walk: closest(reach), shown: true };
+  const threatened = theirs(f).some(
+    (h) => isAnimal(h) && h.before <= THREAT_WALK,
+  );
+  const away = own(f).filter(
+    (h) =>
+      h.hunter.type === "cat" &&
+      isAnimal(h) &&
+      h.hunterFrom !== h.hunterTo &&
+      h.before <= WALK_AWAY_CHASE &&
+      h.afterSteps > h.before,
+  );
+  if (away.length > 0 && !threatened)
+    return { kind: "walk-away", walk: closest(away), shown: true };
   if (reach.length > 0) {
     const walk = closest(reach);
     return { kind: "missed-capture", walk, shown: shownAt(walk) };
