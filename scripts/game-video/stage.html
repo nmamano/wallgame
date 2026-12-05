@@ -4045,14 +4045,7 @@
        * the safe-area check: {x, y, w, h} rounded outward, and only the ones
        * this video shows.
        */
-      window.__layoutBoxes = ({
-        captions,
-        puzzle,
-        race,
-        goal,
-        credit,
-        strip,
-      }) => {
+      window.__layoutBoxes = ({ captions, race, goal, credit, strip }) => {
         const box = (el) => {
           const r = el.getBoundingClientRect();
           const x = Math.floor(r.left);
@@ -4075,7 +4068,6 @@
           ...(captions[0] && { caption: captionBox(captions[0]) }),
           ...(captions[1] && { payoff: captionBox(captions[1]) }),
           ...(captions[2] && { payoff2: captionBox(captions[2]) }),
-          ...(puzzle && { puzzle: captionBox(puzzle) }),
           ...(race && { race: box($("race")) }),
           ...(goal && { goalLine: box($("goal")) }),
           ...(credit && { credit: cardAtRest(() => box($("credit"))) }),
@@ -4170,6 +4162,58 @@
       const ASK_BIG = 1.5;
       const ASK_MOVE = 0.4;
       const ASK_POP = 0.2;
+      /** The question's size at the board's edge, of the caption's size. */
+      const ASK_SMALL = 0.85;
+      /** The question (ask = { before, word, after, hex }) into its line. */
+      const askInto = (ask) => {
+        const txt = $("puzzleAskText");
+        const html =
+          escapeHtml(ask.before) +
+          '<span style="color:' +
+          ask.hex +
+          '">' +
+          escapeHtml(ask.word) +
+          "</span>" +
+          escapeHtml(ask.after);
+        if (txt.dataset.html !== html) {
+          txt.innerHTML = html;
+          txt.dataset.html = html;
+        }
+      };
+      /**
+       * The question's sizes in px, measured (it must be shown): large, up
+       * to 1.3 captions, and at the edge ASK_SMALL of one, each never wider
+       * than 90% of the board.
+       */
+      const askSizes = () => {
+        const el = $("puzzleAsk");
+        const txt = $("puzzleAskText");
+        const caption = parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue(
+            "--caption-size",
+          ),
+        );
+        txt.style.fontSize = `${caption}px`;
+        const fit = (0.9 * el.clientWidth * caption) / txt.offsetWidth;
+        return {
+          big: Math.min(caption * 1.3, fit),
+          small: Math.min(caption * ASK_SMALL, fit),
+          planned: caption * ASK_SMALL,
+        };
+      };
+      /**
+       * The question's long-text check, at rest, for the renderer: its size
+       * at the board's edge, and whether it is the planned one (a longer
+       * question shrinks under it to stay inside 90% of the board).
+       */
+      window.__askFit = (ask) => {
+        const el = $("puzzleAsk");
+        show(el, true);
+        askInto({ ...ask, hex: "#fff" });
+        const { small, planned } = askSizes();
+        show(el, false);
+        return { small, planned, fits: small >= planned - 0.01 };
+      };
       const paintAsk = (p) => {
         const el = $("puzzleAsk");
         if (!p?.at || !p.ask) {
@@ -4178,31 +4222,11 @@
         }
         show(el, true);
         const txt = $("puzzleAskText");
-        const html =
-          escapeHtml(p.ask.before) +
-          '<span style="color:' +
-          p.ask.hex +
-          '">' +
-          escapeHtml(p.ask.word) +
-          "</span>" +
-          escapeHtml(p.ask.after);
-        if (txt.dataset.html !== html) {
-          txt.innerHTML = html;
-          txt.dataset.html = html;
-        }
+        askInto(p.ask);
         const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
         const k = ease(clamp01((p.t - ASK_BIG) / ASK_MOVE));
         const pop = clamp01(p.t / ASK_POP);
-        const caption = parseFloat(
-          getComputedStyle(document.documentElement).getPropertyValue(
-            "--caption-size",
-          ),
-        );
-        // Large: up to 1.3 captions, and never wider than 90% of the board.
-        txt.style.fontSize = `${caption}px`;
-        const fit = (0.9 * el.clientWidth * caption) / txt.offsetWidth;
-        const big = Math.min(caption * 1.3, fit);
-        const small = Math.min(caption * 0.85, fit);
+        const { big, small } = askSizes();
         const size = big + (small - big) * k;
         const top = p.at.edge === "top";
         const y = 50 + ((top ? 2.5 : 97.5) - 50) * k;

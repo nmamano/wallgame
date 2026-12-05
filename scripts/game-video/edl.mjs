@@ -1662,14 +1662,20 @@ export const validateEdl = (raw) => {
     }
   }
 
-  // Before its move lands, a ply shows one thing: one freeze or one lead zoom.
+  // Before its move lands, a ply shows one thing: one freeze, one lead zoom
+  // or one lead path (VR1, review 198: a freeze pushes in first, and the
+  // lead path then draws on the board the freeze left).
   const before = filled
-    .filter((e) => e.kind === "freeze" || (e.kind === "zoom" && e.lead))
+    .filter(
+      (e) =>
+        e.kind === "freeze" ||
+        ((e.kind === "zoom" || e.kind === "path") && e.lead),
+    )
     .map((e) => e.ply);
   for (const ply of new Set(before)) {
     if (before.filter((p) => p === ply).length > 1) {
       fail(
-        `ply ${ply} has more than one freeze or lead zoom; a move plays one of them before it lands`,
+        `ply ${ply} has more than one freeze, lead zoom or lead path; a move plays one of them before it lands`,
       );
     }
   }

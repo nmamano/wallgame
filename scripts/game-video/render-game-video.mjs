@@ -486,6 +486,9 @@ const captionAt = (boardIndex) =>
   PAYOFFS.findLast((p) => boardIndex > p.ply)?.text ?? CAPTION;
 const EVENTS = EDL?.events ?? [];
 const eventsAt = (plyIndex) => EVENTS.filter((e) => e.ply === plyIndex);
+/** The ending's caption bar (overlays.mjs "bar") on a ply, or undefined. */
+const barAt = (plyIndex) =>
+  eventsAt(plyIndex).find((e) => e.kind === "overlay" && e.form === "bar");
 /**
  * --plies FROM..TO previews only those plies of an EDL, from the capture
  * cache, so the director can look at one moment in seconds. The board, the
@@ -4698,9 +4701,9 @@ const renderStyle = async (styleName) => {
     /** The daily look's board, sized by the stage to what the safe area leaves. */
     const board = wallz
       ? await page.evaluate((a) => window.__fitWallz(a), {
-          // The puzzle's line takes the caption's place on its hold: the
-          // caption row keeps the height of the tallest.
-          captions: PUZZLE ? [...CAPTIONS, PUZZLE.text] : CAPTIONS,
+          // The caption row keeps the height of the tallest beat. The
+          // puzzle's question is on the board, not in this row (C92).
+          captions: CAPTIONS,
           hud: Boolean(RACE_DISTANCES || GOAL_LINE),
           goal: GOAL_LINE,
           raceLabel: RACE_LABEL,
@@ -6640,7 +6643,6 @@ const renderStyle = async (styleName) => {
   const layoutBoxes = wallz
     ? await stage.evaluate((a) => window.__layoutBoxes(a), {
         captions: CAPTIONS,
-        puzzle: PUZZLE?.text ?? null,
         race: Boolean(RACE_DISTANCES),
         goal: Boolean(GOAL_LINE),
         credit: Boolean(CREDIT),
@@ -6752,17 +6754,34 @@ const renderStyle = async (styleName) => {
    */
   const captionText = wallz
     ? await stage
-        .evaluate(
-          (c) => window.__captionText(c),
-          PUZZLE ? [...CAPTIONS, PUZZLE.text] : CAPTIONS,
-        )
+        .evaluate((c) => window.__captionText(c), CAPTIONS)
         .then((beats) => ({
           ...(CAPTIONS[0] && { caption: beats[0] }),
           ...(CAPTIONS[1] && { payoff: beats[1] }),
           ...(CAPTIONS[2] && { payoff2: beats[2] }),
-          ...(PUZZLE && { puzzle: beats[CAPTIONS.length] }),
         }))
     : null;
+
+  /**
+   * The puzzle's question on the board (stage.html paintAsk, __askFit):
+   * one line, no wider than 90% of the board. At the board's edge it is
+   * ASK_SMALL (stage.html) of the caption's size; a question too long for that
+   * shrinks under it, so the render stops here, before any frame (VR1,
+   * review 198).
+   */
+  if (wallz && PUZZLE) {
+    const askFit = await stage.evaluate((a) => window.__askFit(a), PUZZLE.ask);
+    log(
+      `puzzle question: "${PUZZLE.text}" ${askFit.small.toFixed(1)} px at the board's edge (${askFit.planned.toFixed(1)} px planned)`,
+    );
+    if (!askFit.fits) {
+      fault(
+        "text-fit",
+        null,
+        `the puzzle's question "${PUZZLE.text}" is ${askFit.small.toFixed(1)} px at the board's edge, under its ${askFit.planned.toFixed(1)} px: it is wider than 90% of the board`,
+      );
+    }
+  }
 
   /**
    * The credit as the stage fitted it (stage.html __creditText): one line
@@ -7890,8 +7909,11 @@ const renderStyle = async (styleName) => {
     const start = elapsed;
     const frames = (seconds) => Math.round(seconds * FPS);
     const meta = { kind: "puzzle-rewind", ply: plyIndex };
-    // The caption the video ended on holds through the rewind.
-    const caption = wallz ? captionAt(ply) : "";
+    // The caption the video ended on holds through the rewind, but a bar
+    // emptied it, and it stays empty after the bar (never two captions at
+    // once: Nil, 2026-12-05, C92; Wall Game Director, 2026-12-05, 3itY: a
+    // caption that came back for 1 s after the bar).
+    const caption = wallz && !barAt(plyIndex) ? captionAt(ply) : "";
     cue(meme(PUZZLE_REWIND_SOUND), "puzzle", { at: elapsed });
     const back = frames(FLASHBACK_REWIND_SECONDS);
     for (let i = 0; i < back; i += 1) {
@@ -8642,9 +8664,7 @@ const renderStyle = async (styleName) => {
       closeOverlay();
       // The ending's caption bar (overlays.mjs "bar") opens at its impact,
       // or as a draw's hold starts, and closes before the loop tail.
-      const bar = eventsAt(plyIndex).find(
-        (e) => e.kind === "overlay" && e.form === "bar",
-      );
+      const bar = barAt(plyIndex);
       /*
         The bar's ring (edl.mjs `ring`): a plain ring in the seat's colour
         round the named pawn, t seconds after the bar opens, on every frame

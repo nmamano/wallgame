@@ -1025,23 +1025,30 @@ describe("lead zoom", () => {
     ).toContain("events[0]: lead must be true or false");
   });
 
-  test("a move plays one freeze or one lead zoom before it lands", () => {
+  test("a move plays one freeze, lead zoom or lead path before it lands", () => {
     const zoom = { ply: 4, kind: "zoom", frame: ["c3"], lead: true };
+    const path = { ply: 4, kind: "path", cell: "c3", lead: true };
     for (const events of [
       [zoom, { ply: 4, kind: "freeze" }],
       [zoom, { ...zoom, frame: ["c4"] }],
+      [path, { ply: 4, kind: "freeze" }],
+      [path, zoom],
     ]) {
       expect(validateEdl({ ...base, events }).errors).toContain(
-        "ply 4 has more than one freeze or lead zoom; a move plays one of them before it lands",
+        "ply 4 has more than one freeze, lead zoom or lead path; a move plays one of them before it lands",
       );
     }
-    // A lead zoom and a landing zoom on one ply are fine.
-    expect(
-      validateEdl({
-        ...base,
-        events: [zoom, { ply: 4, kind: "zoom", frame: ["c4"] }],
-      }).ok,
-    ).toBe(true);
+    // A lead zoom and a landing zoom on one ply are fine, and so are a
+    // freeze and a path after the move.
+    for (const events of [
+      [zoom, { ply: 4, kind: "zoom", frame: ["c4"] }],
+      [
+        { ply: 4, kind: "freeze" },
+        { ...path, lead: false },
+      ],
+    ]) {
+      expect(validateEdl({ ...base, events }).ok).toBe(true);
+    }
   });
 
   test("pawnMovesOf follows GameState's replay, whichever side starts", () => {
