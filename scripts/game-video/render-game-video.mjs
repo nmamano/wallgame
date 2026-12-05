@@ -529,11 +529,15 @@ const landingEventsAt = (plyIndex) =>
       e.kind !== "explain" &&
       e.kind !== "flashback" &&
       e.kind !== "overlay" &&
-      !(e.kind === "zoom" && e.lead),
+      !(e.kind === "zoom" && e.lead) &&
+      !(e.kind === "path" && e.lead),
   );
 /** The ply's lead zoom (edl.mjs "lead": true), if it has one. */
 const leadZoomAt = (plyIndex) =>
   eventsAt(plyIndex).find((e) => e.kind === "zoom" && e.lead);
+/** The ply's lead path (edl.mjs path "lead": true), if it has one. */
+const leadPathAt = (plyIndex) =>
+  eventsAt(plyIndex).find((e) => e.kind === "path" && e.lead);
 
 /**
  * Which browser draws the frames. `chromium` is the one Playwright downloads
@@ -3790,14 +3794,17 @@ for (const ev of EVENTS.filter((e) => e.kind === "path")) {
   const walk = (state) => drawnWalk(huntPath(state.grid, state.pawns, hunt));
   PATHS.set(ev, {
     player: hunt.hunter.player,
-    walks: [
-      // Drawn after the move, on its board: cut where the move's walls
-      // stop it, so its draw time and its ticks are the cut walk's.
-      ...(ev.compare
-        ? [onBoard(walk(REPLAYED.states[ev.ply]), after.grid)]
-        : []),
-      walk(after),
-    ],
+    // A lead path: the hunter's walk before the move, on its own board.
+    walks: ev.lead
+      ? [walk(REPLAYED.states[ev.ply])]
+      : [
+          // Drawn after the move, on its board: cut where the move's walls
+          // stop it, so its draw time and its ticks are the cut walk's.
+          ...(ev.compare
+            ? [onBoard(walk(REPLAYED.states[ev.ply]), after.grid)]
+            : []),
+          walk(after),
+        ],
   });
 }
 /** When a path event's last walk starts to draw: after the compared one. */
@@ -4339,6 +4346,22 @@ const PUZZLE = (() => {
  * (puzzle-arrow).
  * { box, problems }, or null with no puzzle or no arrow to take off.
  */
+/**
+ * The edge of the board the puzzle's question settles on, after it shows
+ * large over the position (Nil, 2026-12-05, C92: the question at the
+ * action): the top, unless a pawn stands in the top row; then the bottom,
+ * unless a pawn stands there too; else null (the lint stops: puzzle-ask).
+ */
+const PUZZLE_ASK_EDGE = (() => {
+  if (!PUZZLE) return null;
+  const rows = boardPawns(REPLAYED.states[PUZZLE.board].pawns).map(
+    (p) => p.cell[0],
+  );
+  if (!rows.includes(0)) return "top";
+  if (!rows.includes(GRID.rows - 1)) return "bottom";
+  return null;
+})();
+
 const PUZZLE_CLEAN = (() => {
   if (!PUZZLE || PUZZLE.ply < 1) return null;
   const variant = replay.state.config.variant;
@@ -4815,6 +4838,14 @@ const renderStyle = async (styleName) => {
       `puzzle ${PUZZLE.n}: the position before ply ${PUZZLE.ply} (move ${PUZZLE.move}), ${seatColors[PUZZLE.mover]} to move ("${PUZZLE.text}"); the ${who} on ${where}, ${PUZZLE.steps} steps from its target; a plain board (no ring, no last move)`,
       0,
     );
+    if (wallz && PUZZLE_ASK_EDGE === null) {
+      fault(
+        "puzzle-ask",
+        PUZZLE.ply,
+        `the puzzle's question has no edge of the board to settle on: pawns stand in the top row and in the bottom row of the position before ply ${PUZZLE.ply}`,
+        0,
+      );
+    }
     if (PUZZLE_CLEAN && PUZZLE_CLEAN.problems.length > 0) {
       fault(
         "puzzle-arrow",
@@ -5938,7 +5969,8 @@ const renderStyle = async (styleName) => {
         A death card in the caption's place covers the payoff for good: the
         ending follows it. So the payoff must be read before the card opens
         (TIG v-2026-11-22-3's vet: "cardio's over" showed 0.71 s, then the
-        wasted band took its place).
+        wasted band took its place). The ending's bar takes the caption's
+        place too (C92), so the same holds before it opens.
       */
       // The payoff beat on screen when the card opens (payoff2 after its ply).
       const shown = PAYOFFS.map((p) => ({
@@ -5946,8 +5978,8 @@ const renderStyle = async (styleName) => {
         at: moveTimes.findLast((m) => m.ply === p.ply)?.at,
       })).findLast((b) => b.at !== undefined && w.start >= b.at);
       if (
-        place.where === "caption" &&
-        DEATH_CARDS.includes(w.asset.card) &&
+        ((place.where === "caption" && DEATH_CARDS.includes(w.asset.card)) ||
+          w.asset.form === "bar") &&
         shown !== undefined
       ) {
         const payoffRead = readingSeconds({}, shown.p.text);
@@ -6138,6 +6170,10 @@ const renderStyle = async (styleName) => {
       const o = overlayFrame(s);
       if (o) {
         s = { ...s, overlay: o };
+        // The ending's bar takes the caption's place: never two captions at
+        // once (Nil, 2026-12-05, C92: "there are 2 top captions ... avoid
+        // double captions in all instances").
+        if (o.form === "bar") s = { ...s, caption: "" };
         // The resign card holds the race in view: the counters flash, the
         // winner's small walk against the loser's long one (C42).
         if (o.card === "resign-flag" && s.race) {
@@ -7837,8 +7873,11 @@ const renderStyle = async (styleName) => {
    * puzzle's, turning sepia under the flashback's VHS look, with rewind-1;
    * then the position holds in full colour with no other words (no
    * counters, no caption: Nil, 2026-11-22, C80, "remove other copy that's
-   * not relevant to the puzzle"): "What would you do as Red?" in the
-   * caption's place, the side's name in its colour, and the puzzle's call
+   * not relevant to the puzzle"): "What would you do as Red?" at the
+   * action (Nil, 2026-12-05, C92: "i missed it cuz im not looking up
+   * there"): large over the dimmed board, then at the board's edge
+   * (PUZZLE_ASK_EDGE; stage.html paintAsk), the caption's place empty; the
+   * side's name in its colour, and the puzzle's call
    * to action in the badge, popping and then breathing as the GG card's.
    * The board is plain: no ring, no last-move arrow, no lit walls (Nil,
    * 2026-11-27: "Just show a normal board without extra effects"). The hold lasts
@@ -7902,13 +7941,16 @@ const renderStyle = async (styleName) => {
       }
       await emit(
         playState(PUZZLE.board, {
-          caption: wallz ? PUZZLE.text : "",
+          // The question is at the action, so the caption's place is empty
+          // (never two captions at once: Nil, 2026-12-05, C92).
+          caption: "",
           fastForward: null,
           erase: holdErase,
           puzzle: {
             cta: PUZZLE.cta,
             t,
             ask: wallz ? ask : null,
+            at: wallz ? { edge: PUZZLE_ASK_EDGE ?? "top" } : null,
           },
         }),
         1 / FPS,
@@ -8058,6 +8100,51 @@ const renderStyle = async (styleName) => {
    * `pullOut` false: the zoom holds to its last frame and the ending cuts
    * in from it (intoEnding, below).
    */
+  /**
+   * A lead path (edl.mjs path "lead": true; Wall Game Director, 2026-12-05,
+   * C92: 3itY's free catch shown before bro's cat walks away): the board
+   * holds on the position before the move while the hunter's walk to its
+   * target draws in dots with its steps, holds `holdSeconds`, and fades;
+   * then the move lands as any move.
+   */
+  const playLeadPath = async (ply, plyIndex, ev) => {
+    const start = elapsed;
+    const { player, walks } = PATHS.get(ev);
+    const [w] = walks;
+    const draw = walkDrawSeconds(w.points);
+    const fadeAt = draw + ev.holdSeconds;
+    const frames = Math.round((fadeAt + WALK_FADE_SECONDS) * FPS);
+    const span01 = (x) => Math.max(0, Math.min(1, x));
+    for (let i = 0; i < frames; i += 1) {
+      const t = i / FPS;
+      if (i === Math.round(fadeAt * FPS) - 1) {
+        stillNext = { ply: plyIndex, kind: "path", sound: null };
+      }
+      await emit(
+        playState(ply - 1, {
+          fastForward: null,
+          path: {
+            cell: GRID.pitchX,
+            lines: [
+              {
+                hex: side(player).hex,
+                cells: w.cells,
+                points: w.points,
+                cut: w.cut,
+                steps: w.points.length - 1,
+                drawn: span01(t / draw),
+                alpha: 1 - span01((t - fadeAt) / WALK_FADE_SECONDS),
+              },
+            ],
+          },
+        }),
+        1 / FPS,
+        { kind: "lead-path", ply: plyIndex },
+      );
+    }
+    spanOf(ev, start);
+  };
+
   const playLeadZoom = async (ply, plyIndex, ev, { pullOut = true } = {}) => {
     const start = elapsed;
     // The push shows the board before the move, the hold the board after.
@@ -8468,6 +8555,8 @@ const renderStyle = async (styleName) => {
     }
     beatStartAt.set(plyIndex, elapsed);
     if (wallz) await playFreeze(ply, plyIndex);
+    const leadPath = wallz ? leadPathAt(plyIndex) : undefined;
+    if (leadPath) await playLeadPath(ply, plyIndex, leadPath);
     const lead = wallz ? leadZoomAt(plyIndex) : undefined;
     const explain = wallz
       ? eventsAt(plyIndex).find((e) => e.kind === "explain")

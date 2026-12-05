@@ -1223,6 +1223,16 @@ describe("the path event", () => {
     expect(validateEdl(path({ frame: ["e7"] })).ok).toBe(false);
   });
 
+  test("may lead, before its move, with no compare; stored only when set (C92)", () => {
+    expect(accept(path({ lead: true })).events[0]).toMatchObject({
+      lead: true,
+      compare: false,
+    });
+    expect("lead" in accept(path({})).events[0]).toBe(false);
+    expect(validateEdl(path({ lead: "yes" })).ok).toBe(false);
+    expect(validateEdl(path({ lead: true, compare: true })).ok).toBe(false);
+  });
+
   test("may name its hunter's seat, for two cats on one cell; stored only when set", () => {
     expect(accept(path({ hunter: "blue" })).events[0]).toMatchObject({
       hunter: "blue",

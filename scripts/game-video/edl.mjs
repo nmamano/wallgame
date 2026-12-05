@@ -188,7 +188,12 @@
  *             whose, where both cats stand on `cell`. With "compare": true (a SAVE or an
  *             ESCAPE) it first shows the walk BEFORE the move, then the
  *             walk after it, so the wall's effect shows (2, then 12).
- *             `holdSeconds` (default 0.8) holds the last walk.
+ *             `holdSeconds` (default 0.8) holds the last walk. With
+ *             "lead": true it plays BEFORE the move instead: the board holds
+ *             on the position before it while the hunter's walk then draws,
+ *             holds and fades, and then the move lands (Wall Game Director,
+ *             2026-12-05, C92: the free catch shown before the cat walks
+ *             away). `cell` still names the hunter's cell after the move.
  *     explain a meme moment made readable (Nil, 2026-10-29: the memes did
  *             not make sense to a viewer), BEFORE the ply's other events:
  *             the board holds on the position before the move while the
@@ -580,6 +585,7 @@ export const LINT_KINDS = {
   "video-long": "warns",
   "puzzle-one-turn": "stops",
   "puzzle-arrow": "warns",
+  "puzzle-ask": "stops",
   "voice-no-speaker": "warns",
   "zoom-scale": "note",
   "stamp-flat": "note",
@@ -633,7 +639,7 @@ const KIND_FIELDS = {
   race: [],
   freeze: ["holdSeconds", "frame"],
   react: ["cell", "emoji"],
-  path: ["cell", "compare", "holdSeconds", "hunter"],
+  path: ["cell", "compare", "holdSeconds", "hunter", "lead"],
   overlay: [
     "form",
     "asset",
@@ -1527,6 +1533,17 @@ export const validateEdl = (raw) => {
         }
         out.compare = ev.compare ?? false;
         out.holdSeconds = ev.holdSeconds ?? DEFAULT_PATH_HOLD_SECONDS;
+        // Only when set, as hunter: a lead path plays before the move.
+        if (ev.lead != null) {
+          out.lead = ev.lead;
+          if (typeof ev.lead !== "boolean") {
+            fail(`${where}: lead must be true or false`);
+          } else if (ev.lead && out.compare) {
+            fail(
+              `${where}: a lead path shows the walk before the move only; it takes no compare`,
+            );
+          }
+        }
         if (typeof out.compare !== "boolean") {
           fail(`${where}: compare must be true or false`);
         }
