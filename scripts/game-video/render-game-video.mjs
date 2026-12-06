@@ -1453,19 +1453,23 @@ const openGamePage = async (dpr) => {
     never sees a lab id"). Every request whose URL carries its id is
     answered here: the page's own address (/game/<id>) with the site's
     home page, which the app's router then reads as that game's page; its
-    replay request with the lab file (below); every other request and every
-    websocket (the evaluation socket /ws/eval/<id>, the spectator one) is
-    blocked. The page's static files carry no id and load from the site as
-    for every render. The render counts the requests with the id that it
-    did not answer, and stops on any.
+    replay request with the lab file (below); every other request that
+    carries the id, in its URL or its body, is blocked; and EVERY websocket
+    closes on this side, with or without the id in its URL, because a
+    replay page needs none and a socket's messages are not read here (Video
+    Reviewer 1, review 201 N1). The page's static files carry no id and
+    load from the site as for every render. The render counts the requests
+    with the id that it did not answer, and stops on any.
   */
   const lab = { answered: 0, blocked: 0, sockets: 0, seen: 0, missed: [] };
   /** The lab-id requests a route of this capture answered or blocked. */
   const labHandled = new WeakSet();
   if (LAB) {
-    const carriesId = (url) => url.includes(GAME_ID);
+    /** Whether a request carries the id: in its URL, or in its body. */
+    const carriesId = (req) =>
+      req.url().includes(GAME_ID) || (req.postData() ?? "").includes(GAME_ID);
     page.on("request", (req) => {
-      if (!carriesId(req.url())) return;
+      if (!carriesId(req)) return;
       lab.seen += 1;
       // A route runs before this event's handlers see the request settle;
       // a request still unhandled when it ends went out.
@@ -1476,10 +1480,16 @@ const openGamePage = async (dpr) => {
           if (!labHandled.has(req)) lab.missed.push(req.url());
         });
     });
+    // Every request passes here, as the body is known only per request; a
+    // request without the id falls back to the routes before this one.
     await page.route(
-      (url) => carriesId(url.href),
+      () => true,
       async (route) => {
         const req = route.request();
+        if (!carriesId(req)) {
+          await route.fallback();
+          return;
+        }
         labHandled.add(req);
         if (req.isNavigationRequest()) {
           lab.answered += 1;
@@ -1494,7 +1504,7 @@ const openGamePage = async (dpr) => {
       },
     );
     await page.routeWebSocket(
-      (url) => carriesId(url.href),
+      () => true,
       (ws) => {
         // Never connectToServer: the socket stays on this side, and closes.
         lab.sockets += 1;
@@ -1613,7 +1623,7 @@ const openGamePage = async (dpr) => {
   }
   if (LAB) {
     log(
-      `lab game ${GAME_ID}: ${lab.seen} requests carried its id; ${lab.answered} answered here (the page, the replay), ${lab.blocked} blocked, ${lab.sockets} sockets closed here; ${lab.missed.length} went to ${ORIGIN}`,
+      `lab game ${GAME_ID}: ${lab.seen} requests carried its id; ${lab.answered} answered here (the page, the replay), ${lab.blocked} blocked; ${lab.sockets} sockets (all of them) closed here; ${lab.missed.length} went to ${ORIGIN}`,
     );
     if (lab.missed.length > 0) {
       console.error(
