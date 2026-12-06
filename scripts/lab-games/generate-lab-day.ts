@@ -42,8 +42,10 @@
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -381,6 +383,11 @@ const main = async (): Promise<void> => {
     throw new Error(`${dayDir} is already complete; pick another --day`);
   }
   mkdirSync(dayDir, { recursive: true });
+  // A run that stopped before DONE left game files this run may not write
+  // again, and a reader takes every game file: the folder starts empty.
+  for (const name of readdirSync(dayDir)) {
+    if (name.startsWith(`lab-${day}-`)) unlinkSync(join(dayDir, name));
+  }
 
   const botsById = new Map(config.bots.map((bot) => [bot.botId, bot]));
   const usedIds = [...new Set(pairings.flatMap((p) => [p.a, p.b]))];
