@@ -1164,11 +1164,63 @@ describe("dailySeatNames (Nil, 2026-10-29: Bot and Human, never a name)", () => 
       }),
     ).toEqual({ red: "Red", blue: "Blue" });
   });
+  test("a lab game: bro's seat Human and the other Bot, by playerId", () => {
+    const one = { ...bot, playerId: 1 };
+    const two = { ...bot, playerId: 2 };
+    expect(dailySeatNames({ red: one, blue: two }, 1)).toEqual({
+      red: "Human",
+      blue: "Bot",
+    });
+    expect(dailySeatNames({ red: one, blue: two }, 2)).toEqual({
+      red: "Bot",
+      blue: "Human",
+    });
+    expect(() => dailySeatNames({ red: one, blue: two }, 3)).toThrow(
+      /neither seat/,
+    );
+  });
   test("a seat with no kind is refused, never named Human (VR1, review 79)", () => {
     expect(() => dailySeatNames({ red: {}, blue: bot })).toThrow(/no kind/);
     expect(() =>
       dailySeatNames({ red: human, blue: { configType: "robot" } }),
     ).toThrow(/no kind/);
+  });
+});
+
+describe("a lab game's list (Wall Game PM, 2026-12-06; lab-game.mjs)", () => {
+  const lab = { ...base, gameId: "lab-2026-12-06-01", bro: 2 };
+  test("names bro's seat, and keeps it", () => {
+    expect(accept(lab)).toMatchObject({ bro: 2 });
+    expect(validateEdl({ ...lab, bro: undefined }).errors).toContain(
+      "a lab game's list must name bro's seat: bro 1 or 2 (the playerId bro plays), got undefined",
+    );
+    expect(validateEdl({ ...lab, bro: 3 }).ok).toBe(false);
+  });
+  test("a site game takes no bro", () => {
+    expect(validateEdl({ ...base, bro: 1 }).errors).toContain(
+      "bro is only for a lab game (its seats are both bots)",
+    );
+    expect(validateEdl(base).ok).toBe(true);
+  });
+  test("no puzzle, no game link, no word lab", () => {
+    expect(
+      validateEdl({
+        ...lab,
+        puzzle: { ply: 3, n: 3, cta: "solve it: wallgame.io/go/3" },
+      }).errors,
+    ).toContain(
+      "a lab game has no puzzle: its /go link would open no position",
+    );
+    for (const cta of ["wallgame.io/go/4", "wallgame.io/game/abcd"]) {
+      expect(validateEdl({ ...lab, cta }).ok).toBe(false);
+    }
+    // The play page names no game.
+    expect(accept({ ...lab, cta: "stay humble: wallgame.io/go" })).toBeTruthy();
+    for (const caption of ["lab bots go wild", "fresh from the LAB 💀"]) {
+      expect(validateEdl({ ...lab, caption }).ok).toBe(false);
+    }
+    // "label" and "lab-..." inside the id are not the word.
+    expect(accept({ ...lab, caption: "no label needed" })).toBeTruthy();
   });
 });
 

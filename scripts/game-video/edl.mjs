@@ -116,6 +116,12 @@
  *            action then. `ply` comes before the last move. The poster
  *            refuses the video until wallgame.io/go/<n> opens this
  *            position (daily/puzzle-gate.mjs).
+ *   bro      a lab game's only (lab-game.mjs), and required there: 1 or 2,
+ *            the playerId of the bot that plays bro. That seat shows
+ *            "Human" and the other "Bot" (Nil, 2026-12-06, ask 652be74a:
+ *            "label the games as bro vs bot"; Wall Game Director). A lab
+ *            game takes no puzzle, no cta with a game or puzzle link, and
+ *            no word "lab" in its texts.
  *   evalStrip
  *            optional, OFF by default: the engine's view as a thin strip
  *            under the players' names below the board, in the look of the
@@ -342,6 +348,7 @@ import {
   readingSeconds,
   DEATH_CARDS,
 } from "./overlays.mjs";
+import { gameLinkIn, isLabGame } from "./lab-game.mjs";
 
 export const EDL_VERSION = 1;
 
@@ -398,10 +405,24 @@ export const ctaProblem = (cta) => {
  * Red vs Blue would work, human seems redundant"; the Director chose
  * "Red" vs "Blue").
  * A seat whose kind is not "bot" or "human" stops the render.
- * @param {{ red: { configType?: string, displayName?: string }, blue: { configType?: string, displayName?: string } }} seats
+ * A lab game (lab-game.mjs) is two bots shown as bro vs bot: `bro` is the
+ * playerId of bro's seat (edl `bro`), which shows "Human", and the other
+ * seat "Bot" (Wall Game Director, 2026-12-06).
+ * @param {{ red: { configType?: string, displayName?: string, playerId?: number }, blue: { configType?: string, displayName?: string, playerId?: number } }} seats
+ * @param {number | null} [bro] a lab game's bro seat (its playerId)
  * @returns {{ red: string, blue: string }}
  */
-export const dailySeatNames = ({ red, blue }) => {
+export const dailySeatNames = ({ red, blue }, bro = null) => {
+  if (bro !== null) {
+    if (red.playerId !== bro && blue.playerId !== bro) {
+      throw new Error(
+        `dailySeatNames: bro is seat ${bro}, which is neither seat`,
+      );
+    }
+    return red.playerId === bro
+      ? { red: "Human", blue: "Bot" }
+      : { red: "Bot", blue: "Human" };
+  }
   const kind = (seat) => {
     if (seat.configType === "bot") return "Bot";
     if (seat.configType === "human") return "Human";
@@ -814,6 +835,7 @@ export const validateEdl = (raw) => {
       "opening",
       "cta",
       "puzzle",
+      "bro",
       "evalStrip",
       "pace",
       "events",
@@ -1049,6 +1071,44 @@ export const validateEdl = (raw) => {
         );
       }
     }
+  }
+
+  /*
+    A lab game (lab-game.mjs; Wall Game PM, 2026-12-06): bot vs bot on the
+    4090, shown as bro vs bot (Nil, ask 652be74a). The list names bro's seat
+    (`bro`, its playerId), and the video never falls back to "Red Bot" and
+    "Blue Bot" (Wall Game Director, 2026-12-06). It has no page on the site,
+    so no puzzle and no game link; and no word on a frame says "lab".
+  */
+  const bro = raw.bro ?? null;
+  if (isLabGame(raw.gameId)) {
+    if (bro !== 1 && bro !== 2) {
+      fail(
+        `a lab game's list must name bro's seat: bro 1 or 2 (the playerId bro plays), got ${JSON.stringify(raw.bro)}`,
+      );
+    }
+    if (puzzle !== null) {
+      fail("a lab game has no puzzle: its /go link would open no position");
+    }
+    if (cta !== null && gameLinkIn(cta)) {
+      fail(
+        `a lab game's cta must not link to a game or a puzzle (it has no page on the site); got ${JSON.stringify(cta)}`,
+      );
+    }
+    const words = JSON.stringify([
+      raw.caption,
+      raw.payoff,
+      raw.payoff2,
+      raw.cta,
+      raw.events,
+    ]);
+    if (/(^|[^\p{L}\p{N}])lab($|[^\p{L}\p{N}])/iu.test(words)) {
+      fail(
+        "a lab game's list must not show the word \"lab\" (a caption, a payoff, the cta or an event's text): it is bro vs bot",
+      );
+    }
+  } else if (bro !== null) {
+    fail("bro is only for a lab game (its seats are both bots)");
   }
 
   const pace = raw.pace ?? [];
@@ -1720,6 +1780,7 @@ export const validateEdl = (raw) => {
       ...slots,
       // Only when set, so a list without one stores the same bytes as before.
       ...(cta !== null ? { cta } : {}),
+      ...(bro !== null ? { bro } : {}),
       ...(puzzle !== null
         ? {
             puzzle: {

@@ -20,7 +20,8 @@ export const USAGE =
   "  plumbing, for the app rather than for a person:\n" +
   "       [--log FILE] [--work DIR] [--ffmpeg PATH]\n" +
   "       [--browser chromium|chrome] [--encoder x264|nvenc] [--workers N]\n" +
-  "       [--from-cache] [--cache DIR] [--plies FROM..TO] [--lint [--capture]] [--draft]";
+  "       [--from-cache] [--cache DIR] [--plies FROM..TO] [--lint [--capture]] [--draft]\n" +
+  "       [--lab-dir DIR]   (a lab game's files, default ~/nil/wallgame-lab)";
 
 /**
  * Every flag the renderer takes: "value" (--name VALUE) or "switch". The
@@ -43,6 +44,7 @@ export const FLAGS = {
   ffmpeg: "value",
   "from-cache": "switch",
   game: "value",
+  "lab-dir": "value",
   lint: "switch",
   log: "value",
   music: "value",

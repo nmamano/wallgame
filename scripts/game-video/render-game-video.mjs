@@ -84,6 +84,8 @@ import {
   scrubOffSiteSkins,
 } from "./pawn-layers.mjs";
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
+import { isLabGame, labBodyProblem, labFileOf } from "./lab-game.mjs";
+import { homedir } from "node:os";
 import {
   validateEdl,
   checkEdlAgainstGame,
@@ -578,6 +580,39 @@ if (!/^[A-Za-z0-9_-]+$/.test(GAME_ID)) {
   console.error(`the game id ${GAME_ID} is not letters, digits, _ and -`);
   process.exit(2);
 }
+/**
+ * A lab game (lab-game.mjs): its replay body, read from its file under
+ * --lab-dir (default ~/nil/wallgame-lab), or null for a site game. Its
+ * capture answers the replay page from this body, and no request that
+ * carries its id goes to wallgame.io (openGamePage). A render from the
+ * cache reads the body the cache saved and needs no file.
+ */
+const LAB = (() => {
+  if (!isLabGame(GAME_ID) || FROM_CACHE) return null;
+  const root = resolve(arg("lab-dir", join(homedir(), "nil/wallgame-lab")));
+  const file = labFileOf(root, GAME_ID);
+  if (!file) {
+    console.error(
+      `${GAME_ID} is not a lab id of the form lab-<UTC day>-<nn>, so it has no lab file`,
+    );
+    process.exit(2);
+  }
+  let body;
+  try {
+    body = JSON.parse(readFileSync(file, "utf8"));
+  } catch (err) {
+    console.error(
+      `the lab game ${GAME_ID} has no readable file ${file}: ${err.message}`,
+    );
+    process.exit(2);
+  }
+  const problem = labBodyProblem(body, GAME_ID);
+  if (problem) {
+    console.error(`${file}: ${problem}`);
+    process.exit(2);
+  }
+  return body;
+})();
 if (!Number.isInteger(WORKERS) || WORKERS < 1 || WORKERS > 16) {
   console.error(
     `--workers must be a whole number from 1 to 16, got ${arg("workers")}`,
@@ -1390,6 +1425,9 @@ const openGamePage = async (dpr) => {
   const page = await browser.newPage({
     viewport: { width: 1500, height: 1250 },
     deviceScaleFactor: dpr,
+    // A service worker answers requests where no route sees them, so a lab
+    // capture has none: every request with the lab id meets labGuard.
+    ...(LAB && { serviceWorkers: "block" }),
   });
   await page.addInitScript(installBoardGrid);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1410,6 +1448,60 @@ const openGamePage = async (dpr) => {
     is an extra write to production analytics for no new information.
   */
   const replayUrl = new RegExp(`/api/games/${GAME_ID}(\\?|$)`);
+  /*
+    A LAB GAME NEVER REACHES THE SITE (Wall Game PM, 2026-12-06: "production
+    never sees a lab id"). Every request whose URL carries its id is
+    answered here: the page's own address (/game/<id>) with the site's
+    home page, which the app's router then reads as that game's page; its
+    replay request with the lab file (below); every other request and every
+    websocket (the evaluation socket /ws/eval/<id>, the spectator one) is
+    blocked. The page's static files carry no id and load from the site as
+    for every render. The render counts the requests with the id that it
+    did not answer, and stops on any.
+  */
+  const lab = { answered: 0, blocked: 0, sockets: 0, seen: 0, missed: [] };
+  /** The lab-id requests a route of this capture answered or blocked. */
+  const labHandled = new WeakSet();
+  if (LAB) {
+    const carriesId = (url) => url.includes(GAME_ID);
+    page.on("request", (req) => {
+      if (!carriesId(req.url())) return;
+      lab.seen += 1;
+      // A route runs before this event's handlers see the request settle;
+      // a request still unhandled when it ends went out.
+      req
+        .response()
+        .catch(() => null)
+        .finally(() => {
+          if (!labHandled.has(req)) lab.missed.push(req.url());
+        });
+    });
+    await page.route(
+      (url) => carriesId(url.href),
+      async (route) => {
+        const req = route.request();
+        labHandled.add(req);
+        if (req.isNavigationRequest()) {
+          lab.answered += 1;
+          // The site's home page: the same app, with no id in the request.
+          await route.fulfill({
+            response: await route.fetch({ url: `${ORIGIN}/` }),
+          });
+          return;
+        }
+        lab.blocked += 1;
+        await route.abort();
+      },
+    );
+    await page.routeWebSocket(
+      (url) => carriesId(url.href),
+      (ws) => {
+        // Never connectToServer: the socket stays on this side, and closes.
+        lab.sockets += 1;
+        ws.close();
+      },
+    );
+  }
   let replay = null;
   /*
     RED VS BLUE IN THE DAILY LOOK (Nil, 2026-10-26: the players' own
@@ -1425,10 +1517,19 @@ const openGamePage = async (dpr) => {
   let replayRequests = 0;
   await page.route(replayUrl, async (route) => {
     replayRequests += 1;
-    const res = await route.fetch();
+    // A lab game's replay is its file: the request never goes out.
+    if (LAB) {
+      lab.answered += 1;
+      labHandled.add(route.request());
+    }
+    const res = LAB ? null : await route.fetch();
+    const fulfil = (json) =>
+      res
+        ? route.fulfill({ response: res, json })
+        : route.fulfill({ status: 200, json });
     let body;
     try {
-      body = await res.json();
+      body = LAB ? structuredClone(LAB) : await res.json();
     } catch {
       // A non-JSON body here is a server error; the null check below reports it.
       await route.fulfill({ response: res });
@@ -1447,7 +1548,7 @@ const openGamePage = async (dpr) => {
       );
     }
     if (!EDL) {
-      await route.fulfill({ response: res, json: body });
+      await fulfil(body);
       return;
     }
     try {
@@ -1468,7 +1569,7 @@ const openGamePage = async (dpr) => {
     } catch (err) {
       colorError = err;
     }
-    await route.fulfill({ response: res, json: body });
+    await fulfil(body);
   });
 
   await page.goto(ORIGIN, { waitUntil: "domcontentloaded", timeout: 90000 });
@@ -1505,10 +1606,22 @@ const openGamePage = async (dpr) => {
     again (a refetch on focus or remount), so the count is measured.
   */
   log(
-    `replay requests: ${replayRequests} (each one adds a view to this game's count)`,
+    `replay requests: ${replayRequests} (${LAB ? "answered from the lab file: no view" : "each one adds a view to this game's count"})`,
   );
   if (replayRequests !== 1) {
     log(`WARNING: expected one replay request, saw ${replayRequests}`);
+  }
+  if (LAB) {
+    log(
+      `lab game ${GAME_ID}: ${lab.seen} requests carried its id; ${lab.answered} answered here (the page, the replay), ${lab.blocked} blocked, ${lab.sockets} sockets closed here; ${lab.missed.length} went to ${ORIGIN}`,
+    );
+    if (lab.missed.length > 0) {
+      console.error(
+        `the lab game's id went to ${ORIGIN}: ${lab.missed.join(", ")}`,
+      );
+      await browser.close();
+      process.exit(4);
+    }
   }
   return { page, replay, replayRequests: () => replayRequests };
 };
@@ -1583,9 +1696,14 @@ const CELL_COUNT =
 const LAST_BOARD = PLY_WINDOW ? PLY_WINDOW.to + 1 : history.length;
 
 const apiPlayers = replay.matchStatus.players;
-/** The human seats' own names, which no daily frame carries (name-mask.mjs). */
+/**
+ * The seats' own names that no daily frame carries (name-mask.mjs): the
+ * human seats', and in a lab game the bots' too, whose names name the
+ * engine (Wall Game Director, 2026-12-06: no engine or model name on any
+ * frame of a lab game).
+ */
 const HUMAN_NAMES = apiPlayers
-  .filter((p) => p.configType !== "bot")
+  .filter((p) => p.configType !== "bot" || isLabGame(GAME_ID))
   .map((p) => p.displayName ?? "")
   .filter((n) => n.trim() !== "");
 const nameOf = (playerId) =>
@@ -4662,10 +4780,11 @@ const renderStyle = async (styleName) => {
     if (!seat) throw new Error(`seat ${id} is not in the game's players`);
     return seat;
   };
-  const dailyNames = dailySeatNames({
-    red: seatOf(redSeat),
-    blue: seatOf(blueSeat),
-  });
+  // A lab game's list names bro's seat (edl.mjs bro): "Human" vs "Bot".
+  const dailyNames = dailySeatNames(
+    { red: seatOf(redSeat), blue: seatOf(blueSeat) },
+    EDL?.bro ?? null,
+  );
   const dailyName = (id) => (id === redSeat ? dailyNames.red : dailyNames.blue);
   /**
    * A side as a frame of this look carries it. In the daily look its name

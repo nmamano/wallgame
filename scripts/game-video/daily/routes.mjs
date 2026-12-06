@@ -3454,8 +3454,10 @@ const DASHBOARD = `<!doctype html>
     for (const k of s.items) {
       const box = el("div", "box");
       const g = k.candidate;
-      const game = el("a", null, g.gameId); game.href = "https://wallgame.io/game/" + encodeURIComponent(g.gameId);
-      game.target = "_blank"; game.rel = "noopener";
+      // A lab game (lab-game.mjs: its id starts "lab-") has no page on the site.
+      const lab = g.gameId.startsWith("lab-");
+      const game = lab ? el("span", null, g.gameId) : el("a", null, g.gameId);
+      if (!lab) { game.href = "https://wallgame.io/game/" + encodeURIComponent(g.gameId); game.target = "_blank"; game.rel = "noopener"; }
       box.append(
         line(el("b", null, k.id + "  "), el("span", "pill state", k.reviewState || k.state), el("span", "muted", k.stage + "  "),
              el("b", null, g.seats.map((x) => x.name).join(" vs ")), el("span", null, "  "), game,
