@@ -92,7 +92,18 @@ import {
 } from "./lab-replay";
 
 const MOVE_LIMIT = 300;
-const SEND_TIMEOUT_MS = 60_000;
+/**
+ * How long one engine request may take before the game is dropped.
+ *
+ * Ten minutes, not the server's 10 s: a lab search takes 0.3 s or less, but
+ * the 4090 freezes every desktop-run job while an Isomux CI run is active
+ * (the Warden's ci-yield, CI first) and thaws it 60 s after. Measured
+ * 2026-12-06 (task 0a723ea6): freezes of 3.6, 3.7 and 6.2 minutes, and each
+ * one dropped a game at the old 60 s. A frozen game now resumes. Ten minutes
+ * still leaves a day well inside daily-lab.sh's window (it starts nothing
+ * after 11:15 UTC and stops waiting at 11:30).
+ */
+const SEND_TIMEOUT_MS = 10 * 60_000;
 /** The naive policy's "no move" answer; the client then keeps the engine's. */
 const PASS_NOTATION = "---";
 
