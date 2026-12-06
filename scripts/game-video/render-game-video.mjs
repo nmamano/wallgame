@@ -85,6 +85,7 @@ import {
 } from "./pawn-layers.mjs";
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
 import { isLabGame, labBodyProblem, labFileOf } from "./lab-game.mjs";
+import { seatsByColor } from "./seat-card-color.mjs";
 import { homedir } from "node:os";
 import {
   validateEdl,
@@ -1892,6 +1893,15 @@ const attribute = () => {
   }
 
   /*
+    Then the SEAT COLOUR, in a daily render only: the capture forced one
+    colour per seat (SEAT_COLORS), so the card coloured red is the red
+    seat's. Two copies of one bot (a lab game) share a skin and a name, and
+    only this tells their cards apart.
+  */
+  const byColor = EDL ? seatsByColor(cards, SEAT_COLORS(replay)) : null;
+  if (byColor) return byColor;
+
+  /*
     Then the visible name. The card truncates a long one ("Guest Bi.."), so it
     is compared as a prefix rather than whole.
   */
@@ -1914,7 +1924,7 @@ const attribute = () => {
     said out loud rather than assumed silently.
   */
   log(
-    "WARNING: could not identify the seats from pawn art or names; falling back to the page's current order (player 1 at the bottom). If the plates look swapped, this is why.",
+    "WARNING: could not identify the seats from pawn art, seat colours or names; falling back to the page's current order (player 1 at the bottom). If the plates look swapped, this is why.",
   );
   return { top: 2, bottom: 1 };
 };
