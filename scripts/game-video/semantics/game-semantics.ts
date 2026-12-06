@@ -149,7 +149,11 @@ const parseArgs = (argv: string[]): Args => {
  * The fields a candidate (in an item or a day file) has for this script; the
  * image check hands the whole stored entry to storyboard.ts.
  */
-type StoredCandidate = SemanticGame & { movesCount: number };
+type StoredCandidate = Omit<SemanticGame, "source"> & {
+  movesCount: number;
+  /** pick-daily-candidates.ts: "site", or "lab" for a lab game. */
+  source?: "site" | "lab";
+};
 
 interface ReadGame {
   game: SemanticGame;
@@ -169,6 +173,7 @@ const asGame = (c: StoredCandidate): SemanticGame => ({
     name: s.name,
   })),
   result: c.result,
+  ...(c.source === "lab" && { source: "lab" as const }),
 });
 
 const readGames = (args: Args): ReadGame[] => {

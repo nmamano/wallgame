@@ -1066,7 +1066,7 @@ export const renderTable = (s: GameSemantics): string => {
     "",
     pickMarkLine(pickMarks(s.facts, s.labels)),
     "",
-    `https://wallgame.io/game/${game.gameId}  ·  engine: ${s.facts.engineBotId ?? "none"}  ·  move = wallgame.io's move list (N. first player, N... second player); ply = 0-based turn`,
+    `${game.source === "lab" ? "LAB game (our bots on the 4090, not on wallgame.io: no game page)" : `https://wallgame.io/game/${game.gameId}`}  ·  engine: ${s.facts.engineBotId ?? "none"}  ·  move = wallgame.io's move list (N. first player, N... second player); ply = 0-based turn`,
     "",
     s.seen
       ? "| move | ply | by | label | strength | race after | seen | sentence |"

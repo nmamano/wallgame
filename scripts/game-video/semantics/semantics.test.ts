@@ -2004,3 +2004,22 @@ describe("C90: a cat that walks away from the mouse is a shown huh, and an INFO 
     expect(m.winnerHuhAtEnd).toEqual([]);
   });
 });
+
+describe("a lab game names no game page (Wall Game PM, 2026-12-06)", () => {
+  test("the report says LAB and has no wallgame.io game link; a site game keeps its link", () => {
+    const { game, engine } = loadFixture("EDP5pYum");
+    const table = (g: SemanticGame) => {
+      const facts = gameFacts(g, engine, null, null);
+      return renderTable({
+        facts,
+        labels: labelGame(facts),
+        sentences: null,
+        seen: null,
+      });
+    };
+    const lab = table({ ...game, gameId: "lab-2026-12-06-1", source: "lab" });
+    expect(lab).toContain("LAB game (our bots on the 4090");
+    expect(lab).not.toContain("wallgame.io/game/");
+    expect(table(game)).toContain("https://wallgame.io/game/EDP5pYum");
+  });
+});

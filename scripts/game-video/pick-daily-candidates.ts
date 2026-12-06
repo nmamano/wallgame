@@ -15,6 +15,15 @@
  * --nil-seat keeps only games with a Nil seat (nilGameEligibility), for a
  * by-hand report of Nil's own games over a long --days window.
  *
+ * --lab DIR reads LAB GAMES instead of the database (Wall Game PM and Nil,
+ * 2026-12-06): games between our official bots played on the 4090, never on
+ * wallgame.io. Each is one DIR/<id>.json in the shape GET /api/games/:id
+ * returns for a finished game (kind "replay"), plus gameId "lab-..." and
+ * source "lab" (labGame). The same rules and entries follow; each entry
+ * carries source "lab", and the report names no game page for it.
+ *
+ *   bun scripts/game-video/pick-daily-candidates.ts --lab DIR --out F
+ *
  * THE GAMES COME FROM A RESTORED COPY, NEVER FROM PRODUCTION. --container names
  * a local PostgreSQL container that holds a restored nightly dump; the script
  * reads it with `docker exec ... psql` and one SELECT. It does not call
@@ -31,7 +40,12 @@
  * need, and tell the Warden, who owns the 4090. How the engine runs, and what
  * it never touches: engine-eval.ts.
  */
-import { writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type {
+  GameSnapshot,
+  SerializedGameState,
+} from "../../shared/domain/game-types";
 import type { ConfigFile } from "../../official-custom-bot-client/src/config-schema";
 import type {
   GameInitialState,
@@ -52,6 +66,7 @@ import {
   memberSeatName,
   nilGameEligibility,
   oneExitLoss,
+  BOT_STRENGTH,
   unknownBotNames,
   pickJumps,
   PICKS_PER_GAME,
@@ -80,8 +95,10 @@ import { minJumpFor, replayDistances, type RaceDistances } from "./race-replay";
 interface Args {
   /** Set only with --engine. */
   gpuHost?: string;
-  container: string;
-  database: string;
+  /** Where the games come from: a restored database, or a lab folder. */
+  from:
+    | { kind: "database"; container: string; database: string }
+    | { kind: "lab"; dir: string };
   until: Date;
   days: number;
   top: number;
@@ -99,9 +116,13 @@ const parseArgs = (argv: string[]): Args => {
   const gpuHost = argv.includes("--engine")
     ? gpuHostFromEnv("--engine")
     : undefined;
+  const lab = value("lab");
   const container = value("container");
-  if (!container || !/^[A-Za-z0-9_.-]+$/.test(container)) {
-    throw new Error("--container <local postgres container> is required");
+  if (lab && container) throw new Error("give --container or --lab, not both");
+  if (!lab && (!container || !/^[A-Za-z0-9_.-]+$/.test(container))) {
+    throw new Error(
+      "--container <local postgres container> (or --lab DIR) is required",
+    );
   }
   const until = new Date(value("until") ?? Date.now());
   if (Number.isNaN(until.getTime())) throw new Error("--until is not a date");
@@ -111,8 +132,13 @@ const parseArgs = (argv: string[]): Args => {
   const stamp = until.toISOString().replace(/[-:]/g, "").slice(0, 15);
   return {
     gpuHost,
-    container,
-    database: value("database") ?? "wallgame",
+    from: lab
+      ? { kind: "lab", dir: lab }
+      : {
+          kind: "database",
+          container: container!,
+          database: value("database") ?? "wallgame",
+        },
     until,
     days: Number(value("days") ?? 7),
     top: Number(value("top") ?? 5),
@@ -128,7 +154,86 @@ interface StoredGame extends StoredGameSummary {
   startedAt: string;
   moves: string[];
   configParameters: { initialState?: GameInitialState };
+  /** "lab": a game of our bots on the 4090 (labGame), not on wallgame.io. */
+  source: "site" | "lab";
 }
+
+/** A lab game file: the replay body of a finished game, and the lab marks. */
+export interface LabGameFile {
+  kind: "replay";
+  gameId: string;
+  source: "lab";
+  matchStatus: GameSnapshot;
+  state: SerializedGameState;
+}
+
+const LAB_ID = /^lab-[A-Za-z0-9_-]+$/;
+
+/**
+ * A lab game as the stored row the rules read. The generator plays only our
+ * official bots, so each seat is an official bot, named by its display name;
+ * a name BOT_STRENGTH does not rate above 0 (Easy Bot, PuzzleBot, a renamed
+ * bot) is refused here, as BOT_VS_BOT_OUT refuses those pairings on the site.
+ * Never rated, never a puzzle.
+ */
+export const labGame = (file: LabGameFile): StoredGame => {
+  if (file.source !== "lab" || file.kind !== "replay")
+    throw new Error(`${file.gameId}: not a lab replay file`);
+  if (!LAB_ID.test(file.gameId))
+    throw new Error(`${file.gameId}: a lab game id starts with "lab-"`);
+  const { state, matchStatus } = file;
+  if (state.status !== "finished" || !state.result)
+    throw new Error(`${file.gameId}: the game is not finished`);
+  const result = state.result;
+  const moves = [...state.history]
+    .sort((a, b) => a.index - b.index)
+    .map((h) => h.notation);
+  const seats = [...matchStatus.players]
+    .sort((a, b) => a.playerId - b.playerId)
+    .map((p) => {
+      if (p.configType !== "bot" || (BOT_STRENGTH[p.displayName] ?? 0) <= 0)
+        throw new Error(
+          `${file.gameId}: seat ${p.playerId} (${p.displayName}) is not a rated official bot`,
+        );
+      return {
+        playerOrder: p.playerId,
+        playerConfigType: "bot",
+        displayName: p.displayName,
+        userId: null,
+        botId: null,
+        botIsOfficial: true,
+        // game_players: the winner ranks 1; a draw ranks both 1.
+        outcomeRank:
+          result.winner === undefined || result.winner === p.playerId ? 1 : 2,
+        outcomeReason: result.reason,
+        ratingAtStart: null,
+      };
+    });
+  return {
+    gameId: file.gameId,
+    variant: state.config.variant,
+    boardWidth: state.config.boardWidth,
+    boardHeight: state.config.boardHeight,
+    movesCount: moves.length,
+    puzzleId: null,
+    puzzleGameId: null,
+    rated: false,
+    seats,
+    startedAt: new Date(matchStatus.createdAt).toISOString(),
+    moves,
+    configParameters: { initialState: state.initialState },
+    source: "lab",
+  };
+};
+
+/** Every lab game file in DIR (*.json), sorted by id. */
+const readLabGames = (dir: string): StoredGame[] =>
+  readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .map((f) =>
+      labGame(JSON.parse(readFileSync(join(dir, f), "utf8")) as LabGameFile),
+    );
 
 /**
  * One row per game, with its seats as a JSON array: a join of games with
@@ -161,13 +266,15 @@ select coalesce(json_agg(g order by g."startedAt"), '[]'::json) from (
 `;
 
 const readGames = (args: Args): StoredGame[] => {
+  if (args.from.kind === "lab") return readLabGames(args.from.dir);
+  const { container, database } = args.from;
   const since = new Date(args.until.getTime() - args.days * 86_400_000);
   const proc = Bun.spawnSync({
     cmd: [
       "docker",
       "exec",
       "-i",
-      args.container,
+      container,
       "psql",
       "-X",
       "-At",
@@ -176,7 +283,7 @@ const readGames = (args: Args): StoredGame[] => {
       "-U",
       "postgres",
       "-d",
-      args.database,
+      database,
       "-v",
       `since=${since.toISOString()}`,
       "-v",
@@ -187,7 +294,9 @@ const readGames = (args: Args): StoredGame[] => {
   if (proc.exitCode !== 0) {
     throw new Error(`psql failed: ${proc.stderr.toString().slice(0, 500)}`);
   }
-  return JSON.parse(proc.stdout.toString()) as StoredGame[];
+  return (
+    JSON.parse(proc.stdout.toString()) as Omit<StoredGame, "source">[]
+  ).map((g) => ({ ...g, source: "site" as const }));
 };
 
 /* ----------------------------------------------------------------- main -- */
@@ -207,6 +316,8 @@ interface EngineColumn {
 
 interface Candidate {
   gameId: string;
+  /** "lab": played on the 4090, not on wallgame.io: no game page, no replay. */
+  source: "site" | "lab";
   startedAt: string;
   variant: string;
   boardWidth: number;
@@ -266,7 +377,7 @@ const describe = (c: Candidate, rank: number): string => {
     .map((s) => `P${s.playerOrder} ${s.name} (${s.kind})`)
     .join(" vs ");
   const lines = [
-    `${rank}. ${c.gameId}  https://wallgame.io/game/${c.gameId}`,
+    `${rank}. ${c.gameId}  ${c.source === "lab" ? "LAB game (4090, not on wallgame.io)" : `https://wallgame.io/game/${c.gameId}`}`,
     `   ${c.variant} ${c.boardWidth}x${c.boardHeight}, ${c.movesCount} plies, started ${c.startedAt}`,
     `   ${seats}`,
   ];
@@ -363,6 +474,7 @@ const main = async () => {
         const calls = closeCallsOf(replay, moves);
         const candidate: Candidate = {
           gameId: game.gameId,
+          source: game.source,
           startedAt: game.startedAt,
           variant: game.variant,
           boardWidth: game.boardWidth,
@@ -426,7 +538,7 @@ const main = async () => {
       ).toISOString(),
       until: args.until.toISOString(),
     },
-    source: { container: args.container, database: args.database },
+    source: args.from,
     nilSeatOnly: args.nilSeat,
     engineCommands: [...links.keys()],
     counts: {

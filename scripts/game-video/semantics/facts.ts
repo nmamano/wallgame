@@ -65,6 +65,12 @@ export interface SemanticGame {
    * that the one-move rule made a draw replays as a capture win.
    */
   result: GameResult;
+  /**
+   * "lab": a game of our official bots played on the 4090, never on
+   * wallgame.io (pick-daily-candidates.ts --lab): it has no game page.
+   * Absent for a site game.
+   */
+  source?: "lab";
 }
 
 /** The engine's numbers for one game (engine-eval.ts scoreGame). */
