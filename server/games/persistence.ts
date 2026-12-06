@@ -5,15 +5,12 @@ import { gamePlayersTable } from "../db/schema/game-players";
 import { builtInBotsTable } from "../db/schema/built-in-bots";
 import { userAuthTable } from "../db/schema/users";
 import { eq } from "drizzle-orm";
-import { storedPuzzleColumns } from "../db/game-queries";
+import { storedPuzzleColumns } from "../db/replay-assembly";
+import { buildOutcomeRank, normalizeAppearance } from "./stored-player-row";
 import { moveToStandardNotation } from "../../shared/domain/standard-notation";
 import type { GameSession, SessionPlayer } from "./store";
 import type { GameState } from "../../shared/domain/game-state";
 import type { StoredGameClocks } from "../../shared/contracts/game-clocks";
-import type {
-  PlayerAppearance,
-  PlayerId,
-} from "../../shared/domain/game-types";
 import {
   endedBeforeBothPlayersMoved,
   isCountedResult,
@@ -89,49 +86,11 @@ const getBotId = (compositeId: string | undefined): string | null => {
 const anonymousIdFor = (player: SessionPlayer): string | null =>
   player.configType === "bot" ? null : (player.anonymousId ?? null);
 
-const buildOutcomeRank = (
-  winner: PlayerId | undefined,
-  playerId: PlayerId,
-): number => {
-  if (!winner) {
-    return 1;
-  }
-  return winner === playerId ? 1 : 2;
-};
-
 const normalizeRating = (rating: number | undefined): number | null => {
   if (rating == null) {
     return null;
   }
   return Math.round(rating);
-};
-
-const normalizeAppearance = (
-  appearance: PlayerAppearance | undefined,
-): {
-  pawnColor: string;
-  dogSkin: string;
-  catSkin: string;
-  mouseSkin: string;
-  elephantSkin: string;
-  homeSkin: string;
-} => {
-  const pawnColor = appearance?.pawnColor?.trim();
-  const dogSkin = appearance?.dogSkin?.trim();
-  const catSkin = appearance?.catSkin?.trim();
-  const mouseSkin = appearance?.mouseSkin?.trim();
-  const elephantSkin = appearance?.elephantSkin?.trim();
-  const homeSkin = appearance?.homeSkin?.trim();
-
-  return {
-    pawnColor: pawnColor && pawnColor.length > 0 ? pawnColor : "default",
-    dogSkin: dogSkin && dogSkin.length > 0 ? dogSkin : "default",
-    catSkin: catSkin && catSkin.length > 0 ? catSkin : "default",
-    mouseSkin: mouseSkin && mouseSkin.length > 0 ? mouseSkin : "default",
-    elephantSkin:
-      elephantSkin && elephantSkin.length > 0 ? elephantSkin : "default",
-    homeSkin: homeSkin && homeSkin.length > 0 ? homeSkin : "default",
-  };
 };
 
 export const persistCompletedGame = async (

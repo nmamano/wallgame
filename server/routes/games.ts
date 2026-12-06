@@ -54,11 +54,11 @@ import { db } from "../db";
 import { savedPuzzlesTable } from "../db/schema/saved-puzzles";
 import { eq } from "drizzle-orm";
 import type {
-  BotAppearance,
   ListBotsResponse,
   ListRecommendedBotsResponse,
 } from "../../shared/contracts/custom-bot-protocol";
 import { getOptionalUserMiddleware } from "../kinde";
+import { mapBotAppearance } from "../games/stored-player-row";
 import { endGameEngineSessions, sendMatchStatus } from "./game-socket";
 import { bgsOwnerFor, bgsPoolRefusal } from "../games/bgs-store";
 import { clientNetworkKey } from "./anonymous-write-limiter";
@@ -936,28 +936,3 @@ export const botsRoute = new Hono()
       }
     },
   );
-
-const mapBotAppearance = (
-  appearance: BotAppearance | undefined,
-): PlayerAppearance => {
-  if (!appearance) {
-    return {};
-  }
-
-  const result: PlayerAppearance = {};
-  const color = appearance.color?.trim();
-  const dogSkin = appearance.dogStyle?.trim();
-  const catSkin = appearance.catStyle?.trim();
-  const mouseSkin = appearance.mouseStyle?.trim();
-  const elephantSkin = appearance.elephantStyle?.trim();
-  const homeSkin = appearance.homeStyle?.trim();
-
-  if (color) result.pawnColor = color;
-  if (dogSkin) result.dogSkin = dogSkin;
-  if (catSkin) result.catSkin = catSkin;
-  if (mouseSkin) result.mouseSkin = mouseSkin;
-  if (elephantSkin) result.elephantSkin = elephantSkin;
-  if (homeSkin) result.homeSkin = homeSkin;
-
-  return result;
-};
