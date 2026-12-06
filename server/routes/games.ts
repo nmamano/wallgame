@@ -58,7 +58,7 @@ import type {
   ListRecommendedBotsResponse,
 } from "../../shared/contracts/custom-bot-protocol";
 import { getOptionalUserMiddleware } from "../kinde";
-import { mapBotAppearance } from "../games/stored-player-row";
+import { mapBotAppearance } from "../games/stored-rows";
 import { endGameEngineSessions, sendMatchStatus } from "./game-socket";
 import { bgsOwnerFor, bgsPoolRefusal } from "../games/bgs-store";
 import { clientNetworkKey } from "./anonymous-write-limiter";

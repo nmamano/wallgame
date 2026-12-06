@@ -10,15 +10,18 @@
  *
  * THE BODY IS BUILT BY THE SITE'S OWN CODE. The record below becomes the rows
  * the site would have stored for this game (games, game_details, game_players,
- * with the seat columns from stored-player-row.ts), and the site's assembler
+ * with the seat columns from stored-rows.ts), and the site's assembler
  * (assembleReplayGame) turns them into the body. So a field the site adds or
  * changes reaches lab games too, and a lab body cannot drift from a site body.
  *
  * What makes it a bot game, as the site stores one: the "unlimited" time
- * control with no clocks, matchType "friend", unrated, each seat a "bot" with
- * the bot's configured name and looks and no rating. P1 is the host.
+ * control, whose clocks the site stores as 0 for both sides after every move
+ * (buildStoredGameClocks), matchType "friend", unrated, each seat a "bot" with
+ * the bot's configured name and looks and no rating. P1 is the host. No
+ * shareUrl: a lab game has no page.
  */
 import type { BotAppearance } from "../../shared/contracts/custom-bot-protocol";
+import type { StoredGameClocks } from "../../shared/contracts/game-clocks";
 import type { ResolveGameAccessResponse } from "../../shared/contracts/games";
 import type {
   GameConfiguration,
@@ -33,7 +36,7 @@ import {
   buildOutcomeRank,
   mapBotAppearance,
   normalizeAppearance,
-} from "../../server/games/stored-player-row";
+} from "../../server/games/stored-rows";
 
 /** A lab game id: "lab-<UTC day>-<two-digit number>", never a site id. */
 export const LAB_GAME_ID = /^lab-\d{4}-\d{2}-\d{2}-\d{2,}$/;
@@ -59,6 +62,8 @@ export interface LabGameRecord {
   moves: string[];
   /** The referee's result. A lab game is only kept when it finished. */
   result: GameResult;
+  /** The referee's clocks, as the site stores them (buildStoredGameClocks). */
+  clocks: StoredGameClocks | null;
   seats: Record<PlayerId, LabSeat>;
 }
 
@@ -112,7 +117,7 @@ export const buildLabReplayBody = (record: LabGameRecord): LabReplayBody => {
         initialState: config.variantConfig,
       },
       moves,
-      clocks: null,
+      clocks: record.clocks,
       resignCause: null,
     },
     [seatRow(1), seatRow(2)],

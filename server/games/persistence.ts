@@ -6,37 +6,17 @@ import { builtInBotsTable } from "../db/schema/built-in-bots";
 import { userAuthTable } from "../db/schema/users";
 import { eq } from "drizzle-orm";
 import { storedPuzzleColumns } from "../db/replay-assembly";
-import { buildOutcomeRank, normalizeAppearance } from "./stored-player-row";
+import {
+  buildOutcomeRank,
+  buildStoredGameClocks,
+  normalizeAppearance,
+} from "./stored-rows";
 import { moveToStandardNotation } from "../../shared/domain/standard-notation";
 import type { GameSession, SessionPlayer } from "./store";
-import type { GameState } from "../../shared/domain/game-state";
-import type { StoredGameClocks } from "../../shared/contracts/game-clocks";
 import {
   endedBeforeBothPlayersMoved,
   isCountedResult,
 } from "../../shared/domain/game-utils";
-
-/**
- * The clocks a finished live game writes to game_details.clocks, or null (the
- * replay then shows no time) if a move lacks its clock. Never throws: a
- * display column must not cost the game its record, rating or match score.
- */
-export const buildStoredGameClocks = (
-  gameId: string,
-  state: GameState,
-): StoredGameClocks | null => {
-  const afterMove: StoredGameClocks["afterMove"] = [];
-  for (const entry of state.history) {
-    if (!entry.timeLeftSeconds) {
-      console.error(
-        `Game ${gameId}: move ${entry.index} has no clock; storing no clocks`,
-      );
-      return null;
-    }
-    afterMove.push(entry.timeLeftSeconds);
-  }
-  return { afterMove, final: [state.timeLeft[1], state.timeLeft[2]] };
-};
 
 const resolveUserId = async (
   authUserId: string | undefined,

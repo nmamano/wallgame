@@ -35,7 +35,9 @@
  * OUTPUT: <out-root>/<day>/<gameId>.json, one replay body per finished game,
  * and <day>/DONE last, with the counts and the settings. A reader skips a day
  * folder without DONE. A game that does not finish (an engine error, an
- * illegal move, 300 moves) is dropped and counted.
+ * illegal move, 300 moves) is dropped and counted, and so is a game the site
+ * would not store (persistence.ts: ended before both players moved, or no
+ * counted result).
  */
 import {
   existsSync,
@@ -62,7 +64,12 @@ import type {
   EngineResponseV3,
 } from "../../shared/custom-bot/engine-api";
 import { GameState } from "../../shared/domain/game-state";
-import { BOT_GAME_TIME_CONTROL } from "../../shared/domain/game-utils";
+import {
+  BOT_GAME_TIME_CONTROL,
+  endedBeforeBothPlayersMoved,
+  isCountedResult,
+} from "../../shared/domain/game-utils";
+import { buildStoredGameClocks } from "../../server/games/stored-rows";
 import type {
   GameConfiguration,
   PlayerId,
@@ -300,7 +307,13 @@ const playGame = async (
         }
       }
     }
-    if (!referee.result) return { kind: "dropped", reason: "no result" };
+    // The site stores neither of these (persistence.ts), so neither is a game.
+    if (endedBeforeBothPlayersMoved(referee.moveCount)) {
+      return { kind: "dropped", reason: "ended before both players moved" };
+    }
+    if (!isCountedResult(referee.result)) {
+      return { kind: "dropped", reason: "no counted result" };
+    }
     const labSeat = (playerId: PlayerId): LabSeat => ({
       botId: seats[playerId].config.botId,
       name: seats[playerId].config.name,
@@ -315,6 +328,7 @@ const playGame = async (
         config,
         moves,
         result: referee.result,
+        clocks: buildStoredGameClocks(gameId, referee),
         seats: { 1: labSeat(1), 2: labSeat(2) },
       },
     };

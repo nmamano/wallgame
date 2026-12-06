@@ -17,6 +17,7 @@ import type {
   PlayerId,
 } from "../../shared/domain/game-types";
 import { buildStandardInitialState } from "../../shared/domain/standard-setup";
+import { buildStoredGameClocks } from "../../server/games/stored-rows";
 import { moveFromStandardNotation } from "../../shared/domain/standard-notation";
 import {
   buildLabReplayBody,
@@ -83,6 +84,7 @@ const playNaiveGame = (gameId: string): LabGameRecord => {
     config,
     moves,
     result: referee.result,
+    clocks: buildStoredGameClocks(gameId, referee),
     seats: {
       1: {
         botId: "dw-transformer",
@@ -151,13 +153,16 @@ describe("a lab game's replay body", () => {
     );
   });
 
-  it("is untimed and unrated, like a site bot game", () => {
+  it("is untimed and unrated with zero clocks, like a site bot game", () => {
     expect(body.state.config.timeControl).toEqual(BOT_GAME_TIME_CONTROL);
     expect(body.state.config.rated).toBe(false);
-    expect(body.state.timeLeft).toBeNull();
-    expect(body.state.history.every((e) => e.timeLeftSeconds === null)).toBe(
-      true,
+    // As a site bot game stores them (wallgame.io/api/games/2Fw264Jc,
+    // 2026-12-06: timeLeft {1:0,2:0}, every move [0,0]).
+    expect(body.state.timeLeft).toEqual({ 1: 0, 2: 0 });
+    expect(body.state.history.map((e) => e.timeLeftSeconds)).toEqual(
+      record.moves.map(() => [0, 0]),
     );
+    expect(body).not.toHaveProperty("shareUrl");
   });
 
   it("refuses an id a site game could have", () => {
