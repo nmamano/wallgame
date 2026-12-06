@@ -58,6 +58,7 @@ import { COPY_LINES, copyHeldReason, copySha256 } from "./copy.mjs";
 import { MUSIC_TRACKS, mayPlay } from "../music-tracks.mjs";
 import { probe } from "./tools.mjs";
 import { vetChecks } from "./script.mjs";
+import { isLabGame } from "../lab-game.mjs";
 
 /**
  * A day file's format. migrateV1 turns a version 1 file into version 2, and
@@ -587,12 +588,18 @@ export const openStore = (dataDir) => {
     }
   };
 
-  /** Live captures of a game today (UTC), over every item. */
+  /**
+   * Live captures of a game today (UTC), over every item. A lab game has no
+   * page on the site: its capture reads its file, so it makes no view and
+   * none is counted (lab-game.mjs).
+   */
   const viewsToday = (gameId) => {
+    if (isLabGame(gameId)) return 0;
     const counts = JSON.parse(readFileSync(rendersFile, "utf8"));
     return counts[utcDay()]?.[gameId] ?? 0;
   };
   const countView = (gameId) => {
+    if (isLabGame(gameId)) return;
     const counts = JSON.parse(readFileSync(rendersFile, "utf8"));
     const day = utcDay();
     counts[day] = {

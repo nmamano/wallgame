@@ -7,13 +7,14 @@
  * render, warns, or is a note); its notes are {kind, ply, at, message}.
  *
  * A lint record (GET /api/daily/lint): {state: queued|running|done|failed,
- * capture: "live" (the capture-only job captured the game) | "cached" |
+ * gameId, capture: "live" (the capture-only job captured the game) | "cached" |
  * null (not asked),
  * errors: [the app's checks], warnings: [the app's warnings], skipped: why the renderer did not lint (no
  * capture yet) | null, lint: {faults, notes, counts} | null, timings,
  * error}. These helpers are the one reading of it, for the app and crew.
  */
 import { RECAPTURE_KINDS } from "../edl.mjs";
+import { isLabGame } from "../lab-game.mjs";
 
 /** One renderer fault or note as one line. */
 export const lintLine = (f) =>
@@ -56,11 +57,16 @@ export const lintReport = (rec) => {
     Object.entries(o ?? {})
       .map(([k, n]) => `${k} ${n}`)
       .join(", ") || "none";
+  // A lab game's capture reads its file on the 4090: no page on the site,
+  // so no view (lab-game.mjs).
+  const lab = isLabGame(rec.gameId);
   return [
-    `lint: ${stops.length ? `${stops.length} fault(s) stop the list` : "nothing stops the list"}${!stops.length && lintRecapture(rec).length ? "; its render captures the game live (one view)" : ""}${rec.skipped ? ` (the renderer did not lint: ${rec.skipped})` : ""}`,
+    `lint: ${stops.length ? `${stops.length} fault(s) stop the list` : "nothing stops the list"}${!stops.length && lintRecapture(rec).length ? `; its render captures the game live (${lab ? "no view: a lab game" : "one view"})` : ""}${rec.skipped ? ` (the renderer did not lint: ${rec.skipped})` : ""}`,
     ...(rec.capture === "live"
       ? [
-          "  the 4090 captured the game live (one view, counted) and saved the capture: the first render reads it",
+          lab
+            ? "  the 4090 captured the lab game from its file (no view) and saved the capture: the first render reads it"
+            : "  the 4090 captured the game live (one view, counted) and saved the capture: the first render reads it",
         ]
       : rec.capture === "cached"
         ? [

@@ -2686,6 +2686,7 @@ export const createDaily = ({
       const linted = capture.cached || live;
       lints.set(lintId, {
         itemId: item.id,
+        gameId: edl.gameId,
         key: sha256(text),
         state: linted ? "queued" : "done",
         capture: body.capture === true ? (live ? "live" : "cached") : null,
