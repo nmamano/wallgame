@@ -33,9 +33,12 @@ day=$(date -u +%F)
 root="$HOME/nil/wallgame-lab"
 kit=/home/nilo/nil/wallgame-lab-kit
 config=/home/nilo/nil/wallgame/official-custom-bot-client/transformer.prod.config.json
-# The day's mix (Wall Game PM, 2026-12-06): change it here, from the PASS
-# rate of each pairing in the daily ranking.
-pairings=dw-transformer:dw-easy:10,dw-easy:dw-easy:6,dw-transformer:dw-transformer:8:random
+# The day's mix: change it here, from the PASS rate of each pairing in the
+# daily ranking. Wall Game PM, 2026-12-06, after the first day (PASS: Normal v
+# Normal 2 of 6, Superhuman v Normal 0 of 9, Superhuman v Superhuman 0 of 6):
+# most games Normal v Normal, a few of each other pairing to keep measuring
+# them, still 24 games.
+pairings=dw-easy:dw-easy:18,dw-transformer:dw-easy:4,dw-transformer:dw-transformer:2:random
 
 mkdir -p "$root"
 part=""
