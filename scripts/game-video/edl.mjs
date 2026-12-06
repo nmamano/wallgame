@@ -153,7 +153,8 @@
  *             of every pawn the move moves. At most one lead zoom or
  *             freeze per ply.
  *     scared  the mouse on `cell` trembles and sweats, a "!" over it.
- *     laugh   the mouse on `cell` laughs, a 😂 over it.
+ *     laugh   the pawn on `cell` laughs, a 😂 over it: a mouse a wall
+ *             saved, or a cat that walked away from a free catch (C90).
  *     stamp   `text` stamps onto the middle of the board, and fades.
  *     sound   only the sound, as the move lands.
  *     blunder the board flashes red and shakes, and "??" pops on `cell`.

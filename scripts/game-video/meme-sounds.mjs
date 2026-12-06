@@ -178,6 +178,11 @@ export const MEME_SOUNDS = {
   // on freesound.org (meme-sounds.md), the upload as is, measured
   // 2026-12-03.
   "gulp-1": { lufs: -12.3, truePeak: 0.3 },
+  // The walk-away (C90), on the laugh mark of the cat that walked away,
+  // only when its side wins, as haha-1 (Director Rewriter, meme cycle 12,
+  // 2026-12-06): an "innocent" whistle the uploader recorded, CC0 on
+  // freesound.org (meme-sounds.md), the upload as is, measured 2026-12-06.
+  "whistle-2": { lufs: -19.5, truePeak: -9.5 },
 };
 
 /**
@@ -217,7 +222,8 @@ export const MEME_FAMILIES = {
   buzzer: "a chance missed",
   levelwin: "home reached",
   accomplished: "home reached",
-  whistle: "a stand-off",
+  whistle:
+    "a stand-off (whistle-1); an innocent 'nothing to see here' on a walk-away (whistle-2)",
   slam: "the trap closes",
   tada: "the trick works: the trap closes",
   tick: "a stand-off",
@@ -235,7 +241,7 @@ export const MEME_FAMILIES = {
     "an awkward quiet: a move nobody can explain (with Travolta), or a stand-off (with the tumbleweed)",
   sneak: "got away with it: a blunder nobody punished (with Terio)",
   nono: "oh no no no no: a voice that sees the disaster coming",
-  haha: "a short mocking laugh: the other side profits",
+  haha: "a short mocking laugh: the other side profits, or a cat that trolls on a walk-away",
   giggle: "a relieved giggle: after the save",
   crowdlaugh: "an audience laughs at it: a self-trap or a punished blunder",
   evillaugh: "the villain's plan worked: the trap closes",
@@ -267,7 +273,8 @@ export const MEME_FAMILIES = {
  * scream, no word), shotgun-1..3, boom, scratch, airhorn, trombone, sting,
  * ding (an instrument "correct"), alert, clang, bell, dundun, reveal (a
  * "shhh", then a sting), fail, horn, violin, buzzer, levelwin and
- * accomplished (made with synths), whistle (a whistled tune), and the
+ * accomplished (made with synths), whistle (a whistled tune, and
+ * whistle-2 an innocent whistle, no word), and the
  * cycle 2 effects slam, tada, tick, wind, whoosh, hit, uhoh-1 (a sting),
  * fall and fightbell, chomp (a mouth's bite, no word), crowdlaugh (an
  * audience off screen, as ooh), and gasp and scream (no word,
@@ -353,6 +360,8 @@ export const MEME_SOURCE_NOTES = {
     "high claim risk: Super Mario World game audio (Nintendo); Nil's own pick",
   "whistle-1":
     'low claim risk, unheard: a "Morricone-inspired" tune, so a claim if it quotes a film theme; a 3.5 s cut of a 42 s whistle, not used until Nil hears it',
+  "whistle-2":
+    "low claim risk: the uploader's own whistle, five notes with no tune we know (A6 G6 E6 C6 Bb5), no word, CC0",
   "gulp-1":
     "low claim risk: the uploader's own voice recording, a cartoon gulp with no word, CC0",
 };
@@ -497,6 +506,7 @@ export const LEAD_INS = {
   "trombone-3": 0.12,
   "win-1": 0.07,
   "win-2": 0.25,
+  "whistle-2": 0.11,
   "wind-1": 0.09,
   "wow-1": 0.18,
   "wow-2": 0.16,

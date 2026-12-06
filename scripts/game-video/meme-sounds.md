@@ -592,3 +592,27 @@ gulp's hit is about 0.2 s after the sound starts. Measured with
 make-sound-reel.mjs --measure: -12.3 LUFS momentary max, +0.3 dBTP, so
 memeGain plays it 10.3 dB lower (the -10 dBTP ceiling), at about -22.6
 LUFS.
+
+## whistle-2, nothing to see here (2026-12-06)
+
+Director Rewriter, meme cycle 12 (Video Script Reviewer GO 2026-12-06): a
+sound for the C90 walk-away (tag huh, kind walk-away), on the `laugh` mark
+on the cat's cell after its step, only when the walker's side wins; haha-1
+is the other sound for it. Family whistle (whistle-1 is a stand-off). Not a
+voice: a whistle, with no word. The page shows "Creative Commons 0" and
+says: "Mono recording of me "innocently" whistling." The file is
+Freesound's HQ preview mp3 (146887_197046-hq.mp3) as the Director Rewriter
+fetched it, with no cut: sha256
+fdf976a5c04e3b90052751084c663a72c7ad5a715b26e3cc06247306c4f29ac3.
+
+| Key       | Freesound title  | Length | Uploader      | Why it is safe                                                                            | Claim risk | Source page                                               |
+| --------- | ---------------- | ------ | ------------- | ----------------------------------------------------------------------------------------- | ---------- | --------------------------------------------------------- |
+| whistle-2 | Innocent Whistle | 2.0 s  | elle-trudgett | CC0 (2012-02-17); the uploader's own whistle, five notes (A6 G6 E6 C6 Bb5), no known tune | LOW        | https://freesound.org/people/elle-trudgett/sounds/146887/ |
+
+Agents cannot hear, so this is measured, not heard (2026-12-06, mono, 44.1
+kHz, 1.96 s). Under -45 dB to 0.11 s (silencedetect, so LEAD_INS 0.11),
+the notes from 0.13 s, the last long note 1.15-1.57 s, under -45 dB from
+1.72 s. Measured with make-sound-reel.mjs --measure: -19.5 LUFS momentary
+max, -9.5 dBTP, so memeGain plays it 1.5 dB lower (the -21 LUFS target),
+its true peak then -11 dBTP. Phone check (Director Rewriter): -25.1 LUFS
+full band, -25.1 above 200 Hz, -27.8 above 1 kHz.

@@ -1874,11 +1874,13 @@
       };
 
       /**
-       * The close-call beat on the mouse, one frame at a time.
+       * The close-call beat on a pawn (the mouse, or a cat on a laugh),
+       * one frame at a time.
        *
        *   scared  the cat is close: the mouse trembles, sweats, and a "!"
        *           bubble pops over it.
-       *   laugh   a wall has saved it: the mouse bounces and a 😂 bubble pops.
+       *   laugh   a wall has saved the mouse, or a cat walked away from a
+       *           free catch (C90): the pawn bounces and a 😂 bubble pops.
        *   knock   a stand-off: the cat taps against the wall toward its
        *           mouse on each hit of the knock sound (b.hits, seconds),
        *           in direction b.dir ({x, y}, one of them 0); no bubble.
