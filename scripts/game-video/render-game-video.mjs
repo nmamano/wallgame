@@ -8908,6 +8908,29 @@ const renderStyle = async (styleName) => {
           bar's 4.85 s). A pawn beside the card keeps the ending as it was.
           The ring keeps its own clock.
         */
+        /*
+          The gg crack starts on the last move's cell and the whole board
+          greys: a ring on the pawn of that cell frames a grey, cracked
+          cell, not the pawn (lab-2026-12-07-23, vet 2026-12-07: the ring on
+          the catcher on g7 for the whole GG card). The ring goes on
+          another pawn, or the bar takes none.
+        */
+        const crackAt = ENDS_BY_MOVE.includes(outcome.reason)
+          ? cellOfPly(plyIndex)
+          : null;
+        if (
+          style.ending === "gg" &&
+          ringOf &&
+          crackAt &&
+          crackAt[0] === ringOf.cell[0] &&
+          crackAt[1] === ringOf.cell[1]
+        ) {
+          fault(
+            "ring-on-crack",
+            plyIndex,
+            `the bar's ring is on the ${bar.ring}, on the cell where the gg crack starts: the ring frames a grey, cracked cell, not the pawn; ring another pawn or give the bar no ring`,
+          );
+        }
         const covers =
           style.ending === "gg" &&
           ringOf &&

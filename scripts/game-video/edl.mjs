@@ -614,6 +614,7 @@ export const LINT_KINDS = {
   "zoom-scale": "note",
   "stamp-flat": "note",
   "walk-number-crowded": "note",
+  "ring-on-crack": "stops",
   "gg-card-moved": "note",
   "gg-card-waits": "note",
   "puzzle-frame": "note",
