@@ -16,7 +16,11 @@ import { colorFilterMap } from "../../frontend/src/lib/player-colors.ts";
  * filter that uses one gives a key that matches no colour.
  */
 export const filterKey = (filter) =>
-  [...String(filter).matchAll(/([a-z-]+)\(\s*(-?[\d.]+)(%|deg|[a-z]+)?\s*\)/g)]
+  [
+    ...String(filter).matchAll(
+      /([a-z-]+)\(\s*(-?[\d.]+(?:e[-+]?\d+)?)(%|deg|[a-z]+)?\s*\)/g,
+    ),
+  ]
     .map(([, fn, n, unit]) => {
       const value = unit === "%" ? Number(n) / 100 : Number(n);
       const suffix = unit && unit !== "%" && unit !== "deg" ? unit : "";

@@ -20,6 +20,9 @@ describe("seat cards by seat colour (batch 202)", () => {
       filterKey("invert(0.27) hue-rotate(346deg)"),
     );
   });
+  test("a number with an exponent is read whole (VR1 review 202 nit)", () => {
+    expect(filterKey("invert(2.7e-1)")).toBe(filterKey("invert(27%)"));
+  });
   test("a card's colour comes from its pawn layer", () => {
     expect(cardColor(card(RED))).toBe("red");
     expect(cardColor(card(BLUE))).toBe("blue");
