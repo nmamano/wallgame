@@ -137,6 +137,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BUDGET, desktopName, memoryFor } from "./desktop-budget.mjs";
 import { PAWN_ART_PROBE } from "../capture-cache.mjs";
+import { skinsKey } from "../edl.mjs";
 
 /** Relative to the 4090 user's home. Each job gets its own folder here. */
 export const REMOTE_JOBS = "nil/wallgame-video-jobs";
@@ -273,12 +274,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * needs a new one) or "none": whether it has the game's capture. One ssh call, two short lines; it fails when it
  * cannot look. ssh starts in the home folder, so the cache path is relative.
  */
-const homeAndCapture = async (ssh, gameId) => {
+/** A list's skins key (edl.mjs skinsKey): only these characters reach the shell. */
+const SKINS_KEY =
+  /^[a-z]+:[a-z]+=[A-Za-z0-9._-]+(,[a-z]+=[A-Za-z0-9._-]+)*(;[a-z]+:[a-z]+=[A-Za-z0-9._-]+(,[a-z]+=[A-Za-z0-9._-]+)*)*$/;
+
+const homeAndCapture = async (ssh, gameId, skins = undefined) => {
   if (gameId !== null && !GAME_ID.test(String(gameId))) {
     fail(`not a game id: ${gameId}`);
   }
+  if (skins !== undefined && !SKINS_KEY.test(skins)) {
+    fail(`not a skins key: ${skins}`);
+  }
+  /*
+    A capture made with other skins than the list's is none for it (C96,
+    capture-cache.mjs inputs): the list's key is in the capture's inputs, or
+    a list with no skins finds no skins key there.
+  */
+  const skinsTest =
+    skins === undefined
+      ? `grep -qF '"skins":' $f`
+      : `! grep -qF '"skins":"${skins}"' $f`;
   const probe = await ssh(
-    `printf '%s\\n' "$HOME"${gameId === null ? "" : `; f=${CAPTURE_CACHE}/${gameId}/capture.json; if ! test -f $f; then echo none; elif grep -qF '${PAWN_ART_PROBE}' $f; then echo cached; else echo cached-no-pawn-art; fi`}`,
+    `printf '%s\\n' "$HOME"${gameId === null ? "" : `; f=${CAPTURE_CACHE}/${gameId}/capture.json; if ! test -f $f; then echo none; elif ${skinsTest}; then echo none; elif grep -qF '${PAWN_ART_PROBE}' $f; then echo cached; else echo cached-no-pawn-art; fi`}`,
   );
   const [home, capture = null] = probe.stdout.trim().split("\n");
   if (!home?.startsWith("/")) fail("could not read the 4090's home folder");
@@ -342,7 +359,7 @@ const main = async () => {
   };
 
   if (hasCapture !== undefined) {
-    console.log((await homeAndCapture(ssh, hasCapture)).capture);
+    console.log((await homeAndCapture(ssh, hasCapture, arg("skins"))).capture);
     return;
   }
   if (threadsOf !== undefined) {
@@ -405,10 +422,15 @@ const main = async () => {
   // hand, and without the capture the renderer would fail after desktop-run
   // started it.
   const needsCapture = Boolean(span || fullFromCache || (lint && !captureLint));
-  const gameId = needsCapture
-    ? JSON.parse(readFileSync(edlPath, "utf8")).gameId
+  const listed = needsCapture
+    ? JSON.parse(readFileSync(edlPath, "utf8"))
     : null;
-  const { home, capture } = await homeAndCapture(ssh, gameId);
+  const gameId = listed ? listed.gameId : null;
+  const { home, capture } = await homeAndCapture(
+    ssh,
+    gameId,
+    listed ? skinsKey(listed) : undefined,
+  );
   if (needsCapture && capture === "none") {
     fail(
       `the 4090 has no capture of game ${gameId} yet: render from the cache needs the capture that a live render of the game saves`,

@@ -93,6 +93,7 @@ import {
   checkEdlAgainstGame,
   parsePlyWindow,
   FRAME,
+  skinsKey,
 } from "../edl.mjs";
 import { MUSIC_TRACKS, mayPlay } from "../music-tracks.mjs";
 import { OVERLAYS, needsNilOk, riskLevel } from "../overlays.mjs";
@@ -157,6 +158,7 @@ import {
   soundRepeatNotes,
   SOUNDS_PAGE,
 } from "./sounds.mjs";
+import { missingSkinFiles, skinRepeatNotes } from "./skins.mjs";
 import {
   dryRunTransport,
   liveTransport,
@@ -1071,11 +1073,21 @@ export const createDaily = ({
    * refused before it is queued, and a full render reads the capture when
    * there is one, so it adds no view.
    */
-  const captureOf = (gameId) =>
+  /**
+   * Whether the 4090 has the game's capture for a list with `skins`
+   * (edl.mjs skinsKey; undefined for a list with none): a capture made with
+   * other skins is no capture for it (C96).
+   */
+  const captureOf = (gameId, skins = undefined) =>
     new Promise((done) => {
       const child = spawn(
         process.execPath,
-        [renderer, "--has-capture", gameId],
+        [
+          renderer,
+          "--has-capture",
+          gameId,
+          ...(skins === undefined ? [] : ["--skins", skins]),
+        ],
         { env: renderEnv },
       );
       let stdout = "";
@@ -1933,8 +1945,20 @@ export const createDaily = ({
     return review?.verdict === "pass" ? scriptText(review).script : null;
   };
   /** The list's sound repeats over the last videos made (sounds.mjs). */
-  const repeatNotes = (item, edl) =>
-    soundRepeatNotes(edl, recentVideoSounds(store.items(), item.id));
+  const repeatNotes = (item, edl) => {
+    const recent = recentVideoSounds(store.items(), item.id);
+    // The last video made, for the skin pairs (skins.mjs, C96).
+    const lastItem = recent[0]
+      ? store.items().find((it) => it.id === recent[0].id)
+      : null;
+    return [
+      ...soundRepeatNotes(edl, recent),
+      ...skinRepeatNotes(
+        edl,
+        lastItem?.edl ? { id: lastItem.id, edl: lastItem.edl.doc } : null,
+      ),
+    ];
+  };
 
   const listChecks = (item, rawEdl, claimRiskOk) => {
     const checked = validateEdl(rawEdl);
@@ -1946,6 +1970,12 @@ export const createDaily = ({
       );
     }
     const risk = claimRiskLines(edl, claimRiskOk);
+    const noFile = missingSkinFiles(edl);
+    if (noFile.length > 0) {
+      throw new StepRefused(
+        `the site ships no such pawn file: ${noFile.join(", ")} (frontend/public/pawns/)`,
+      );
+    }
     if (edl.gameId !== item.candidate.gameId) {
       throw new StepRefused(
         `the list is for ${edl.gameId}, but ${item.id}'s game is ${item.candidate.gameId}`,
@@ -2540,7 +2570,10 @@ export const createDaily = ({
       // list: VR1, review 81).
       let fromCache = false;
       if (body.live !== true) {
-        const capture = await captureOf(item.candidate.gameId);
+        const capture = await captureOf(
+          item.candidate.gameId,
+          item.edl ? skinsKey(item.edl.doc) : undefined,
+        );
         if (capture.error) {
           throw new StepRefused(
             `${capture.error}; the app must know whether the 4090 has the game's capture before it renders, so try again`,
@@ -2621,7 +2654,7 @@ export const createDaily = ({
           `the preview ends at ply ${span.to}, after the game's last ply ${lastPly}`,
         );
       }
-      const capture = await captureOf(edl.gameId);
+      const capture = await captureOf(edl.gameId, skinsKey(edl));
       if (capture.error) throw new StepRefused(capture.error);
       if (!capture.cached) {
         throw new StepRefused(
@@ -2674,7 +2707,7 @@ export const createDaily = ({
         );
       }
       const { edl, errors } = listChecks(item, raw, body.claimRiskOk ?? []);
-      const capture = await captureOf(edl.gameId);
+      const capture = await captureOf(edl.gameId, skinsKey(edl));
       if (capture.error) throw new StepRefused(capture.error);
       lintCount += 1;
       const lintId = `${item.id}-${item.gameId}-l${Date.now().toString(36)}${lintCount}`;

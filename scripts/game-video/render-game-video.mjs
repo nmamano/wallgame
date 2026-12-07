@@ -105,6 +105,8 @@ import {
   edlSoundUses,
   EDL_LIMITS,
   LINT_KINDS,
+  skinsKey,
+  SKIN_PIECES,
   MAX_VIDEO_SECONDS,
   FRAME as DAILY_FRAME,
   REACTIONS,
@@ -159,6 +161,10 @@ import {
   keepsOffButtons,
 } from "./overlays.mjs";
 import { boardPawns, pawnCell } from "../../shared/domain/pawns.ts";
+import {
+  builtInPawnPath,
+  DEFAULT_PAWN_STYLES,
+} from "../../shared/domain/pawn-styles.ts";
 import {
   introWalkPlan,
   introWalkSeconds,
@@ -1562,6 +1568,20 @@ const openGamePage = async (dpr) => {
           );
         }
         p.appearance.pawnColor = colors[p.playerId];
+        /*
+          The list's skins for this seat (edl.mjs skins; Nil, 2026-12-07,
+          C96), the same way: the page draws the skin its record names.
+        */
+        for (const [piece, file] of Object.entries(
+          EDL.skins?.[colors[p.playerId]] ?? {},
+        )) {
+          if (typeof p.appearance[`${piece}Skin`] !== "string") {
+            throw new Error(
+              `the replay response has no appearance.${piece}Skin for player ${p.playerId}; the site changed where pawn skins come from`,
+            );
+          }
+          p.appearance[`${piece}Skin`] = file;
+        }
       }
     } catch (err) {
       colorError = err;
@@ -1646,6 +1666,9 @@ const CAPTURE_INPUTS = {
   // stage's own look (paintTrap; Nil, 2026-10-30, C27: "B is the best look.
   // all others have weird gaps").
   siteWallGlow: false,
+  // The list's cat and mouse skins (edl.mjs skins, C96): absent with none,
+  // so a capture from before them still serves a list with none.
+  skins: EDL ? skinsKey(EDL) : undefined,
 };
 const GAME_CACHE = join(CACHE_DIR, GAME_ID);
 /** The cached capture with --from-cache; null when the page is captured live. */
@@ -4935,6 +4958,54 @@ const renderStyle = async (styleName) => {
         `the ${ev.asset} card on ply ${ev.ply} says somebody was caught, but the game ended by resignation: use resign-flag`,
         0,
       );
+    }
+  }
+  /*
+    Two seats never show one cat or one mouse skin (Nil, 2026-12-07, C96:
+    "always make the cat and mouse avatars different for the two players"),
+    and a list never changes a site player's own skin: a lab game's skins
+    are the bot config's, so the list may set both (edl.mjs skins).
+  */
+  if (EDL) {
+    const colorOf = SEAT_COLORS(replay);
+    const record = (id) =>
+      replay.matchStatus.players.find((p) => p.playerId === id)?.appearance ??
+      {};
+    for (const piece of SKIN_PIECES) {
+      if (![1, 2].every((id) => pawnCell(REPLAYED.states[0].pawns, id, piece)))
+        continue;
+      // "default" is the site's default file, so it is compared as that file.
+      const shown = [1, 2].map((id) => {
+        const skin =
+          EDL.skins?.[colorOf[id]]?.[piece] ??
+          record(id)[`${piece}Skin`] ??
+          "default";
+        return skin === "default"
+          ? DEFAULT_PAWN_STYLES[piece]
+          : (builtInPawnPath(skin, piece)?.split("/").at(-1) ?? skin);
+      });
+      if (shown[0] === shown[1]) {
+        fault(
+          "skins-shared",
+          null,
+          `both seats show the ${piece} skin ${shown[0]}: set skins.red.${piece} or skins.blue.${piece} in the list so they differ (Nil, 2026-12-07, C96)`,
+          0,
+        );
+      }
+      if (!isLabGame(GAME_ID)) {
+        for (const id of [1, 2]) {
+          const own = record(id)[`${piece}Skin`];
+          const set = EDL.skins?.[colorOf[id]]?.[piece];
+          if (set && own && own !== "default" && own !== set) {
+            fault(
+              "skins-own",
+              null,
+              `skins.${colorOf[id]}.${piece} is ${set}, but ${logName(id)} chose ${own}: a player's own skin stays; change the other seat`,
+              0,
+            );
+          }
+        }
+      }
     }
   }
   // A reactor with no right pawn to show (REACTOR_ART) stops here, before

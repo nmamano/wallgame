@@ -23,6 +23,7 @@ import {
   underButtons,
   validateEdl,
   eventSoundKeys,
+  skinsKey,
 } from "./edl.mjs";
 import { OVERLAYS } from "./overlays.mjs";
 import { memeFamily } from "./meme-sounds.mjs";
@@ -755,6 +756,38 @@ describe("the VS and finish sounds", () => {
       ["finishSound", "bell-2"],
       ["ply 16", "pointing-2"],
     ]);
+  });
+});
+
+describe("skins (Nil, 2026-12-07, C96)", () => {
+  test("a seat's cat and mouse take only a pawn file the site ships", () => {
+    const skins = {
+      red: { cat: "cat82.svg", mouse: "mouse52.svg" },
+      blue: { cat: "cat3.svg" },
+    };
+    expect(accept({ ...base, skins })).toMatchObject({ skins });
+    expect(accept(base)).not.toHaveProperty("skins");
+    for (const bad of [
+      { green: { cat: "cat3.svg" } },
+      { red: { dog: "cat3.svg" } },
+      { red: { cat: "mouse3.svg" } },
+      { red: { cat: "/pawns/cat/cat3.svg" } },
+      { red: { cat: "https://x.test/cat.svg" } },
+      { red: "cat3.svg" },
+    ]) {
+      expect(validateEdl({ ...base, skins: bad }).ok).toBe(false);
+    }
+  });
+  test("skinsKey is the same for the same picks in any order", () => {
+    expect(
+      skinsKey({
+        skins: {
+          blue: { mouse: "mouse4.svg", cat: "cat3.svg" },
+          red: { cat: "cat1.svg" },
+        },
+      }),
+    ).toBe("red:cat=cat1.svg;blue:cat=cat3.svg,mouse=mouse4.svg");
+    expect(skinsKey({})).toBeUndefined();
   });
 });
 
