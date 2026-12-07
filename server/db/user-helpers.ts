@@ -1,7 +1,7 @@
 import { db } from "./index";
 import { usersTable, userAuthTable } from "./schema/users";
 import { userSettingsTable } from "./schema/user-settings";
-import { eq } from "drizzle-orm";
+import { eq, TransactionRollbackError } from "drizzle-orm";
 import type { UserType } from "@kinde-oss/kinde-typescript-sdk";
 import type { Context } from "hono";
 
@@ -17,9 +17,60 @@ export interface UserInfo {
   isDeleted: boolean;
 }
 
+/** The account that owns this sign-in identity, if one does yet. */
+async function findUserIdForAuth(
+  authUserId: string,
+): Promise<number | undefined> {
+  const rows = await db
+    .select({ userId: userAuthTable.userId })
+    .from(userAuthTable)
+    .where(eq(userAuthTable.authUserId, authUserId))
+    .limit(1);
+  return rows[0]?.userId;
+}
+
+/**
+ * A free random display name, "player_" and 10 lowercase letters (the user
+ * can change it later), with its capitalized form.
+ */
+async function pickDisplayName(): Promise<{
+  displayName: string;
+  capitalizedDisplayName: string;
+}> {
+  const letters = "abcdefghijklmnopqrstuvwxyz";
+  for (let attempt = 0; attempt < 10; attempt++) {
+    let randomLetters = "";
+    for (let i = 0; i < 10; i++) {
+      randomLetters += letters[Math.floor(Math.random() * letters.length)];
+    }
+    const displayName = `player_${randomLetters}`;
+    const taken = await db
+      .select({ userId: usersTable.userId })
+      .from(usersTable)
+      .where(eq(usersTable.displayName, displayName))
+      .limit(1);
+    if (taken.length === 0) {
+      return { displayName, capitalizedDisplayName: `Player_${randomLetters}` };
+    }
+  }
+  throw new Error("Failed to generate a unique display name");
+}
+
 /**
  * Ensures a user exists in the database. If they don't exist, creates them
  * with default settings. Returns the user_id.
+ *
+ * Safe when several requests run it at the same time for one identity (board
+ * task f48aa0ba): the sign-in callback and a signed-in request do that at
+ * every sign-up. The user row, its sign-in row and its settings row are
+ * written in ONE transaction, and the sign-in row is inserted with ON
+ * CONFLICT DO NOTHING on its unique auth_user_id. Postgres makes a second
+ * insert of the same auth_user_id wait until the first transaction ends; if
+ * the first committed, the second inserts nothing, rolls its whole
+ * transaction back (so its users row is not kept), and reads the first one's
+ * account. Before this, the steps were separate statements: the loser's users
+ * row stayed with no sign-in identity (production, 2026-12-04) and counted as
+ * a second sign-up.
  */
 export async function ensureUserExists(
   kindeUser: UserType,
@@ -34,106 +85,53 @@ export async function ensureUserExists(
     throw new Error("Kinde user ID is missing");
   }
 
-  // Check if user already exists in user_auth table
-  const existingAuth = await db
-    .select()
-    .from(userAuthTable)
-    .where(eq(userAuthTable.authUserId, authUserId))
-    .limit(1);
-
-  if (existingAuth.length > 0) {
-    // User already exists, ensure they have settings
-    const userId = existingAuth[0].userId;
-
-    // Check if settings exist
-    const existingSettings = await db
-      .select()
-      .from(userSettingsTable)
-      .where(eq(userSettingsTable.userId, userId))
-      .limit(1);
-
-    // Create default settings if they don't exist
-    if (existingSettings.length === 0) {
-      await db.insert(userSettingsTable).values({
-        userId,
-      });
-    }
-
-    return userId;
+  const existingUserId = await findUserIdForAuth(authUserId);
+  if (existingUserId !== undefined) {
+    // An account from before settings rows existed has none: make it. One
+    // statement, so two requests at once cannot both insert it.
+    await db
+      .insert(userSettingsTable)
+      .values({ userId: existingUserId })
+      .onConflictDoNothing();
+    return existingUserId;
   }
 
-  // User doesn't exist, create them
-  // Generate a random display name (user can change it later)
-  // Format: "player_XXXXXXXXXX" where XXXXXXXXXX is 10 random lowercase letters
-  // Initialize with fallback values (will be overwritten if we find a unique random name)
-  let displayName;
-  let capitalizedDisplayName;
+  const { displayName, capitalizedDisplayName } = await pickDisplayName();
 
-  // Generate random lowercase letters
-  const generateRandomLetters = (length: number): string => {
-    const letters = "abcdefghijklmnopqrstuvwxyz";
-    let result = "";
-    for (let i = 0; i < length; i++) {
-      result += letters[Math.floor(Math.random() * letters.length)];
-    }
-    return result;
-  };
+  let createdUserId: number | undefined;
+  try {
+    createdUserId = await db.transaction(async (tx) => {
+      const [newUser] = await tx
+        .insert(usersTable)
+        .values({ displayName, capitalizedDisplayName, authProvider })
+        .returning({ userId: usersTable.userId });
 
-  // Try to find a unique random name
-  let attempts = 0;
-  const maxAttempts = 10;
+      const claimed = await tx
+        .insert(userAuthTable)
+        .values({ userId: newUser.userId, authProvider, authUserId })
+        .onConflictDoNothing({ target: userAuthTable.authUserId })
+        .returning({ userId: userAuthTable.userId });
+      if (claimed.length === 0) {
+        // Another request created this identity's account first.
+        tx.rollback();
+      }
 
-  while (attempts < maxAttempts) {
-    const randomLetters = generateRandomLetters(10);
-    const candidateName = `player_${randomLetters}`;
-
-    // Check if this display name is already taken
-    const existing = await db
-      .select()
-      .from(usersTable)
-      .where(eq(usersTable.displayName, candidateName))
-      .limit(1);
-
-    if (existing.length === 0) {
-      // Found an available name
-      displayName = candidateName;
-      capitalizedDisplayName = `Player_${randomLetters}`;
-      break;
-    }
-
-    attempts++;
+      // All defaults are set in the schema, so the userId is enough.
+      await tx.insert(userSettingsTable).values({ userId: newUser.userId });
+      return newUser.userId;
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
   }
+  if (createdUserId !== undefined) return createdUserId;
 
-  if (!displayName || !capitalizedDisplayName) {
-    throw new Error("Failed to generate a unique display name");
+  // The other request's transaction committed before ours could insert, so a
+  // read now sees its account.
+  const winnerUserId = await findUserIdForAuth(authUserId);
+  if (winnerUserId === undefined) {
+    throw new Error("Sign-in identity conflicted but has no account");
   }
-
-  // Create user in users table
-  const [newUser] = await db
-    .insert(usersTable)
-    .values({
-      displayName,
-      capitalizedDisplayName,
-      authProvider,
-    })
-    .returning();
-
-  const userId = newUser.userId;
-
-  // Create entry in user_auth table
-  await db.insert(userAuthTable).values({
-    userId,
-    authProvider,
-    authUserId,
-  });
-
-  // Create default settings
-  await db.insert(userSettingsTable).values({
-    userId,
-    // All defaults are set in the schema, so we can just insert with userId
-  });
-
-  return userId;
+  return winnerUserId;
 }
 
 /**
