@@ -616,3 +616,39 @@ the notes from 0.13 s, the last long note 1.15-1.57 s, under -45 dB from
 max, -9.5 dBTP, so memeGain plays it 1.5 dB lower (the -21 LUFS target),
 its true peak then -11 dBTP. Phone check (Director Rewriter): -25.1 LUFS
 full band, -25.1 above 200 Hz, -27.8 above 1 kHz.
+
+## gong-1, sword-1, punch-1: the VS card (2026-12-07)
+
+Director Rewriter, for C95 (Nil, 2026-12-07: "Let's stop using the shotgun
+effect at the beginning of every video"; meme list da21ddc in the director
+repo; Video Script Reviewer GO 2026-12-07): three sounds for the VS card
+only. New families gong, sword and punch. None is a voice: a gong, a blade
+and a punch, with no word. All three are Freesound CC0; the files are the
+HQ preview mp3s the Director Rewriter fetched. The VS default stays
+fightbell-1 (live, LOW, Nil has heard it).
+
+| Key     | Freesound title      | Length | Uploader       | Why it is safe                                                                                                                                            | Claim risk | Source page                                                |
+| ------- | -------------------- | ------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------- |
+| gong-1  | FragSound Gong       | 3.4 s  | obstgegenrechz | CC0; "done as a costum fragsound for use in the FPS-game warsow. Use for whatever you like..." (how it was made is not said)                              | LOW        | https://freesound.org/people/obstgegenrechz/sounds/267980/ |
+| sword-1 | Sword draw unsheathe | 2.8 s  | SamsterBirdies | CC0; "Machette sounds that sounds like a sword being unsheathed."                                                                                         | LOW        | https://freesound.org/people/SamsterBirdies/sounds/581594/ |
+| punch-1 | PUNCH-BOXING-02.wav  | 1.3 s  | newagesoup     | CC0; "A punch created from the sound of a leather glove being whipped, processed alongside a thickly-layered kick drum." (the kick's source is not named) | LOW        | https://freesound.org/people/newagesoup/sounds/348243/     |
+
+gong-1 (sha256 3de744af1b76eed3...) and punch-1 (sha256 179d464808617b7f...)
+are the uploads as is. gong-1 hits at 0 s and ends in digital silence at
+about 2.35 s; punch-1 hits at 0.05 s, with a noise floor after 0.2 s.
+
+sword-1 is our cut: the VS cue plays at the VS card's hit with no lead-in
+(LEAD_INS moves only the finish cue), so the cut starts at the shing's
+onset and puts its peak about 0.2 s after the card's pop. The upload's
+sha256 is 54867c71cc28bb50...; the cut's is c37006abd408743e....
+
+| Key     | Made from        | Length | Command                                                                              |
+| ------- | ---------------- | ------ | ------------------------------------------------------------------------------------ |
+| sword-1 | Freesound 581594 | 2.8 s  | `-af "atrim=0.25,asetpts=PTS-STARTPTS,afade=t=in:d=0.005" -c:a libmp3lame -b:a 192k` |
+
+Agents cannot hear, so these are measured, not heard. Measured with
+make-sound-reel.mjs --measure (2026-12-07): gong-1 -9.5 LUFS momentary
+max, -0.5 dBTP; sword-1 (the cut) -4.8 LUFS, +2.3 dBTP; punch-1 -16.2
+LUFS, -0.6 dBTP. memeGain holds each at the -10 dBTP ceiling, so punch-1
+plays at about -25.6 LUFS, as bonk-1. The Director Rewriter's phone check
+(the drop of a 200 Hz high-pass) is 4.8, 0.0 and 9.3 dB.

@@ -733,7 +733,7 @@ describe("the VS and finish sounds", () => {
     expect(memeFamily(DEFAULT_SLOT_SOUNDS.vsSound)).not.toBe("shotgun");
     for (const key of ["shotgun-1", "shotgun-2", "shotgun-3", "shotgun-4"]) {
       expect(validateEdl({ ...base, vsSound: key }).errors).toContain(
-        `vsSound ${key}: no shotgun on the VS card (Nil, 2026-12-07, C95); take fightbell-1 or reveal-1`,
+        `vsSound ${key}: no shotgun on the VS card (Nil, 2026-12-07, C95); take fightbell-1, reveal-1, gong-1, sword-1 or punch-1`,
       );
     }
     expect(accept({ ...base, finishSound: "shotgun-2" })).toMatchObject({

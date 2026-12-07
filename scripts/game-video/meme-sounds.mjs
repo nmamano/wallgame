@@ -178,6 +178,13 @@ export const MEME_SOUNDS = {
   // on freesound.org (meme-sounds.md), the upload as is, measured
   // 2026-12-03.
   "gulp-1": { lufs: -12.3, truePeak: 0.3 },
+  // The VS card (Director Rewriter, C95, 2026-12-07: no shotgun there; meme
+  // list da21ddc): a gong, a sword drawn, a punch, CC0 on freesound.org
+  // (meme-sounds.md); gong-1 and punch-1 the uploads as is, sword-1 our cut
+  // from 0.25 s; measured 2026-12-07.
+  "gong-1": { lufs: -9.5, truePeak: -0.5 },
+  "sword-1": { lufs: -4.8, truePeak: 2.3 },
+  "punch-1": { lufs: -16.2, truePeak: -0.6 },
   // The walk-away (C90), on the laugh mark of the cat that walked away,
   // only when its side wins, as haha-1 (Director Rewriter, meme cycle 12,
   // 2026-12-06): an "innocent" whistle the uploader recorded, CC0 on
@@ -258,6 +265,9 @@ export const MEME_FAMILIES = {
   tremolo:
     "a threat that a save answers on the next move, on the threatened mouse: strings swell (as ooh)",
   gulp: "the capture: the cat swallows the mouse whole (a gulp, on the catching cat)",
+  gong: "the VS card (only there)",
+  sword: "the VS card (only there)",
+  punch: "the VS card (only there)",
 };
 
 /**
@@ -280,7 +290,8 @@ export const MEME_FAMILIES = {
  * audience off screen, as ooh), and gasp and scream (no word,
  * as scared-2), bonk-1 (a drum hit), yoshi (game sound effects, no
  * word), gameover-1 (an 8-bit tune), knock-1 (knocks on a door), tremolo-1
- * (strings), and gulp-1 (a throat's gulp, no word). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
+ * (strings), gulp-1 (a throat's gulp, no word), and the VS sounds
+ * gong-1, sword-1 and punch-1 (a gong, a blade, a punch: no word). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
  * uhoh-1's sting). Not known (no source line says, and agents cannot hear): scared-3 ("Shocked sound") and pointing
  * (a part of a Spider-Man theme song).
  */
@@ -364,6 +375,12 @@ export const MEME_SOURCE_NOTES = {
     "low claim risk: the uploader's own whistle, five notes with no tune we know (A6 G6 E6 C6 Bb5), no word, CC0",
   "gulp-1":
     "low claim risk: the uploader's own voice recording, a cartoon gulp with no word, CC0",
+  "gong-1":
+    "low claim risk: an uploader's gong made as a game frag sound, CC0; how it was made is not said",
+  "sword-1":
+    "low claim risk: the uploader's own machete recording, a sword drawn, CC0",
+  "punch-1":
+    "low claim risk: the uploader's own glove whip layered on a kick drum, CC0; the kick's source is not named",
 };
 
 /**
@@ -393,6 +410,10 @@ export const OUR_CUTS = {
     measured: "one long scream to 6.3 s: -10 dB past 1.70 s, a 0.3 s fade",
   },
   "gasp-2": { end: "file-end", measured: "the upload ends at 1.02 s" },
+  "sword-1": {
+    end: "file-end",
+    measured: "the upload ends at 3.08 s, in a noise floor at -70 to -90 dB",
+  },
   "gameover-1": {
     end: "silence",
     measured: "-43 dB at 1.98 s, digital silence from 2.02 s to the end",

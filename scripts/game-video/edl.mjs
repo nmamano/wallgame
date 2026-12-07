@@ -1040,7 +1040,7 @@ export const validateEdl = (raw) => {
     // still take one.
     if (field === "vsSound" && memeFamily(slots[field]) === "shotgun") {
       fail(
-        `vsSound ${slots[field]}: no shotgun on the VS card (Nil, 2026-12-07, C95); take fightbell-1 or reveal-1`,
+        `vsSound ${slots[field]}: no shotgun on the VS card (Nil, 2026-12-07, C95); take fightbell-1, reveal-1, gong-1, sword-1 or punch-1`,
       );
     }
   }
