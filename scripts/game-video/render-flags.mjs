@@ -16,7 +16,7 @@ export const USAGE =
   "       [--seconds-per-move S] [--aspect fit|square|9x16]\n" +
   "   or: render-game-video.mjs --edl FILE   (the daily look; see edl.mjs)\n" +
   "       [--music deja-vus|tea-for-two|a-legend|skippy] [--no-music]\n" +
-  "       [--sounds vsMeme=shotgun-2,finish=shotgun-4] [--board-theme crisp|default] [--out FILE]\n" +
+  "       [--sounds vsMeme=fightbell-1,finish=shotgun-4] [--board-theme crisp|default] [--out FILE]\n" +
   "  plumbing, for the app rather than for a person:\n" +
   "       [--log FILE] [--work DIR] [--ffmpeg PATH]\n" +
   "       [--browser chromium|chrome] [--encoder x264|nvenc] [--workers N]\n" +

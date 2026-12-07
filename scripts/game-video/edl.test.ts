@@ -25,6 +25,7 @@ import {
   eventSoundKeys,
 } from "./edl.mjs";
 import { OVERLAYS } from "./overlays.mjs";
+import { memeFamily } from "./meme-sounds.mjs";
 import { goalSentenceFor } from "../../shared/domain/variant-rules";
 import { pawnCell } from "../../shared/domain/pawns";
 import { cellToStandardNotation } from "../../shared/domain/standard-notation";
@@ -722,10 +723,22 @@ describe("the VS and finish sounds", () => {
     expect(accept(base)).toMatchObject(DEFAULT_SLOT_SOUNDS);
     expect(DEFAULT_SLOT_SOUNDS.finishSound).not.toBe("shotgun-1");
     expect(
-      accept({ ...base, vsSound: "shotgun-3", finishSound: "fuahhh-1" }),
-    ).toMatchObject({ vsSound: "shotgun-3", finishSound: "fuahhh-1" });
+      accept({ ...base, vsSound: "reveal-1", finishSound: "fuahhh-1" }),
+    ).toMatchObject({ vsSound: "reveal-1", finishSound: "fuahhh-1" });
     expect(validateEdl({ ...base, finishSound: "airhorn-9" }).ok).toBe(false);
     expect(validateEdl({ ...base, vsSound: "toString" }).ok).toBe(false);
+  });
+
+  test("the VS card takes no shotgun; the finish may (Nil, 2026-12-07, C95)", () => {
+    expect(memeFamily(DEFAULT_SLOT_SOUNDS.vsSound)).not.toBe("shotgun");
+    for (const key of ["shotgun-1", "shotgun-2", "shotgun-3", "shotgun-4"]) {
+      expect(validateEdl({ ...base, vsSound: key }).errors).toContain(
+        `vsSound ${key}: no shotgun on the VS card (Nil, 2026-12-07, C95); take fightbell-1 or reveal-1`,
+      );
+    }
+    expect(accept({ ...base, finishSound: "shotgun-2" })).toMatchObject({
+      finishSound: "shotgun-2",
+    });
   });
 
   test("edlSoundUses names the slots, then each event with a sound", () => {

@@ -546,11 +546,13 @@ export const areaOf = (boxName) =>
  * the EDL names none. Wall
  * Game PM, 2026-10-26 (Content ID): the finish was shotgun-1, which is
  * Fortnite-named and a high claim risk (meme-sounds.md), and it was in every
- * video; shotgun-2 has no named owner. The renderer and the app's sounds
- * page both read this.
+ * video; shotgun-2 has no named owner. The VS card takes no shotgun (Nil,
+ * 2026-12-07, C95: "Let's stop using the shotgun effect at the beginning of
+ * every video"), so its default is fightbell-1. The renderer and the app's
+ * sounds page both read this.
  */
 export const DEFAULT_SLOT_SOUNDS = {
-  vsSound: "shotgun-2",
+  vsSound: "fightbell-1",
   finishSound: "shotgun-2",
 };
 /**
@@ -1031,6 +1033,13 @@ export const validateEdl = (raw) => {
     } else if (memeFamily(slots[field]) === KNOCK_FAMILY) {
       fail(
         `${field} ${slots[field]}: a knock sound plays only on a knock event, with the cat's taps (C31/C32)`,
+      );
+    }
+    // Nil, 2026-12-07 (C95): no shotgun on the VS card; the finish may
+    // still take one.
+    if (field === "vsSound" && memeFamily(slots[field]) === "shotgun") {
+      fail(
+        `vsSound ${slots[field]}: no shotgun on the VS card (Nil, 2026-12-07, C95); take fightbell-1 or reveal-1`,
       );
     }
   }

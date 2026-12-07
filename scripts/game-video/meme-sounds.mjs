@@ -192,7 +192,7 @@ export const MEME_SOUNDS = {
  */
 export const MEME_FAMILIES = {
   fuahhh: "a big save or a big blunder",
-  shotgun: "a hard hit: the VS card, the finish",
+  shotgun: "a hard hit: the finish (never the VS card: Nil, 2026-12-07)",
   win: "the win",
   scared: "the mouse is scared: danger",
   laugh: "the mouse laughs: relief after the save",
