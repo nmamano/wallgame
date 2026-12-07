@@ -110,4 +110,8 @@ chmod 755 "$part"
 mv "$part" "$root/$day"
 part=""
 rm -f "$root/$day.FAILED"
-echo "$day: $(grep -o '"games": [0-9]*' "$root/$day/DONE") copied to $root/$day"
+# DONE's first "games" is the day's count (the pairings below it have theirs).
+summary=$(grep -m1 -o '"games": [0-9]*' "$root/$day/DONE")
+peak=$(grep -m1 -o '"memoryPeakBytes": [0-9a-z]*' "$root/$day/DONE" || true)
+stopped=$(grep -m1 -o '"stoppedEarly": "[^"]*"' "$root/$day/DONE" || true)
+echo "$day: $summary, ${peak:-no memory peak}${stopped:+, $stopped} copied to $root/$day"

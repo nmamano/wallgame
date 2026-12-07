@@ -8,6 +8,7 @@
  *     --pairings dw-transformer:dw-easy:10,dw-easy:dw-easy:6,dw-transformer:dw-transformer:8:random \
  *     [--day 2026-12-06] [--out-root ~/nil/wallgame-lab] [--variant standard] \
  *     [--width 8 --height 8] [--seed N] [--kit-commit <sha>]
+ *     [--engine-timeout-seconds 600]
  *
  * NEVER ON WALLGAME.IO. The games are refereed here by the shared GameState;
  * nothing connects to the site, and nothing is a strength run: no Elo fit, and
@@ -104,6 +105,12 @@ const MOVE_LIMIT = 300;
  * after 11:15 UTC and stops waiting at 11:30).
  */
 const SEND_TIMEOUT_MS = 10 * 60_000;
+/**
+ * The search timeout this run uses: SEND_TIMEOUT_MS, or
+ * --engine-timeout-seconds (for a test of the hung-engine path, which
+ * should not take ten minutes).
+ */
+let searchTimeoutMs = SEND_TIMEOUT_MS;
 /** The naive policy's "no move" answer; the client then keeps the engine's. */
 const PASS_NOTATION = "---";
 
@@ -152,9 +159,31 @@ interface LabBot {
   naiveRate: number;
 }
 
+/**
+ * How long ending a session may take. A healthy engine ends one at once; a
+ * longer wait means the engine is hung, and a hung engine must not cost the
+ * full search timeout once per session it still holds (Reviewer 1,
+ * 2026-12-06, task 263f45bb).
+ */
+const END_TIMEOUT_MS = 30_000;
+
+/** An engine request that got no answer in time: the engine is hung. */
+class EngineTimeout extends Error {}
+
+/**
+ * Set once an engine has hung. The day then stops: the engines are killed
+ * and the games made so far are kept. A hung engine would otherwise make
+ * every later request wait its full timeout, and the job would hold the GPU
+ * next to the live bots for hours (task 263f45bb).
+ */
+interface EngineHealth {
+  hung: string | null;
+}
+
 const send = async (
   engine: EngineProcess,
   request: EngineRequestV3,
+  timeoutMs: number = searchTimeoutMs,
 ): Promise<EngineResponseV3> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -162,8 +191,13 @@ const send = async (
       engine.send(request),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error(`engine timeout on ${request.type}`)),
-          SEND_TIMEOUT_MS,
+          () =>
+            reject(
+              new EngineTimeout(
+                `engine timeout on ${request.type} (${request.bgsId}) after ${timeoutMs / 1000} s`,
+              ),
+            ),
+          timeoutMs,
         );
       }),
     ]);
@@ -216,6 +250,7 @@ const playGame = async (
   seats: Record<PlayerId, LabBot>,
   config: GameConfiguration,
   roll: () => number,
+  health: EngineHealth,
 ): Promise<GameEnd> => {
   const startedAtMs = Date.now();
   let referee = new GameState(config, startedAtMs);
@@ -346,20 +381,45 @@ const playGame = async (
       },
     };
   } catch (error) {
-    return {
-      kind: "dropped",
-      reason: error instanceof Error ? error.message : String(error),
-    };
+    const reason = error instanceof Error ? error.message : String(error);
+    if (error instanceof EngineTimeout) health.hung = reason;
+    return { kind: "dropped", reason };
   } finally {
-    for (const playerId of opened) {
-      await send(seats[playerId].engine, {
-        type: "end_game_session",
-        bgsId: ids[playerId],
-      }).catch(() => undefined);
+    // A hung engine gets no more requests: the day stops and kills it.
+    for (const playerId of health.hung ? [] : opened) {
+      await send(
+        seats[playerId].engine,
+        { type: "end_game_session", bgsId: ids[playerId] },
+        END_TIMEOUT_MS,
+      ).catch((error: unknown) => {
+        if (error instanceof EngineTimeout) health.hung = error.message;
+      });
     }
     for (const playerId of [1, 2] as const) {
       naiveEnd({ type: "end_game_session", bgsId: `${ids[playerId]}-naive` });
     }
+  }
+};
+
+/**
+ * The most memory this job has used, in bytes: the cgroup v2 memory.peak of
+ * the desktop-run unit this process runs in, which also holds the engines.
+ * Read before the process exits, because the unit and its numbers are gone
+ * after (Reviewer 1 N1, 2026-12-06: desktop-run caps the job at 4G). Null
+ * where the cgroup does not say (another box, cgroup v1).
+ */
+export const memoryPeakBytes = (): number | null => {
+  try {
+    const line = readFileSync("/proc/self/cgroup", "utf8")
+      .split("\n")
+      .find((entry) => entry.startsWith("0::"));
+    if (!line) return null;
+    const peak = Number(
+      readFileSync(`/sys/fs/cgroup${line.slice(3)}/memory.peak`, "utf8"),
+    );
+    return Number.isFinite(peak) ? peak : null;
+  } catch {
+    return null;
   }
 };
 
@@ -388,6 +448,10 @@ const main = async (): Promise<void> => {
   const seed = Number(arg("seed", day.replaceAll("-", "")));
   const pairings = parsePairings(arg("pairings"));
   const kitCommit = arg("kit-commit", "unknown");
+  searchTimeoutMs =
+    Number(arg("engine-timeout-seconds", String(SEND_TIMEOUT_MS / 1000))) *
+    1000;
+  if (!(searchTimeoutMs > 0)) throw new Error("bad --engine-timeout-seconds");
 
   const dayDir = join(outRoot, day);
   if (existsSync(join(dayDir, "DONE"))) {
@@ -423,6 +487,33 @@ const main = async (): Promise<void> => {
   const dropped: { gameId: string; reason: string }[] = [];
   const seen = new Set<string>();
   let duplicates = 0;
+  const health: EngineHealth = { hung: null };
+  /** Writes a finished game, unless it repeats an earlier game of the day. */
+  const keepGame = (
+    gameId: string,
+    end: Extract<GameEnd, { kind: "finished" }>,
+  ): void => {
+    engineMs += end.engineMs;
+    const key = JSON.stringify([
+      end.record.config.variantConfig,
+      end.record.moves,
+    ]);
+    if (seen.has(key)) {
+      duplicates += 1;
+      console.error(`${gameId} dropped: repeats an earlier game`);
+      return;
+    }
+    seen.add(key);
+    const body = buildLabReplayBody(end.record);
+    writeWhole(join(dayDir, `${gameId}.json`), JSON.stringify(body));
+    written.push(gameId);
+    const { seats, moves, result } = end.record;
+    console.error(
+      `${gameId} ${seats[1].name} vs ${seats[2].name}: ` +
+        `${moves.length} moves, winner P${result.winner ?? "-"} ` +
+        `(${result.reason}), engine ${(end.engineMs / 1000).toFixed(1)} s`,
+    );
+  };
   try {
     for (const botId of usedIds) {
       bots.set(botId, {
@@ -435,7 +526,7 @@ const main = async (): Promise<void> => {
       });
     }
     let index = 0;
-    for (const pairing of pairings) {
+    day: for (const pairing of pairings) {
       for (let g = 0; g < pairing.games; g++) {
         index += 1;
         const gameId = labGameId(day, index);
@@ -450,31 +541,19 @@ const main = async (): Promise<void> => {
           seats,
           gameConfig(variant, width, height, pairing.randomStart, rng),
           rng,
+          health,
         );
         if (end.kind === "dropped") {
           dropped.push({ gameId, reason: end.reason });
           console.error(`${gameId} dropped: ${end.reason}`);
-          continue;
+        } else {
+          keepGame(gameId, end);
         }
-        engineMs += end.engineMs;
-        const key = JSON.stringify([
-          end.record.config.variantConfig,
-          end.record.moves,
-        ]);
-        if (seen.has(key)) {
-          duplicates += 1;
-          console.error(`${gameId} dropped: repeats an earlier game`);
-          continue;
+        // Last, so a game that finished before its engine hung is kept.
+        if (health.hung) {
+          console.error(`stopping the day: ${health.hung}`);
+          break day;
         }
-        seen.add(key);
-        const body = buildLabReplayBody(end.record);
-        writeWhole(join(dayDir, `${gameId}.json`), JSON.stringify(body));
-        written.push(gameId);
-        console.error(
-          `${gameId} ${seats[1].config.name} vs ${seats[2].config.name}: ` +
-            `${end.record.moves.length} moves, winner P${end.record.result.winner ?? "-"} ` +
-            `(${end.record.result.reason}), engine ${(end.engineMs / 1000).toFixed(1)} s`,
-        );
       }
     }
   } finally {
@@ -500,6 +579,9 @@ const main = async (): Promise<void> => {
     kitCommit,
     wallSeconds: Math.round((Date.now() - wallStart) / 1000),
     engineSeconds: Math.round(engineMs / 1000),
+    /** Why the day ended before its last game (a hung engine), or null. */
+    stoppedEarly: health.hung,
+    memoryPeakBytes: memoryPeakBytes(),
   };
   writeWhole(join(dayDir, "DONE"), `${JSON.stringify(done, null, 1)}\n`);
   console.log(
@@ -510,6 +592,8 @@ const main = async (): Promise<void> => {
       duplicates,
       wallSeconds: done.wallSeconds,
       engineSeconds: done.engineSeconds,
+      stoppedEarly: done.stoppedEarly,
+      memoryPeakBytes: done.memoryPeakBytes,
     }),
   );
 };
