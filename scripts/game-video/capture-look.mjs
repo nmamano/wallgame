@@ -1,0 +1,28 @@
+/**
+ * The capture picture (Wall Game Director, 2026-10-29, "B+A"): on the last
+ * board of a CAUGHT game, the catcher on the caught pawn, both bigger than
+ * the page's two small pawns, as boxes {x, y, w, h} in cells of the caught
+ * pawn's cell. INSIDE stays in the cell, so it covers no wall: at the
+ * capture the walls are the story. POUNCE leaves the cell, so it is used
+ * only where it covers no wall, no other pawn and no edge. Both are drawn
+ * for a catcher from the right; one from the left mirrors them. The catcher
+ * lands over CAPTURE_POUNCE_SECONDS as the move lands, with its click: it
+ * grows from its feet to its box, so it never covers more than the box.
+ *
+ * KEEP THIS LOOK (Nil, 2026-12-07, C96, on lab-2026-12-07-23: "for the
+ * mouse capture, i like that the cat and mouse don't get small. the cat
+ * mouse just appears on top of the mouse one ... keep doing that"). Neither
+ * pawn shrinks to the page's small two-on-a-cell size, and the catcher is
+ * drawn over the caught pawn (stage.html #capCat after #capMouse). The
+ * renderer keeps the picture under the gg and ko endings. capture-look.test
+ * holds the sizes and the order; a change that shrinks them needs Nil.
+ */
+export const CAPTURE_INSIDE = {
+  mouse: { x: 0, y: 0.38, w: 0.62, h: 0.62 },
+  cat: { x: 0.2, y: 0, w: 0.8, h: 0.8 },
+};
+export const CAPTURE_POUNCE = {
+  mouse: { x: 0, y: 0.1, w: 0.9, h: 0.9 },
+  cat: { x: 0.2, y: -0.25, w: 1.15, h: 1.15 },
+};
+export const CAPTURE_POUNCE_SECONDS = 0.15;

@@ -86,6 +86,11 @@ import {
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
 import { isLabGame, labBodyProblem, labFileOf } from "./lab-game.mjs";
 import { seatsByColor } from "./seat-card-color.mjs";
+import {
+  CAPTURE_INSIDE,
+  CAPTURE_POUNCE,
+  CAPTURE_POUNCE_SECONDS,
+} from "./capture-look.mjs";
 import { homedir } from "node:os";
 import {
   validateEdl,
@@ -1072,26 +1077,7 @@ const LEAD_PUSH = 0.35;
 const LEAD_STILL_AT = 0.2;
 const RACE_TICK_SECONDS = 0.3;
 const RACE_FLASH_SECONDS = 0.8;
-/**
- * The capture picture (Wall Game Director, 2026-10-29, "B+A"): on the last
- * board of a CAUGHT game, the catcher on the caught pawn, both bigger than
- * the page's two small pawns, as boxes {x, y, w, h} in cells of the caught
- * pawn's cell. INSIDE stays in the cell, so it covers no wall: at the
- * capture the walls are the story. POUNCE leaves the cell, so it is used
- * only where it covers no wall, no other pawn and no edge. Both are drawn
- * for a catcher from the right; one from the left mirrors them. The catcher
- * lands over CAPTURE_POUNCE_SECONDS as the move lands, with its click: it
- * grows from its feet to its box, so it never covers more than the box.
- */
-const CAPTURE_INSIDE = {
-  mouse: { x: 0, y: 0.38, w: 0.62, h: 0.62 },
-  cat: { x: 0.2, y: 0, w: 0.8, h: 0.8 },
-};
-const CAPTURE_POUNCE = {
-  mouse: { x: 0, y: 0.1, w: 0.9, h: 0.9 },
-  cat: { x: 0.2, y: -0.25, w: 1.15, h: 1.15 },
-};
-const CAPTURE_POUNCE_SECONDS = 0.15;
+// The capture picture: capture-look.mjs (Nil, 2026-12-07, C96: keep it).
 /**
  * The cold open (edl.mjs coldOpenPly): the key position for COLD_OPEN_SECONDS,
  * the camera pushing in to COLD_OPEN_SCALE at most. The loop tail: the last
@@ -6586,6 +6572,8 @@ const renderStyle = async (styleName) => {
       Director, 2026-10-29: without it the catch shrank back to two small
       icons); a ko throws the caught pawn off, so only the catcher stays. A
       replay ending replays the move, so it shows the page's board.
+      Keep it (Nil, 2026-12-07, C96: the cat and mouse do not get small;
+      capture-look.mjs).
     */
     capture:
       capturePicture &&
