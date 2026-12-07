@@ -4354,6 +4354,16 @@ test("the lint: every fault at once, and a list that cannot render is never stor
   );
   const stopped = await lintId({});
   await lintDone(stopped);
+  // The record names its game: crew's report reads it to tell a lab
+  // game's capture (no view) from a site game's (batch 203).
+  expect(
+    (
+      await call<{ gameId: string }>(
+        base,
+        `/api/daily/lint?id=${encodeURIComponent(stopped)}`,
+      )
+    ).body.gameId,
+  ).toBe(EDL.gameId);
   const stoppedDirect = await direct({}, { lint: stopped });
   expect(stoppedDirect.status).toBe(409);
   expect(stoppedDirect.body.error).toContain(

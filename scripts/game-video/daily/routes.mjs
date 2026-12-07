@@ -2725,6 +2725,7 @@ export const createDaily = ({
       json(res, 200, {
         lintId: id,
         itemId: rec.itemId,
+        gameId: rec.gameId,
         state: rec.state,
         capture: rec.capture,
         progress: progress.get(id) ?? null,
