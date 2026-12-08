@@ -7,6 +7,7 @@ import {
   walkDots,
   walkDrawSeconds,
   walkDrawnAt,
+  walkHoles,
   WALK_DRAW_MAX_SECONDS,
   WALK_DRAW_MIN_SECONDS,
   WALK_FADE_SECONDS,
@@ -62,6 +63,26 @@ describe("introWalkPlan", () => {
 
   it("has no walks and no time with no walks", () => {
     expect(introWalkSeconds(introWalkPlan([]))).toBe(0);
+  });
+});
+
+describe("walkHoles", () => {
+  // lab-2026-12-07-23's opening (2026-12-07): the red cat a6 walks past its
+  // own mouse b6 to the blue mouse g6, so b6 is a hole and g6 is the target.
+  const points = rowWalk(2, 0, 6);
+
+  it("finds a drawn pawn between hunter and target, small and off-centre too", () => {
+    const pawns = [
+      points[0],
+      { x: points[1].x + CELL * 0.2, y: points[1].y - CELL * 0.2 },
+      points[6],
+      { x: 7.5 * CELL, y: 2.5 * CELL },
+    ];
+    expect(walkHoles(points, pawns, CELL)).toEqual([points[1]]);
+  });
+
+  it("leaves the hunter and the target to walkDots, and a walk with no pawn on it whole", () => {
+    expect(walkHoles(points, [points[0], points[6]], CELL)).toEqual([]);
   });
 });
 

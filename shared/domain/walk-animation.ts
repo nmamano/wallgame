@@ -168,6 +168,27 @@ export const walkDrawnPolyline = (
 };
 
 /**
+ * The cells between a walk's hunter and its target where a pawn is drawn
+ * (walkDots skips them), from the pawns as drawn: a pawn whose centre is
+ * in the cell, `cell` wide. The game board finds the same cells from its
+ * pawn cells (walk-layer.tsx); the video has only the drawn pawns. Without
+ * them, an opening walk past its own mouse drew its dots over that mouse
+ * (lab-2026-12-07-23 vet, 2026-12-07).
+ */
+export const walkHoles = (
+  points: readonly WalkPoint[],
+  pawns: readonly WalkPoint[],
+  cell: number,
+): WalkPoint[] =>
+  points
+    .slice(1, -1)
+    .filter((p) =>
+      pawns.some(
+        (q) => Math.abs(q.x - p.x) < cell / 2 && Math.abs(q.y - p.y) < cell / 2,
+      ),
+    );
+
+/**
  * The dots of a walk drawn up to `line.drawn` of its length: a dot every
  * WALK_DOT_GAP from the hunter, as a dash of 0 with round caps drew them,
  * and none on a cell where a pawn stands (the hunter's, the target's and

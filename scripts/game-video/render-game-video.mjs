@@ -172,6 +172,7 @@ import {
   walkDots,
   walkDrawSeconds,
   walkDrawnPolyline,
+  walkHoles,
   WALK_DISC_RING,
   WALK_DOT_RADIUS,
   WALK_DOT_RIM_RADIUS,
@@ -3720,7 +3721,10 @@ const walkPaint = (path) => {
         hex: l.hex,
         alpha: l.alpha,
         steps: l.steps,
-        dots: walkDots(l, path.cell),
+        dots: walkDots(
+          { ...l, holes: walkHoles(l.points, path.pawns, path.cell) },
+          path.cell,
+        ),
         disc: disc && { at: disc.at, radius: disc.radius },
       };
     });
