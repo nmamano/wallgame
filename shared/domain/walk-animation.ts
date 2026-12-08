@@ -29,6 +29,14 @@ export interface WalkPawnBox extends WalkPoint {
   h: number;
 }
 
+/** A wall as drawn: the groove it fills, as fractions of the board. */
+export interface WalkWallBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 /** A walk drawn up to `drawn` (0..1) of its length. */
 export interface WalkLine {
   /** The centres of its cells, the hunter's first and the target's last. */
@@ -246,13 +254,18 @@ export interface WalkDisc {
  * walk's last step (towards the board's middle first), or else ahead of
  * it, on the first side that is on the board, off the walk and off every
  * pawn, so the disc covers neither the target nor the walk. `pawns` is
- * every pawn the board shows, as drawn. Null while the walk draws, and for
- * a cut walk (the walk it counted is gone).
+ * every pawn the board shows, as drawn. With `walls` (the grooves the walls
+ * fill, as boxes), a side where the disc meets no wall comes first: the
+ * disc sits on the cell's border, where a wall is drawn (lab-2026-12-07-23
+ * vet: the explain's 4 and 8 covered the mover's new wall). `clear` does
+ * not count walls. Null while the walk draws, and for a cut walk (the walk
+ * it counted is gone).
  */
 export const walkDisc = (
   line: WalkLine,
   cell: number,
   pawns: readonly WalkPawnBox[],
+  walls: readonly WalkWallBox[] = [],
 ): WalkDisc | null => {
   const { points } = line;
   if (line.drawn < 1 || line.cut || points.length === 0) return null;
@@ -290,8 +303,6 @@ export const walkDisc = (
       noPawn(d)
     );
   };
-  const freeSide = sides.find(free);
-  const side = freeSide ?? sides.find(noPawn) ?? sides[0];
   // Clear of the walk's own target too: its pawn as drawn, plus the disc
   // and its ring (render vet, 2026-10-30: at a fixed 0.55 cell, the ring
   // cut the feet of the mouse below it by 7-8 px).
@@ -299,14 +310,33 @@ export const walkDisc = (
   // The disc's outer edge: its radius and half its ring.
   const rim =
     WALK_DISC_RADIUS_CELLS * cell + WALK_DISC_RING / 2 / WALK_BOARD_UNITS;
-  const reach = target
-    ? (side.x !== 0 ? target.w : target.h) / 2 + rim + 0.03 * cell
-    : 0;
-  const out = Math.max(0.55 * cell, reach);
   // Whole on the board, even on a side that faces its edge.
   const inside = (v: number) => Math.min(1 - rim, Math.max(rim, v));
+  const discAt = (d: WalkPoint): WalkPoint => {
+    const reach = target
+      ? (d.x !== 0 ? target.w : target.h) / 2 + rim + 0.03 * cell
+      : 0;
+    const out = Math.max(0.55 * cell, reach);
+    return { x: inside(tip.x + out * d.x), y: inside(tip.y + out * d.y) };
+  };
+  const offWalls = (d: WalkPoint) => {
+    const c = discAt(d);
+    return walls.every(
+      (w) =>
+        Math.hypot(
+          c.x - Math.min(w.x1, Math.max(w.x0, c.x)),
+          c.y - Math.min(w.y1, Math.max(w.y0, c.y)),
+        ) >= rim,
+    );
+  };
+  const freeSide = sides.find(free);
+  const side =
+    sides.find((d) => free(d) && offWalls(d)) ??
+    freeSide ??
+    sides.find(noPawn) ??
+    sides[0];
   return {
-    at: { x: inside(tip.x + out * side.x), y: inside(tip.y + out * side.y) },
+    at: discAt(side),
     radius: WALK_DISC_RADIUS_CELLS * cell * WALK_BOARD_UNITS,
     clear: freeSide !== undefined,
   };

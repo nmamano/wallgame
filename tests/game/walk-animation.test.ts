@@ -131,4 +131,30 @@ describe("walkDisc", () => {
     expect(disc.at.x).toBeCloseTo(points[6].x);
     expect(disc.at.y).toBeGreaterThan(points[6].y);
   });
+
+  it("goes to a side with no wall when the first side has one", () => {
+    // A wall under the target's cell, as lab-2026-12-07-23's ^b6 (vet,
+    // 2026-12-07): the number crosses the walk to the other side.
+    const t = points[6];
+    const groove = 0.1 * CELL;
+    const under = {
+      x0: t.x - CELL / 2,
+      y0: t.y + CELL / 2 - groove / 2,
+      x1: t.x + CELL / 2,
+      y1: t.y + CELL / 2 + groove / 2,
+    };
+    const disc = walkDisc({ points, drawn: 1 }, CELL, pawns, [under])!;
+    expect(disc.clear).toBe(true);
+    expect(disc.at.x).toBeCloseTo(t.x);
+    expect(disc.at.y).toBeLessThan(t.y);
+  });
+
+  it("keeps its side when every side meets a wall", () => {
+    const t = points[6];
+    const box = { x0: 0, y0: 0, x1: 1, y1: 1 };
+    const walled = walkDisc({ points, drawn: 1 }, CELL, pawns, [box])!;
+    const open = walkDisc({ points, drawn: 1 }, CELL, pawns)!;
+    expect(walled).toEqual(open);
+    expect(walled.at.y).toBeGreaterThan(t.y);
+  });
 });

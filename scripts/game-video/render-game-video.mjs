@@ -3715,7 +3715,7 @@ const walkPaint = (path) => {
   const lines = path.lines
     .filter((l) => l.alpha > 0 && l.drawn > 0)
     .map((l) => {
-      const disc = walkDisc(l, path.cell, path.pawns);
+      const disc = walkDisc(l, path.cell, path.pawns, path.walls);
       if (disc && !disc.clear) crowded.push({ steps: l.steps, hex: l.hex });
       return {
         hex: l.hex,
@@ -6639,6 +6639,7 @@ const renderStyle = async (styleName) => {
         w,
         h,
       })),
+      walls: wallBoxes(boardIndex),
     };
     return { ...onThisBoard, ...walkPaint(onThisBoard) };
   };
