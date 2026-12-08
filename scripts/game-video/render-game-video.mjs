@@ -174,6 +174,7 @@ import {
   walkDrawSeconds,
   walkDrawnPolyline,
   walkHoles,
+  WALK_BOARD_UNITS,
   WALK_DISC_RING,
   WALK_DOT_RADIUS,
   WALK_DOT_RIM_RADIUS,
@@ -3867,6 +3868,25 @@ const openingNames = (plan, nameOf, hexOf, buttons) => {
     cellAt(p.cell),
   );
   const namesFadeAt = introWalkSeconds(plan) - NAME_FADE_SECONDS;
+  // And every walk's number, where walkPaint draws it once the walk is
+  // whole (CCK6Pp-O capture lint, 2026-12-08: with each cat next to its own
+  // mouse, the number over the target mouse sat under the other side's
+  // name, so "Bot" covered the blue 6 and "Human" the red 6).
+  const discs = plan
+    .map((w) =>
+      walkDisc(
+        { points: w.points, drawn: 1 },
+        GRID.pitchX,
+        pawnSpots.get(START_PLY) ?? [],
+        wallBoxes(START_PLY),
+      ),
+    )
+    .filter(Boolean);
+  const meetsNumber = (paint) =>
+    discs.some((d) => {
+      const reach = (d.radius + WALK_DISC_RING / 2) / WALK_BOARD_UNITS;
+      return nameMeetsDots(paint, [d.at], NAME_LETTER_WIDTH, reach, reach);
+    });
   return plan.map((w) => {
     const [row, col] = w.cells[0];
     const size = NAME_SIZE * GRID.pitchY;
@@ -3924,7 +3944,8 @@ const openingNames = (plan, nameOf, hexOf, buttons) => {
           NAME_LETTER_WIDTH,
           NAME_PAWN_RADIUS * GRID.pitchX,
           NAME_PAWN_RADIUS * GRID.pitchY,
-        ),
+        ) &&
+        !meetsNumber(paintAt(p)),
     );
     // It shows as its walk starts, or sooner where that leaves it less
     // than its reading time before the opening's fade (the second walk's
@@ -3942,6 +3963,7 @@ const openingNames = (plan, nameOf, hexOf, buttons) => {
     return {
       from,
       paint: free ? paintAt(free) : { ...paintAt(first), plate: 2 * rest },
+      coversNumber: !free && meetsNumber(paintAt(first)),
     };
   });
 };
@@ -8703,7 +8725,14 @@ const renderStyle = async (styleName) => {
   }
   // A name covers no pawn (Wall Game Director, 2026-11-05, from VR1's
   // review 150 N2): its letters' box against each pawn the page drew.
-  for (const { paint } of names) {
+  for (const { paint, coversNumber } of names) {
+    if (coversNumber) {
+      fault(
+        "name-covers-number",
+        START_PLY - 1,
+        `the opening name "${paint.text}" covers a walk's number: no side of its cat is free`,
+      );
+    }
     const under = pawnUnderName(paint, pawnSpots.get(START_PLY) ?? [], {
       letterWidth: NAME_LETTER_WIDTH,
       pitchX: GRID.pitchX,

@@ -605,6 +605,7 @@ export const LINT_KINDS = {
   "mark-covers-pawn": "stops",
   "mark-cut": "warns",
   "name-covers-pawn": "stops",
+  "name-covers-number": "stops",
   "finish-cut": "warns",
   "sounds-together": "warns",
   "race-small": "warns",
