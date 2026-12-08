@@ -254,4 +254,32 @@ describe("an EDL's meme sounds", () => {
     );
     expect(r.stderr).toContain("vsSound: ");
   });
+
+  test("a skin file the site does not ship stops it before the capture (VR1, review 203 N2)", () => {
+    const edl = join(TEST_TMP.dir("render-skins-"), "edl.json");
+    writeFileSync(
+      edl,
+      JSON.stringify({
+        version: 1,
+        gameId: "eeFSMEmL",
+        caption: "the bot was 97% winning",
+        ending: "replay",
+        skins: {
+          red: { cat: "cat82.svg", mouse: "mouse52.svg" },
+          blue: { cat: "cat99999.svg", mouse: "mouse1.svg" },
+        },
+        events: [],
+      }),
+    );
+    const r = spawnSync(
+      "bun",
+      [join(REPO, "scripts/game-video/render-game-video.mjs"), "--edl", edl],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain(
+      "skins.blue.cat: the site ships no pawn file cat99999.svg",
+    );
+    expect(r.stderr).not.toContain("skins.red");
+  });
 });

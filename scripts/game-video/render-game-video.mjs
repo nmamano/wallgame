@@ -107,6 +107,7 @@ import {
   LINT_KINDS,
   skinsKey,
   SKIN_PIECES,
+  SKIN_SEATS,
   MAX_VIDEO_SECONDS,
   FRAME as DAILY_FRAME,
   REACTIONS,
@@ -334,10 +335,25 @@ const EDL = (() => {
     process.exit(2);
   }
   const checked = validateEdl(raw);
-  if (!checked.ok) {
-    console.error(
-      `--edl ${EDL_PATH} is not valid:\n  ${checked.errors.join("\n  ")}`,
-    );
+  // A skin file the site does not ship would draw no pawn: edl.mjs checks
+  // only the name's form (it runs under Node, with no shared/domain), so
+  // the site's own file list decides here, before any capture (VR1, review
+  // 203 N2).
+  const noFile = checked.ok
+    ? SKIN_SEATS.flatMap((seat) =>
+        SKIN_PIECES.filter(
+          (piece) =>
+            checked.edl.skins?.[seat]?.[piece] &&
+            builtInPawnPath(checked.edl.skins[seat][piece], piece) === null,
+        ).map(
+          (piece) =>
+            `skins.${seat}.${piece}: the site ships no pawn file ${checked.edl.skins[seat][piece]}`,
+        ),
+      )
+    : [];
+  const errors = checked.ok ? noFile : checked.errors;
+  if (errors.length > 0) {
+    console.error(`--edl ${EDL_PATH} is not valid:\n  ${errors.join("\n  ")}`);
     process.exit(2);
   }
   return checked.edl;
