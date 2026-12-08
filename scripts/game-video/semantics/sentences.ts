@@ -928,19 +928,15 @@ export const forcedWinLine = (
 export const HUH_END_PLIES = 6;
 
 /**
- * A board trap closes this many plies or fewer before the end for the
- * ending to count as a trap (cycle 13; 2026-12-08: of 597 stored captures
- * after the winner's no-escape, 553 end within 4 plies, most at 2).
- */
-export const ENDING_TRAP_PLIES = 4;
-
-/**
  * How the game ends, as a viewer sees it (Wall Game PM, cycle 13): the
  * Director varies endings across days. The Normal v Normal lab games kept
  * ending as a start-trap at a1, a twin of cvVb5yki (posted 12-04) and of
  * lab-2026-12-06-15 (posted 12-08). Board facts only, no engine.
- * - start-trap: the winner's board trap (no-escape) in the last
- *   ENDING_TRAP_PLIES plies, on a mouse that never left its start cell;
+ * - start-trap: the winner's last board trap (no-escape) holds to the
+ *   capture: each winner move from it on leaves the other side no answer
+ *   (it may wait, even miss the capture; VR1 N3, 2026-12-08: 38 of 44
+ *   stored traps that end 5+ plies later hold). The mouse never left its
+ *   start cell;
  * - run-trap: the same, on a mouse that moved during the game;
  * - start-catch, run-catch: the capture with no trap before it;
  * - goal: a cat reaches its home cell (Classic);
@@ -1009,13 +1005,15 @@ export const gameEnding = (facts: GameFacts, labels: GameLabels): Ending => {
         h.targetFrom !== h.targetTo,
     ),
   );
-  const n = plies.length;
-  const trap = labels.plies.some(
-    (l) =>
-      l.ply >= n - 1 - ENDING_TRAP_PLIES &&
-      l.mover === winner &&
-      l.tags.includes("no-escape"),
-  );
+  const closes = labels.plies
+    .filter((l) => l.mover === winner && l.tags.includes("no-escape"))
+    .map((l) => l.ply);
+  const from = closes.length > 0 ? Math.max(...closes) : null;
+  const trap =
+    from !== null &&
+    plies
+      .slice(from, plies.length - 1)
+      .every((f) => f.mover !== winner || f.defence === "no-answer");
   const kind: EndingKind = trap
     ? moved
       ? "run-trap"

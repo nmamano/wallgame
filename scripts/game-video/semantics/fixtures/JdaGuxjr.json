@@ -1,0 +1,63 @@
+{
+  "note": "Cycle 13, VR1 N3 (2026-12-08): the winner's (P1) trap closes at 30 and holds to the capture at 38: after each P1 move (32, 34, 36) P2 has no answer, while P1 places walls and misses the capture. A trap ending, not a catch. No engine data (board facts only).",
+  "game": {
+    "gameId": "JdaGuxjr",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": { "cat": [0, 0], "mouse": [7, 0] },
+        "p2": { "cat": [0, 7], "mouse": [7, 7] }
+      },
+      "walls": []
+    },
+    "moves": [
+      "Ca6",
+      "Cg7",
+      "Cc6",
+      ">f6.Cg6",
+      "Cc4",
+      "Cg4",
+      ">f4.^g3",
+      ">c4.^c3",
+      "Cd5",
+      "Ch3",
+      ">g3.>g2",
+      "^d4.^e4",
+      "Cf5",
+      "^f4.^h3",
+      "Cd5",
+      "Mf1",
+      "Cc4",
+      "Ch1",
+      "Cb3",
+      "^g1.Mg1",
+      "Cd3",
+      "Cf1",
+      ">e2.>e1",
+      "Cf2.>e3",
+      "Ce4",
+      ">f2.Mh1",
+      "Cf3",
+      "Cf4",
+      "Cf1",
+      "Mh3",
+      "Ch1",
+      "Ce3",
+      ">d3.^e2",
+      "Cd4",
+      ">c3.>c2",
+      ">g1.Cd3",
+      "^d1.Ch2",
+      "Mh1",
+      "Ch1"
+    ],
+    "seats": [
+      { "playerOrder": 1, "kind": "guest", "name": "Guest Salmon" },
+      { "playerOrder": 2, "kind": "guest", "name": "Guest Axolotl" }
+    ],
+    "result": { "winner": 1, "reason": "capture" }
+  },
+  "engine": null
+}

@@ -1,0 +1,76 @@
+{
+  "note": "Cycle 13, VR1 N3 (2026-12-08): the winner's (P2) trap closes at 33 and is open after P2's move at 35 (one-action), so the capture at 45 ends a chase: a catch ending. No engine data (board facts only).",
+  "game": {
+    "gameId": "SVajYqfw",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": { "cat": [3, 0], "mouse": [4, 0] },
+        "p2": { "cat": [3, 7], "mouse": [4, 7] }
+      },
+      "walls": [
+        { "cell": [6, 0], "orientation": "vertical" },
+        { "cell": [6, 3], "orientation": "vertical" },
+        { "cell": [6, 6], "orientation": "vertical" },
+        { "cell": [7, 3], "orientation": "horizontal" },
+        { "cell": [7, 4], "orientation": "horizontal" }
+      ]
+    },
+    "moves": [
+      "Ma2",
+      ">g3.^g3",
+      ">a3.>a1",
+      ">f4.>g1",
+      ">a4.^b4",
+      "Cg6",
+      "Cc5",
+      ">f6.>f5",
+      "Ce5",
+      "Cf7",
+      "^e6.^f6",
+      ">g7.^g6",
+      "Cd6",
+      "Cd7",
+      "^c6.^d6",
+      "^f7.^g7",
+      "Cb6",
+      "Cb7",
+      "^a5.^b5",
+      "Ca6",
+      "Cc7",
+      "Cc6",
+      "^c5.^d5",
+      "Mh2",
+      "Cd8",
+      "Ce6",
+      "Cf8",
+      "Cd5",
+      ">e5.^e5",
+      "Mh1.Cc5",
+      ">c5.>c4",
+      "Ca5",
+      "Ch8",
+      "Ca3",
+      "Ma4",
+      "Ca2.>g5",
+      "Ch6",
+      ">g6.Ca3",
+      "Mb5",
+      "Ca5",
+      "Mc4",
+      "Cc5",
+      "Mb3",
+      "Cc3",
+      "Ch4",
+      "Cb3"
+    ],
+    "seats": [
+      { "playerOrder": 1, "kind": "guest", "name": "Guest Egret" },
+      { "playerOrder": 2, "kind": "guest", "name": "Guest Osprey" }
+    ],
+    "result": { "winner": 2, "reason": "capture" }
+  },
+  "engine": null
+}

@@ -2027,8 +2027,11 @@ describe("a lab game names no game page (Wall Game PM, 2026-12-06)", () => {
 });
 
 describe("cycle 13: the ending kind in the pick marks (Wall Game PM, 2026-12-08)", () => {
+  // JdaGuxjr and SVajYqfw have no engine data: the ending needs the board only.
   const endingOf = (id: string, change?: Partial<SemanticGame>) => {
-    const { game, engine } = loadFixture(id);
+    const { game, engine } = JSON.parse(
+      readFileSync(new URL(`fixtures/${id}.json`, import.meta.url), "utf8"),
+    ) as { game: SemanticGame; engine: EngineData | null };
     const facts = gameFacts({ ...game, ...change }, engine, null, null);
     return pickMarks(facts, labelGame(facts)).ending;
   };
@@ -2065,6 +2068,21 @@ describe("cycle 13: the ending kind in the pick marks (Wall Game PM, 2026-12-08)
     expect(endingOf("NxKhTj4H")).toMatchObject({
       kind: "run-catch",
       cell: "f5",
+    });
+  });
+
+  test("VR1 N3: a trap that holds to the capture is a trap, however long the winner waits; one that opens again is a catch", () => {
+    // JdaGuxjr: closes at 30, no answer after 32, 34 and 36, capture at 38.
+    expect(endingOf("JdaGuxjr")).toEqual({
+      kind: "run-trap",
+      cell: "h1",
+      loserWalk: 7,
+    });
+    // SVajYqfw: closes at 33, open again after 35, capture at 45.
+    expect(endingOf("SVajYqfw")).toEqual({
+      kind: "run-catch",
+      cell: "b3",
+      loserWalk: 3,
     });
   });
 
