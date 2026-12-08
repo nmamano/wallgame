@@ -3816,8 +3816,8 @@ const INTRO_PLAN = (() => {
 /**
  * The opening's names (Nil, 2026-11-05, C56: "when the paths for each cat
  * are drawn, we can add 'Bot' and 'Human' over their cats"): a side's name
- * shows over its cat as its opening walk starts, in its colour, and stays
- * to the first move. NAME_SIZE is the letters' height in cells; a name
+ * shows over its cat as its opening walk starts (or sooner, for its
+ * reading time), in its colour, and stays to the first move. NAME_SIZE is the letters' height in cells; a name
  * sits NAME_GAP cells off its cat's cell, and NAME_EDGE in from the board's
  * side. It pops in over NAME_POP_SECONDS, from NAME_POP_PEAK times its size
  * down to its size, and fades over the opening's last NAME_FADE_SECONDS, as
@@ -3850,6 +3850,7 @@ const openingNames = (plan, nameOf, hexOf, buttons) => {
   const pawns = boardPawns(REPLAYED.states[START_PLY].pawns).map((p) =>
     cellAt(p.cell),
   );
+  const namesFadeAt = introWalkSeconds(plan) - NAME_FADE_SECONDS;
   return plan.map((w) => {
     const [row, col] = w.cells[0];
     const size = NAME_SIZE * GRID.pitchY;
@@ -3909,10 +3910,21 @@ const openingNames = (plan, nameOf, hexOf, buttons) => {
           NAME_PAWN_RADIUS * GRID.pitchY,
         ),
     );
+    // It shows as its walk starts, or sooner where that leaves it less
+    // than its reading time before the opening's fade (the second walk's
+    // "Bot" was fully shown about 1.2 s of the 1.5 s one word needs: vets
+    // of lab-2026-12-06-15 and lab-2026-12-07-23, 2026-12-07).
+    const from = Math.max(
+      0,
+      Math.min(
+        w.start,
+        namesFadeAt - NAME_POP_SECONDS - readingSeconds({}, text),
+      ),
+    );
     // No free side: the first side, on a dark plate that hides the dots
     // under it while the name shows (about 2 s).
     return {
-      from: w.start,
+      from,
       paint: free ? paintAt(free) : { ...paintAt(first), plate: 2 * rest },
     };
   });
