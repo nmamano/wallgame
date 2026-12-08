@@ -19,7 +19,7 @@
  * letters, digits, spaces and . ' - _ , so a change upstream cannot put a link
  * or a mention in a post.
  */
-import { ENDINGS, fastForwardTag } from "../edl.mjs";
+import { ENDINGS, fastForwardTag, SKIN_PIECES, SKIN_SEATS } from "../edl.mjs";
 import { siteMoveNumber } from "../site-move.mjs";
 
 /**
@@ -87,6 +87,18 @@ export const musicText = (cues) =>
 export const edlSummary = (edl) => [
   `ending ${edl.ending}, music ${!edl.music ? "random" : edl.music.length ? musicText(edl.music) : "none"}${edl.caption ? `, video caption "${edl.caption}"` : ", no video caption"}`,
   `VS sound ${edl.vsSound}, finish sound ${edl.finishSound}`,
+  ...(edl.skins
+    ? [
+        `skins: ${SKIN_SEATS.filter((seat) => edl.skins[seat])
+          .map(
+            (seat) =>
+              `${seat} ${SKIN_PIECES.filter((p) => edl.skins[seat][p])
+                .map((p) => edl.skins[seat][p])
+                .join(" + ")}`,
+          )
+          .join(", ")}`,
+      ]
+    : []),
   ...(edl.cta ? [`call to action "${edl.cta}"`] : []),
   ...(edl.startPly ? [`starts at ply ${edl.startPly}`] : []),
   ...(edl.coldOpenPly != null

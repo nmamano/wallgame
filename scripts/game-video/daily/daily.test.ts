@@ -1145,7 +1145,7 @@ describe("each render is one production view", () => {
   });
 });
 
-test("the edit list summary names the start, the cold open, the payoff, a race flash and a lead zoom", () => {
+test("the edit list summary names the skins, the start, the cold open, the payoff, a race flash and a lead zoom", () => {
   expect(
     edlSummary({
       ending: "gg",
@@ -1158,6 +1158,10 @@ test("the edit list summary names the start, the cold open, the payoff, a race f
       payoff2: { ply: 30, text: "and then 2" },
       vsSound: "shotgun-2",
       finishSound: "shotgun-2",
+      skins: {
+        red: { cat: "cat82.svg", mouse: "mouse52.svg" },
+        blue: { cat: "cat251.svg" },
+      },
       startPly: 6,
       coldOpenPly: 22,
       pace: [
@@ -1179,6 +1183,7 @@ test("the edit list summary names the start, the cold open, the payoff, a race f
   ).toEqual([
     'ending gg, music skippy, then deja-vus from ply 31, video caption "Red is 2 steps from winning"',
     "VS sound shotgun-2, finish sound shotgun-2",
+    "skins: red cat82.svg + mouse52.svg, blue cat251.svg",
     "starts at ply 6",
     "cold open: the position after ply 22",
     'from ply 22: video caption "one wall later: 12"',
