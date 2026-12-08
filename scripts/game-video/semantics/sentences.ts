@@ -928,6 +928,115 @@ export const forcedWinLine = (
 export const HUH_END_PLIES = 6;
 
 /**
+ * A board trap closes this many plies or fewer before the end for the
+ * ending to count as a trap (cycle 13; 2026-12-08: of 597 stored captures
+ * after the winner's no-escape, 553 end within 4 plies, most at 2).
+ */
+export const ENDING_TRAP_PLIES = 4;
+
+/**
+ * How the game ends, as a viewer sees it (Wall Game PM, cycle 13): the
+ * Director varies endings across days. The Normal v Normal lab games kept
+ * ending as a start-trap at a1, a twin of cvVb5yki (posted 12-04) and of
+ * lab-2026-12-06-15 (posted 12-08). Board facts only, no engine.
+ * - start-trap: the winner's board trap (no-escape) in the last
+ *   ENDING_TRAP_PLIES plies, on a mouse that never left its start cell;
+ * - run-trap: the same, on a mouse that moved during the game;
+ * - start-catch, run-catch: the capture with no trap before it;
+ * - goal: a cat reaches its home cell (Classic);
+ * - resignation, timeout; other: any other end (a draw, the one-move rule).
+ */
+export type EndingKind =
+  | "start-trap"
+  | "run-trap"
+  | "start-catch"
+  | "run-catch"
+  | "goal"
+  | "resignation"
+  | "timeout"
+  | "other";
+
+export interface Ending {
+  kind: EndingKind;
+  /** The caught mouse's cell (a capture), or the cat's home cell (goal). */
+  cell: string | null;
+  /**
+   * A capture or goal: the loser's best walk to a win at the end (its cat
+   * to the winner's mouse, or to its home). At THREAT_WALK or less the
+   * line says "photo finish": the loser was one turn short.
+   */
+  loserWalk: number | null;
+}
+
+export const gameEnding = (facts: GameFacts, labels: GameLabels): Ending => {
+  const reason = facts.game.result.reason;
+  const plies = facts.plies;
+  const last = plies[plies.length - 1];
+  const winner = facts.winner;
+  // A win on the board: a cat on the other side's mouse, or on its own
+  // home cell (Classic).
+  const wins = (h: HuntChange) =>
+    h.target.type === "home" ||
+    (h.hunter.type === "cat" &&
+      h.target.type === "mouse" &&
+      h.target.player !== h.hunter.player);
+  const won = last?.hunts.find((h) => wins(h) && h.after === 0);
+  if (
+    reason !== "capture" ||
+    last === undefined ||
+    winner === null ||
+    won === undefined
+  ) {
+    const kind: EndingKind =
+      reason === "resignation" || reason === "timeout" ? reason : "other";
+    return { kind, cell: null, loserWalk: null };
+  }
+  const loserWalk = Math.min(
+    ...last.hunts
+      .filter((h) => h.hunter.player !== winner && wins(h))
+      .map((h) => h.before),
+  );
+  const walk = Number.isFinite(loserWalk) ? loserWalk : null;
+  if (won.target.type === "home") {
+    return { kind: "goal", cell: won.targetTo, loserWalk: walk };
+  }
+  const caught = won.target;
+  const moved = plies.some((f) =>
+    f.hunts.some(
+      (h) =>
+        h.target.player === caught.player &&
+        h.target.type === caught.type &&
+        h.targetFrom !== h.targetTo,
+    ),
+  );
+  const n = plies.length;
+  const trap = labels.plies.some(
+    (l) =>
+      l.ply >= n - 1 - ENDING_TRAP_PLIES &&
+      l.mover === winner &&
+      l.tags.includes("no-escape"),
+  );
+  const kind: EndingKind = trap
+    ? moved
+      ? "run-trap"
+      : "start-trap"
+    : moved
+      ? "run-catch"
+      : "start-catch";
+  return { kind, cell: won.targetTo, loserWalk: walk };
+};
+
+/** The ending in words for the pick marks line. */
+export const endingWords = (e: Ending): string => {
+  const at = e.cell === null ? "" : ` at ${e.cell}`;
+  const photo =
+    e.loserWalk !== null && e.loserWalk <= THREAT_WALK
+      ? `, photo finish (the loser's walk ${e.loserWalk})`
+      : "";
+  return `ending: ${e.kind}${at}${photo}`;
+};
+
+/**
  * The known pick rules a game fails before any script work (cycle 10, the
  * C81 week read: twins and the C83 shape cost 2 items and 2 days with no
  * pick, found only after the script). Exact rules only; a twin of a recent
@@ -965,6 +1074,11 @@ export interface PickMarks {
    * the forced search did not run.
    */
   puzzles: number[] | null;
+  /**
+   * Cycle 13: how the game ends (gameEnding). INFO: the Director compares
+   * it with the endings of recent videos (C84 twins).
+   */
+  ending: Ending;
 }
 
 export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
@@ -1003,7 +1117,14 @@ export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
         (l.huh?.kind === "walk-away" && l.huh.walk <= THREAT_WALK),
     )
     .map((l) => l.ply);
-  return { winnerHuhAtEnd, walkAways, freeWins, twoHumans, puzzles };
+  return {
+    winnerHuhAtEnd,
+    walkAways,
+    freeWins,
+    twoHumans,
+    puzzles,
+    ending: gameEnding(facts, labels),
+  };
 };
 
 /** The marks in one line for the report and the CLI. */
@@ -1038,7 +1159,7 @@ export const pickMarkLine = (m: PickMarks): string => {
       : m.puzzles.length === 0
         ? "none passes (C87)"
         : `ply ${m.puzzles.join(", ")} passes (C87)`;
-  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; puzzle: ${puzzle}`;
+  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}; puzzle: ${puzzle}`;
 };
 
 const seenCell = (x: PlySeen | undefined) =>

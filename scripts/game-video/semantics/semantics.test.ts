@@ -35,6 +35,7 @@ import {
   missedWinLine,
   PUZZLE_RISK_AFTER,
   pickMarkLine,
+  endingWords,
   pickMarks,
   puzzleGate,
   puzzlePlies,
@@ -1839,9 +1840,10 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
       freeWins: [28],
       twoHumans: true,
       puzzles: null,
+      ending: { kind: "run-trap", cell: "h5", loserWalk: 2 },
     });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C90); two humans: the C83 (1) story test (one simple line, one protagonist); puzzle: not searched (--forced)",
+      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C90); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); puzzle: not searched (--forced)",
     );
   });
 
@@ -1869,10 +1871,10 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
     expect(marksOf("EDP5pYum").puzzles).toEqual([38]);
     expect(marksOf("KqbeyXIF").puzzles).toEqual([]);
     expect(pickMarkLine(marksOf("EDP5pYum"))).toBe(
-      "Pick marks: no rule fails; puzzle: ply 38 passes (C87)",
+      "Pick marks: no rule fails; ending: start-catch at b3, photo finish (the loser's walk 1); puzzle: ply 38 passes (C87)",
     );
     expect(pickMarkLine(marksOf("KqbeyXIF"))).toBe(
-      "Pick marks: no rule fails; puzzle: none passes (C87)",
+      "Pick marks: no rule fails; ending: run-trap at h3; puzzle: none passes (C87)",
     );
   });
 
@@ -1971,7 +1973,7 @@ describe("C90: a cat that walks away from the mouse is a shown huh, and an INFO 
       puzzles: [23],
     });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: no rule fails; a free win ignored at 34 (C90); a cat walks away from the mouse at 34, 36: the story must name it (C90); puzzle: ply 23 passes (C87)",
+      "Pick marks: no rule fails; a free win ignored at 34 (C90); a cat walks away from the mouse at 34, 36: the story must name it (C90); ending: run-trap at d1; puzzle: ply 23 passes (C87)",
     );
   });
 
@@ -2021,5 +2023,71 @@ describe("a lab game names no game page (Wall Game PM, 2026-12-06)", () => {
     expect(lab).toContain("LAB game (our bots on the 4090");
     expect(lab).not.toContain("wallgame.io/game/");
     expect(table(game)).toContain("https://wallgame.io/game/EDP5pYum");
+  });
+});
+
+describe("cycle 13: the ending kind in the pick marks (Wall Game PM, 2026-12-08)", () => {
+  const endingOf = (id: string, change?: Partial<SemanticGame>) => {
+    const { game, engine } = loadFixture(id);
+    const facts = gameFacts({ ...game, ...change }, engine, null, null);
+    return pickMarks(facts, labelGame(facts)).ending;
+  };
+
+  test("lab-2026-12-06-15 (C95): a trap on a mouse that never left a1, P1's cat 2 short: start-trap, photo finish", () => {
+    expect(endingOf("lab-2026-12-06-15")).toEqual({
+      kind: "start-trap",
+      cell: "a1",
+      loserWalk: 2,
+    });
+    expect(endingWords(endingOf("lab-2026-12-06-15"))).toBe(
+      "ending: start-trap at a1, photo finish (the loser's walk 2)",
+    );
+  });
+
+  test("a trap on a mouse that ran is run-trap (3itYGlon 44 -> 46, KqbeyXIF 20 -> 22)", () => {
+    expect(endingOf("3itYGlon")).toEqual({
+      kind: "run-trap",
+      cell: "d1",
+      loserWalk: 9,
+    });
+    expect(endingOf("KqbeyXIF")).toMatchObject({
+      kind: "run-trap",
+      cell: "h3",
+    });
+  });
+
+  test("a capture with no trap before it: start-catch (AGrQGHWG) and run-catch (NxKhTj4H)", () => {
+    expect(endingOf("AGrQGHWG")).toEqual({
+      kind: "start-catch",
+      cell: "h2",
+      loserWalk: 4,
+    });
+    expect(endingOf("NxKhTj4H")).toMatchObject({
+      kind: "run-catch",
+      cell: "f5",
+    });
+  });
+
+  test("Classic: a cat on its home cell is goal (y7wSIkpc 46, Ch1)", () => {
+    expect(endingOf("y7wSIkpc")).toEqual({
+      kind: "goal",
+      cell: "h1",
+      loserWalk: 8,
+    });
+  });
+
+  test("an end that is no capture names only its reason", () => {
+    expect(endingOf("Sz58lFo0")).toEqual({
+      kind: "resignation",
+      cell: null,
+      loserWalk: null,
+    });
+    const { game } = loadFixture("AGrQGHWG");
+    expect(
+      endingOf("AGrQGHWG", { result: { ...game.result, reason: "timeout" } }),
+    ).toEqual({ kind: "timeout", cell: null, loserWalk: null });
+    expect(
+      endingOf("AGrQGHWG", { result: { reason: "draw-agreement" } }),
+    ).toEqual({ kind: "other", cell: null, loserWalk: null });
   });
 });
