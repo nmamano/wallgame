@@ -3,11 +3,17 @@
 # on the 4090 with generate-lab-day.ts and copies the finished day folder to
 # this box, where the daily ranking reads it (11:35 UTC).
 #
-#   scripts/lab-games/daily-lab.sh <ssh target of the 4090 WSL>
+#   scripts/lab-games/daily-lab.sh <ssh target of the 4090 WSL> [--catch-up]
 #
 # The target is an argument because this repository is public; it is in
 # ops-private/wallgamer-agent-notes.md. A user timer on auntie-2 runs this at
 # 09:00 UTC (ops-private/wallgame-lab-games.md).
+#
+# --catch-up is for a second timer that fires when the user manager starts
+# (after a reboot, task babf9fc0): it makes today's day only when the 09:00
+# run should have made it and did not finish. That is: between 09:00 and
+# 11:15 UTC, no DONE, and no .FAILED except one left by a stopped run. In any
+# other case it exits 0 and writes nothing.
 #
 # The 4090 runs the generator bundle from ~/nil/wallgame-lab-kit (one file,
 # built by `bun build`, with KIT_COMMIT beside it) through ~/nil/infra/bin/
@@ -25,10 +31,14 @@
 # ranking reads only a day folder with DONE in it.
 #
 # Every failure writes ~/nil/wallgame-lab/<day>.FAILED with the reason and
-# exits 1.
+# exits 1, and so does a stop by SIGTERM, SIGINT or SIGHUP (a shutdown); that
+# reason starts with "stopped by", which is how --catch-up tells a run that was
+# stopped from one that finished with a failure.
 set -eEuo pipefail
 
-host="${1:?usage: daily-lab.sh <ssh target of the 4090 WSL>}"
+host="${1:?usage: daily-lab.sh <ssh target of the 4090 WSL> [--catch-up]}"
+mode="${2:-daily}"
+case "$mode" in daily | --catch-up) ;; *) echo "unknown option $mode" >&2; exit 64 ;; esac
 day=$(date -u +%F)
 root="$HOME/nil/wallgame-lab"
 kit=/home/nilo/nil/wallgame-lab-kit
@@ -55,40 +65,65 @@ fail() {
   exit 1
 }
 trap 'fail "command failed at line $LINENO"' ERR
+for signal in TERM INT HUP; do
+  # shellcheck disable=SC2064 # the signal name is fixed when the trap is set
+  trap "fail 'stopped by SIG$signal'" "$signal"
+done
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=20 "$host" "$@"; }
 minute_of_day() { echo $((10#$(date -u +%H) * 60 + 10#$(date -u +%M))); }
 
 [ -e "$root/$day/DONE" ] && { echo "$day is already done"; exit 0; }
+if [ "$mode" = --catch-up ]; then
+  now=$(minute_of_day)
+  if ((now < 9 * 60 || now >= 11 * 60 + 15)); then
+    echo "catch-up: $(date -u +%T) UTC is outside 09:00-11:15; nothing to do"
+    exit 0
+  fi
+  if [ -e "$root/$day.FAILED" ] && ! grep -q ' stopped by SIG' "$root/$day.FAILED"; then
+    echo "catch-up: today's run finished with a failure; not run again"
+    exit 0
+  fi
+  echo "catch-up: making $day"
+fi
 [ -e "$root/$day" ] && fail "$root/$day exists without DONE; look at it first"
 
 # A rerun after a failed copy: the 4090 already holds the whole day.
 if remote test -e "nil/wallgame-lab/$day/DONE"; then
   echo "$day is already made on the 4090; copying it"
 else
-  # Wait for a slot: budget, no open bot game, and not in the backup window.
-  while :; do
-    now=$(minute_of_day)
-    ((now < 11 * 60 + 15)) || fail "no slot before 11:15 UTC (budget or open bot games)"
-    if ((now >= 10 * 60 + 5 && now < 10 * 60 + 50)); then
+  # The 4090 job of a run that was stopped here (a reboot) can still be
+  # running there: follow it rather than start a second one on the same day
+  # folder. An unanswered query reads as "none", and the gated start follows.
+  job=$({ remote "systemctl --user list-units 'job-*-lab-games.service' --state=active --no-legend --plain" || true; } |
+    sed -n 's/^job-\([^ ]*\)\.service.*/\1/p' | head -n 1)
+  if [ -n "$job" ] && remote grep -q -e "--day $day" "jobs/$job/cmd"; then
+    echo "following $job, already running on the 4090"
+  else
+    # Wait for a slot: budget, no open bot game, and not in the backup window.
+    while :; do
+      now=$(minute_of_day)
+      ((now < 11 * 60 + 15)) || fail "no slot before 11:15 UTC (budget or open bot games)"
+      if ((now >= 10 * 60 + 5 && now < 10 * 60 + 50)); then
+        sleep 300
+        continue
+      fi
+      budget=$("$HOME/nil/infra/bin/desktop-status" 2>/dev/null | grep '^budget=' || true)
+      open=$(remote /home/nilo/bin/bot-open-games 2>/dev/null || true)
+      if [ -n "$budget" ] && [[ "$budget" != budget=WAIT* ]] && [ "$open" = 0 ]; then
+        break
+      fi
+      echo "$(date -u +%T) waiting: ${budget:-no budget answer}, open bot games: ${open:-?}"
       sleep 300
-      continue
-    fi
-    budget=$("$HOME/nil/infra/bin/desktop-status" 2>/dev/null | grep '^budget=' || true)
-    open=$(remote /home/nilo/bin/bot-open-games 2>/dev/null || true)
-    if [ -n "$budget" ] && [[ "$budget" != budget=WAIT* ]] && [ "$open" = 0 ]; then
-      break
-    fi
-    echo "$(date -u +%T) waiting: ${budget:-no budget answer}, open bot games: ${open:-?}"
-    sleep 300
-  done
+    done
 
-  commit=$(remote cat "$kit/KIT_COMMIT" | cut -c1-40)
-  started=$("$HOME/nil/infra/bin/desktop-run" lab-games 6 4G -- \
-    /home/nilo/.bun/bin/bun "$kit/generate-lab-day.js" \
-    --config "$config" --pairings "$pairings" --day "$day" --kit-commit "$commit")
-  job=$(printf '%s\n' "$started" | sed -n 's/^started job-//p')
-  [ -n "$job" ] || fail "desktop-run did not start the job: $started"
-  echo "started $job (kit $commit)"
+    commit=$(remote cat "$kit/KIT_COMMIT" | cut -c1-40)
+    started=$("$HOME/nil/infra/bin/desktop-run" lab-games 6 4G -- \
+      /home/nilo/.bun/bin/bun "$kit/generate-lab-day.js" \
+      --config "$config" --pairings "$pairings" --day "$day" --kit-commit "$commit")
+    job=$(printf '%s\n' "$started" | sed -n 's/^started job-//p')
+    [ -n "$job" ] || fail "desktop-run did not start the job: $started"
+    echo "started $job (kit $commit)"
+  fi
 
   # A day takes about 7 minutes; wait at most 40, and not past 11:30.
   meta=""
