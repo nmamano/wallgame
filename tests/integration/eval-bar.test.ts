@@ -528,11 +528,16 @@ function spawnBotClient(
     "--log-level",
     "debug",
   ];
-  if (officialToken) {
-    cmd.push("--official-token", officialToken);
+  // The token travels in the environment, as in production; a client
+  // without one must not inherit the test server's.
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && key !== "OFFICIAL_BOT_TOKEN") env[key] = value;
   }
+  if (officialToken) env.OFFICIAL_BOT_TOKEN = officialToken;
   const proc = spawn({
     cmd,
+    env,
     cwd: "./official-custom-bot-client",
     stdout: "pipe",
     stderr: "pipe",

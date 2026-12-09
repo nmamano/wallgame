@@ -79,8 +79,15 @@ const RECONNECT_BASE_DELAY_MS = 1000;
 const RECONNECT_MAX_DELAY_MS = 300000; // 5 minutes
 const RECONNECT_JITTER_MAX_MS = 2000;
 
-// Keepalive ping interval
-const PING_INTERVAL_MS = 30_000;
+/**
+ * Keepalive ping interval. The client notices a dead socket only at its next
+ * ping, so this bounds how long a silent mid-path cut stalls a game before the
+ * reconnect: 15 s, halved from 30 s (task 59ad2d0b; the bot socket saw 2-8
+ * such cuts a day, ops notes 2026-12-01). A pong then has 15 s to arrive; the
+ * slowest seen took 7.3 s (2026-11-30). The server closes a socket after 75 s
+ * with no frame (DEFAULT_BOT_PING_TIMEOUT_MS), five missed pings now.
+ */
+const PING_INTERVAL_MS = 15_000;
 
 /**
  * How long to wait after spawning before deciding an engine came up.

@@ -438,7 +438,7 @@ The dedicated WS endpoint for custom bot clients has these responsibilities:
 
 ## Ping and Pong
 
-- A client may send the text frame `{"type":"ping"}` (exactly these bytes). The server answers `{"type":"pong"}`. The official bot client sends it every 30s and reconnects when a pong does not come back.
+- A client may send the text frame `{"type":"ping"}` (exactly these bytes). The server answers `{"type":"pong"}`. The official bot client sends it every 15 s and reconnects when a pong does not come back.
 - Once a client has sent one ping, the server expects some frame from it at least every 75s. An attached socket that is silent for longer is closed with code `4001` ("No ping"). Its bots leave the bot list at once, and its games wait for the client's re-attach during the disconnect grace.
 - A client that never sends a ping is not held to the 75s rule. The server's websocket transport closes it only when it stops answering WS-level pings, which the server sends to a socket that has been idle for about 2 minutes.
 
@@ -608,11 +608,10 @@ The same client is allowed to attach multiple bots. All the bots connected share
 The official bot client is a CLI:
 
 ```plaintext
-wallgame-bot-client \
+OFFICIAL_BOT_TOKEN=abc1234567890 wallgame-bot-client \
   --config config.json \
   --log-level info \
-  --client-id 1234567890 \
-  --official-token abc1234567890
+  --client-id 1234567890
 ```
 
 Flags:
@@ -620,11 +619,14 @@ Flags:
 - `--config <file_path>`
 - `--log-level <level>`: optional (`debug|info|warn|error`). Defaults to `info`.
 - `--client-id <client-id>`
-- `--official-token <official-token>`
+
+An official client reads its official token from the environment variable
+`OFFICIAL_BOT_TOKEN`. There is no command-line flag for it: a flag shows the
+token in every process list (task 59ad2d0b).
 
 The config file is a MANDATORY JSON file including:
   - The server to connect to. It's the base URL used to derive the WebSocket URL (default: `http://localhost:5173` in dev).
-  - The JSON for the `attach` message, except for the `clientId` and `officialToken` fields, which are filled dynamically by the client from the flags.
+  - The JSON for the `attach` message, except for the `clientId` and `officialToken` fields, which are filled by the client from `--client-id` and `OFFICIAL_BOT_TOKEN`.
   - The command to run the engine for each (bot, supported variant) combination.
     - If omitted, the Official Client runs a built-in "dumb bot" for testing purposes.
 

@@ -104,7 +104,7 @@ Alerts go to Discord via `DISCORD_WEBHOOK_URL`. A state file
 ## Constants
 
 ```
-PING_INTERVAL_MS        = 30,000      (30s between pings)
+PING_INTERVAL_MS        = 15,000      (15s between pings; 30s before task 59ad2d0b)
 HEARTBEAT_MAX_AGE       = 120         (2 min before monitor alerts)
 STARTUP_GRACE_SECONDS   = 90          (grace period after restart)
 RECONNECT_BASE_DELAY_MS = 1,000       (1s initial backoff)

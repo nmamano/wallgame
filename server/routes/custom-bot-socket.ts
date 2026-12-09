@@ -133,8 +133,10 @@ const MAX_UNEXPECTED_MESSAGES = 100;
  * registration and games alive (each game's BGS is rebuilt via resync).
  *
  * 60 s, not 30 s (task 43d8c5ae): the official client finds a dead socket
- * only on its next 30 s ping, so it can reattach up to about 60 s after a
- * stall starts. Overridable via BOT_DISCONNECT_GRACE_MS, mainly for tests.
+ * only on its next ping, so it could reattach up to about 60 s after a stall
+ * starts when it pinged every 30 s. It pings every 15 s since task 59ad2d0b,
+ * which leaves the window more margin. Overridable via
+ * BOT_DISCONNECT_GRACE_MS, mainly for tests.
  */
 export const DEFAULT_BOT_DISCONNECT_GRACE_MS = 60_000;
 const BOT_DISCONNECT_GRACE_MS = (() => {
@@ -149,10 +151,11 @@ const BOT_DISCONNECT_GRACE_MS = (() => {
 /**
  * How long an attached bot socket may stay silent before the server treats
  * it as gone (task 9158770c). The client sends a {"type":"ping"} text frame
- * every 30 s, so 75 s is two missed pings and a half. The rule holds only for
- * a client that sends that heartbeat (see BotSocket.sendsHeartbeat): the
- * protocol doc never required it, so a client written to the doc that is idle
- * between games keeps the transport's idle timeout instead. Without this, only
+ * every 15 s (30 s before task 59ad2d0b), so 75 s is five missed pings.
+ * The rule holds only for a client that sends that heartbeat (see
+ * BotSocket.sendsHeartbeat): the protocol doc never required it, so a client
+ * written to the doc that is idle between games keeps the transport's idle
+ * timeout instead. Without this, only
  * Bun's default websocket idle timeout (120 s, never set here) ends such a
  * socket: measured 2026-11-25, a paused client's bots left /api/bots 151-166 s
  * after its last frame. This owns the rule and halves the time the bot pickers
@@ -186,7 +189,7 @@ interface BotSocket {
    */
   superseded: boolean;
   /**
-   * How many frames of any kind (responses, the client's 30 s ping) arrived
+   * How many frames of any kind (responses, the client's 15 s ping) arrived
    * on this socket. A request that times out with this count unchanged since
    * it was sent means the connection is gone, not the engine. A counter, not
    * a time: the previous response and the next request can share a
@@ -314,7 +317,7 @@ const lastSilentDisconnectAt = new Map<string, number>();
 /**
  * A request sent on `ctx` timed out (`framesAtSend`: the socket's
  * inboundFrames when it was sent). If nothing at all has arrived on that
- * socket since then (not even the client's 30 s ping), the
+ * socket since then (not even the client's 15 s ping), the
  * connection is gone and the server has not seen it close yet: during a
  * network stall the close can come a minute late, or never. Treat it as a
  * close now, so the client's games wait in the disconnect grace for its
@@ -339,11 +342,11 @@ const disconnectIfSilent = (
 
   // At most once per client per grace window. A hung engine on a quiet socket
   // would otherwise loop: disconnect, reattach, the resync's request times
-  // out on the new socket before its first ping (the client starts its 30 s
+  // out on the new socket before its first ping (the client starts its 15 s
   // ping loop at attach), disconnect again - and each cycle rebuilds every
   // game of the client. The second silent timeout inside the window is an
   // engine failure, as before. The expiry is a fixed time, the grace length,
-  // not "until the new socket's first frame": the first ping comes at 30 s,
+  // not "until the new socket's first frame": the first ping comes at 15 s,
   // inside the 60 s window, and a fixed time needs no state on the socket.
   // The record lives outside the socket and pendingGrace, which a reattach
   // replaces and deletes.
@@ -417,7 +420,7 @@ const armLivenessTimer = (ctx: WSContext, socket: BotSocket): void => {
 /**
  * Why this socket cannot honestly be ponged, or null if it can.
  *
- * A pong is a claim, not an acknowledgement. ws-client.ts pings every 30s and
+ * A pong is a claim, not an acknowledgement. ws-client.ts pings every 15 s and
  * closes the connection when a pong does not come back, so the pong is the
  * client's ONLY evidence that it is still serving bots. Answering one for a
  * client we no longer have registered tells it a lie it cannot check: its bots
@@ -2033,7 +2036,7 @@ export const registerCustomBotSocketRoute = (app: Hono): typeof websocket => {
             }
           }
           // After the frame is handled, so the first ping itself starts the
-          // countdown. Any frame re-arms it: the 30 s ping is a text frame.
+          // countdown. Any frame re-arms it: the 15 s ping is a text frame.
           if (socket.attached && socket.sendsHeartbeat && !socket.superseded) {
             armLivenessTimer(ws, socket);
           }

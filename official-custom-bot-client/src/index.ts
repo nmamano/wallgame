@@ -12,6 +12,10 @@
  *
  * Usage:
  *   wallgame-bot-client --client-id <id> --config <path> [OPTIONS]
+ *
+ * An official client reads its official token from the environment variable
+ * OFFICIAL_BOT_TOKEN, never from the command line, where any user of the box
+ * can read it in the process list.
  */
 
 import { parseArgs } from "util";
@@ -34,7 +38,6 @@ REQUIRED:
 
 OPTIONS:
   --config <path>      Path to JSON config file (for multi-bot setups)
-  --official-token <token> Official token (requires valid OFFICIAL_BOT_TOKEN)
   --log-level <level>  Log level: debug, info, warn, error (default: info)
   --help               Show this help message
   --version            Show version
@@ -81,8 +84,8 @@ EXAMPLES:
   # Multi-bot setup from config file
   wallgame-bot-client --client-id my-client --config bots.json
 
-  # Official bot (requires token)
-  wallgame-bot-client --client-id my-client --config bots.json --official-token abc123
+  # Official bot (the token comes from the environment)
+  OFFICIAL_BOT_TOKEN=... wallgame-bot-client --client-id my-client --config bots.json
 
 ENGINE INTERFACE (V3 - JSON-Lines Protocol):
   Your engine is started ONCE at startup and communicates via stdin/stdout.
@@ -130,7 +133,6 @@ async function main(): Promise<void> {
     options: {
       "client-id": { type: "string" },
       config: { type: "string" },
-      "official-token": { type: "string" },
       "log-level": { type: "string", default: "info" },
       help: { type: "boolean", default: false },
       version: { type: "boolean", default: false },
@@ -181,7 +183,11 @@ async function main(): Promise<void> {
     const config = await loadConfig(values.config);
     clientId = values["client-id"]!;
     serverUrl = config.server ?? "http://localhost:5173";
-    officialToken = values["official-token"];
+    // From the environment only (task 59ad2d0b): a command-line flag put the
+    // token in every process list and, through systemd, in the client log.
+    // An empty value (a blank line in the file) means no token.
+    const tokenFromEnv = process.env.OFFICIAL_BOT_TOKEN;
+    officialToken = tokenFromEnv === "" ? undefined : tokenFromEnv;
 
     engineCommands = new Map(Object.entries(config.engineCommands));
 

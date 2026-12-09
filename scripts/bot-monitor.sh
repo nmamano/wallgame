@@ -18,10 +18,11 @@
 #   healthy in that state. Asking the PUBLIC bot listing the same question a
 #   player's browser asks is the only check that sees it.
 #
-# It also times that check. A slow site makes the bot client's 30s ping go
-# unanswered, so the client drops its socket and a game in flight can be
-# forfeited (2026-10-25 and 2026-10-30: 40 drops while these checks took ~10s
-# instead of ~2.6s). It alerts on the change only: slow (2 checks in a row),
+# It also times that check. A slow site makes the bot client's ping (every
+# 15 s, with 15 s for the pong; 30 s before task 59ad2d0b) go unanswered, so
+# the client drops its socket and its games wait in the reconnect grace
+# (2026-10-25 and 2026-10-30: 40 drops while these checks took ~10s instead
+# of ~2.6s). It alerts on the change only: slow (2 checks in a row),
 # still slow after SLOW_REMIND_RUNS checks, normal again (only after a "slow").
 #
 # It also alarms on two events that need an agent to investigate (task
