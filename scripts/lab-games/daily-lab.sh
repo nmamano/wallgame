@@ -73,6 +73,11 @@ remote() { ssh -o BatchMode=yes -o ConnectTimeout=20 "$host" "$@"; }
 minute_of_day() { echo $((10#$(date -u +%H) * 60 + 10#$(date -u +%M))); }
 
 [ -e "$root/$day/DONE" ] && { echo "$day is already done"; exit 0; }
+# One run at a time: the daily run and a catch-up run after a boot near
+# 09:00 must not both start a job for the same day. The lock goes with the
+# process.
+exec 9>"$root/.daily-lab.lock"
+flock -n 9 || { echo "another lab run is working; this one stops"; exit 0; }
 if [ "$mode" = --catch-up ]; then
   now=$(minute_of_day)
   if ((now < 9 * 60 || now >= 11 * 60 + 15)); then
