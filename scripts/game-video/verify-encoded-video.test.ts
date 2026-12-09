@@ -33,6 +33,17 @@ describe("classifyFrames", () => {
     expect(classified[2].classifications).toEqual({ 0: 2 });
   });
 
+  test("a small difference (less than one wall) is not a twin", () => {
+    // A with one pixel 5 levels brighter: MAE 0.31, less than one wall (about 0.5) and above TWIN_MAE
+    const wall = picture(40);
+    wall[0] = 45;
+    const reference2 = [A, A, B, B, B, wall, wall];
+    const actual = [A, A, B, B, B, wall, A];
+    expect(() =>
+      classifyFrames({ reference: reference2, actual, ranges, fps: 30 }),
+    ).toThrow("decoded frame 6 classified as ply 0, expected 2");
+  });
+
   test("a frame of another, different picture still fails", () => {
     const actual = [A, A, B, A, B, A, A];
     expect(() =>

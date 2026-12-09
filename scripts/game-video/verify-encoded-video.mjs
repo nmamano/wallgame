@@ -28,12 +28,13 @@ const distance = (a, b) => {
   Two plies "twin" when their reference pictures are the same: a game that
   repeats a position (a cat and a mouse stepping back and forth) shows the
   same board crop on several plies. Pixels cannot tell twins apart, so a
-  frame that matches a twin of its own ply is in order. Below this mean
-  difference (grey levels, 0-255, on the 64x64 crop) two reference pictures
-  count as the same; the reference frames are lossless, so a repeated
-  position differs by about 0.
+  frame that matches a twin of its own ply is in order. The reference frames
+  are lossless: measured on the 4090 (2026-12-09), CCK6Pp-O's 4 twin pairs
+  differ by exactly 0, and the nearest two different plies differ by 0.50
+  (lab-23, 0 twins) and 0.52 (CCK6Pp-O) grey levels on the 64x64 crop (one
+  wall is about that much). So only a near-zero difference makes twins.
 */
-export const TWIN_MAE = 0.5;
+export const TWIN_MAE = 0.05;
 
 /**
  * Checks each decoded frame of a move or initial range against the
