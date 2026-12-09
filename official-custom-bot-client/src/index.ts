@@ -14,8 +14,8 @@
  *   wallgame-bot-client --client-id <id> --config <path> [OPTIONS]
  *
  * An official client reads its official token from the environment variable
- * OFFICIAL_BOT_TOKEN, never from the command line, where any user of the box
- * can read it in the process list.
+ * OFFICIAL_BOT_TOKEN. The --official-token flag still works for one release
+ * (deprecated: any user of the box can read it in the process list).
  */
 
 import { parseArgs } from "util";
@@ -23,6 +23,7 @@ import { BotClient } from "./ws-client";
 import { setLogLevel, logger, type LogLevel } from "./logger";
 import type { BotConfig } from "../../shared/contracts/custom-bot-protocol";
 import { configFileSchema, type ConfigFile } from "./config-schema";
+import { resolveOfficialToken } from "./official-token";
 
 const VERSION = "3.0.0";
 
@@ -38,6 +39,7 @@ REQUIRED:
 
 OPTIONS:
   --config <path>      Path to JSON config file (for multi-bot setups)
+  --official-token <token> Deprecated: set OFFICIAL_BOT_TOKEN instead
   --log-level <level>  Log level: debug, info, warn, error (default: info)
   --help               Show this help message
   --version            Show version
@@ -133,6 +135,7 @@ async function main(): Promise<void> {
     options: {
       "client-id": { type: "string" },
       config: { type: "string" },
+      "official-token": { type: "string" },
       "log-level": { type: "string", default: "info" },
       help: { type: "boolean", default: false },
       version: { type: "boolean", default: false },
@@ -183,11 +186,12 @@ async function main(): Promise<void> {
     const config = await loadConfig(values.config);
     clientId = values["client-id"]!;
     serverUrl = config.server ?? "http://localhost:5173";
-    // From the environment only (task 59ad2d0b): a command-line flag put the
-    // token in every process list and, through systemd, in the client log.
-    // An empty value (a blank line in the file) means no token.
-    const tokenFromEnv = process.env.OFFICIAL_BOT_TOKEN;
-    officialToken = tokenFromEnv === "" ? undefined : tokenFromEnv;
+    const tokenChoice = resolveOfficialToken(
+      process.env.OFFICIAL_BOT_TOKEN,
+      values["official-token"],
+    );
+    if (tokenChoice.warning) logger.warn(tokenChoice.warning);
+    officialToken = tokenChoice.token;
 
     engineCommands = new Map(Object.entries(config.engineCommands));
 
