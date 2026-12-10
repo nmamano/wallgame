@@ -5,10 +5,14 @@
  *
  *   bun scripts/lab-games/generate-lab-day.ts \
  *     --config <the bot client config the desktop runs> \
- *     --pairings dw-transformer:dw-easy:10,dw-easy:dw-easy:6,dw-transformer:dw-transformer:8:random \
+ *     --pairings dw-easy:dw-easy:10:6x6,dw-easy:dw-easy:10:random,dw-transformer:dw-easy:2 \
  *     [--day 2026-12-06] [--out-root ~/nil/wallgame-lab] [--variant standard] \
  *     [--width 8 --height 8] [--seed N] [--kit-commit <sha>]
  *     [--engine-timeout-seconds 600]
+ *
+ * A pairing is botA:botB:games, then optionally "random" (Random Start) and
+ * a board size WxH, in either order. A pairing with no size plays on
+ * --width x --height (default 8x8). Wall Game PM, 2026-12-10.
  *
  * NEVER ON WALLGAME.IO. The games are refereed here by the shared GameState;
  * nothing connects to the site, and nothing is a strength run: no Elo fit, and
@@ -133,24 +137,40 @@ const makeRng = (seed: number): (() => number) => {
   };
 };
 
-interface Pairing {
+export interface Pairing {
   a: string;
   b: string;
   games: number;
   randomStart: boolean;
+  width: number;
+  height: number;
 }
 
-export const parsePairings = (spec: string): Pairing[] =>
+export const parsePairings = (
+  spec: string,
+  defaultSize: { width: number; height: number },
+): Pairing[] =>
   spec.split(",").map((part) => {
-    const [a, b, games, mode] = part.split(":");
+    const [a, b, games, ...modifiers] = part.split(":");
     const count = Number(games);
     if (!a || !b || !Number.isInteger(count) || count < 1) {
-      throw new Error(`bad pairing "${part}": want botA:botB:games[:random]`);
+      throw new Error(
+        `bad pairing "${part}": want botA:botB:games[:random][:WxH]`,
+      );
     }
-    if (mode !== undefined && mode !== "random") {
-      throw new Error(`bad pairing mode "${mode}" in "${part}"`);
+    let randomStart = false;
+    let size: { width: number; height: number } | null = null;
+    for (const modifier of modifiers) {
+      const wxh = /^([1-9][0-9]*)x([1-9][0-9]*)$/.exec(modifier);
+      if (modifier === "random" && !randomStart) {
+        randomStart = true;
+      } else if (wxh && size === null) {
+        size = { width: Number(wxh[1]), height: Number(wxh[2]) };
+      } else {
+        throw new Error(`bad pairing modifier "${modifier}" in "${part}"`);
+      }
     }
-    return { a, b, games: count, randomStart: mode === "random" };
+    return { a, b, games: count, randomStart, ...(size ?? defaultSize) };
   });
 
 interface LabBot {
@@ -446,7 +466,7 @@ const main = async (): Promise<void> => {
   const width = Number(arg("width", "8"));
   const height = Number(arg("height", "8"));
   const seed = Number(arg("seed", day.replaceAll("-", "")));
-  const pairings = parsePairings(arg("pairings"));
+  const pairings = parsePairings(arg("pairings"), { width, height });
   const kitCommit = arg("kit-commit", "unknown");
   searchTimeoutMs =
     Number(arg("engine-timeout-seconds", String(SEND_TIMEOUT_MS / 1000))) *
@@ -539,7 +559,13 @@ const main = async (): Promise<void> => {
         const end = await playGame(
           gameId,
           seats,
-          gameConfig(variant, width, height, pairing.randomStart, rng),
+          gameConfig(
+            variant,
+            pairing.width,
+            pairing.height,
+            pairing.randomStart,
+            rng,
+          ),
           rng,
           health,
         );
@@ -565,9 +591,9 @@ const main = async (): Promise<void> => {
     gameIds: written,
     dropped,
     duplicates,
+    // Each pairing names its board size (width, height).
     pairings,
     variant,
-    board: `${width}x${height}`,
     seed,
     config: configPath,
     engineCommands: Object.fromEntries(

@@ -44,15 +44,14 @@ root="$HOME/nil/wallgame-lab"
 kit=/home/nilo/nil/wallgame-lab-kit
 config=/home/nilo/nil/wallgame/official-custom-bot-client/transformer.prod.config.json
 # The day's mix: change it here, from the PASS rate of each pairing in the
-# daily ranking. Wall Game PM, 2026-12-10, after 12-08..12-10 (GSW's PASS,
-# usable for a video: Normal v Normal Random Start 3 of 18, 2 usable and both
-# picked; Normal v Normal 1 of 20, 0 usable; Superhuman v Superhuman Random
-# Start 5 of 23, 0 usable (a long quiet run); Superhuman v Normal 1 of 6,
-# 0 usable): most games go to the only pairing that gave usable games, and
-# each other pairing keeps 2 games to measure. 24 games: 18 Normal v Normal
-# Random Start, 2 Normal v Normal, 2 Superhuman v Superhuman Random Start,
-# 2 Superhuman v Normal.
-pairings=dw-easy:dw-easy:18:random,dw-easy:dw-easy:2,dw-transformer:dw-transformer:2:random,dw-transformer:dw-easy:2
+# daily ranking. A pairing is botA:botB:games[:random][:WxH] (8x8 when it
+# names no size). Wall Game PM, 2026-12-10, after GSW ranked a board-size
+# test: Normal v Normal on 6x6 gave 3 usable games of 8, against 2 of 18
+# for Normal v Normal Random Start on 8x8 (12-08..12-10); Classic and 12x10
+# gave none. 24 games, the video pairings first, so a late start loses only
+# measurement games: 10 Normal v Normal 6x6, 10 Normal v Normal Random Start
+# 8x8, 2 Superhuman v Superhuman Random Start 8x8, 2 Superhuman v Normal 8x8.
+pairings=dw-easy:dw-easy:10:6x6,dw-easy:dw-easy:10:random,dw-transformer:dw-transformer:2:random,dw-transformer:dw-easy:2
 
 mkdir -p "$root"
 part=""
