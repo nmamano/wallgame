@@ -90,14 +90,17 @@ const resultLine = (platform, r) => {
 /**
  * The lines of the platforms that do not apply to item `id`'s video
  * (posting.notApplicable, review-post.mjs): not a failure, so no retry. A
- * platform left to a person (BY_HAND) says so, with its fallback.
+ * platform left to a person (BY_HAND) says so, with the approved file
+ * `videoPath` to post and its fallback. The lines at app start read the
+ * item as it is, so a missing path leaves the file out and never throws.
  * @param {Record<string, string> | null | undefined} notApplicable
  * @param {string} id
+ * @param {string | undefined} videoPath
  */
-const notApplicableLines = (notApplicable, id) =>
+const notApplicableLines = (notApplicable, id, videoPath) =>
   Object.entries(notApplicable ?? {}).map(([p, why]) =>
     why.startsWith(BY_HAND)
-      ? `- ${p}: BY HAND, the API did not post it (${why}). If it cannot go up by hand: crew.mjs post --item ${id} --by-api ${p}`
+      ? `- ${p}: BY HAND, the API did not post it (${why}). ${videoPath ? `Post this file: ${videoPath} . ` : ""}If it cannot go up by hand: crew.mjs post --item ${id} --by-api ${p}`
       : `- ${p}: not applicable, nothing to retry (${why})`,
   );
 
@@ -110,13 +113,15 @@ const notApplicableLines = (notApplicable, id) =>
  * @param {() => string[]} deps.livePlatforms the platforms that post live now
  * @param {() => boolean} deps.busy a manual post or another post-like run
  * @param {(slot: { slotAt: string }) => Promise<{ kind: string,
- *   itemId?: string, platforms?: string[], posts?: object, error?: string }>}
+ *   itemId?: string, platforms?: string[], posts?: object, error?: string,
+ *   videoPath?: string }>}
  *   deps.postItem posts the oldest approved item (review-post.mjs postNext):
  *   kind "posted" | "post-failed" | "refused" (the item failed its checks
  *   and went to post-failed) | "none-applies" (no live platform posts this
  *   slot: the items stay approved) | "no-live" (nothing was touched) | "empty"
  * @param {() => Array<{ id: string, slotAt: string, posts: object,
- *   platforms: string[], notApplicable: Record<string, string> | null }>}
+ *   platforms: string[], notApplicable: Record<string, string> | null,
+ *   videoPath?: string }>}
  *   deps.recover items left in "posting" by a stop, now post-failed
  * @param {(text: string) => Promise<void>} deps.send throws when not sent
  * @param {{ warn: (m: string) => void }} [deps.log]
@@ -339,7 +344,7 @@ export const createScheduler = ({
       queueMessage([
         `${head}: ${result.kind === "posted" ? "POSTED" : "POST FAILED"} ${id}.`,
         ...result.platforms.map((p) => resultLine(p, result.posts[p])),
-        ...notApplicableLines(skipped, id),
+        ...notApplicableLines(skipped, id, result.videoPath),
         ...(refusedLines.length
           ? ["Passed over before it:", ...refusedLines]
           : []),
@@ -500,7 +505,7 @@ export const createScheduler = ({
       queueMessage([
         `The app stopped while ${item.id} was posting; it is post-failed now.`,
         ...item.platforms.map((p) => resultLine(p, item.posts[p])),
-        ...notApplicableLines(item.notApplicable, item.id),
+        ...notApplicableLines(item.notApplicable, item.id, item.videoPath),
         `Check each UNCERTAIN account, then retry by hand: crew.mjs post --item ${item.id} (with --confirm-not-posted for a checked platform; for youtube the app checks).`,
       ]);
     }
@@ -533,7 +538,11 @@ export const createScheduler = ({
       queueMessage([
         `Slot ${pacificLabel(Date.parse(state.lastSlot.slotAt))}: the app stopped as the post of ${taken.id} ended; it is ${taken.state}.`,
         ...taken.posting.platforms.map((p) => resultLine(p, taken.posts?.[p])),
-        ...notApplicableLines(taken.posting.notApplicable, taken.id),
+        ...notApplicableLines(
+          taken.posting.notApplicable,
+          taken.id,
+          taken.render?.video?.path,
+        ),
       ]);
     } else if (state.lastSlot?.outcome === "posting") {
       write({

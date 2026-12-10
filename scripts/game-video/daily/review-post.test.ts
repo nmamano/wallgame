@@ -1183,6 +1183,7 @@ describe("post(itemId)", () => {
         slotAt: SLOT.slotAt,
         platforms: ["x"],
         notApplicable: null,
+        videoPath: "/videos/1.mp4",
         posts: {
           x: { ok: null, pending: true, mode: "live", at: out[0].posts.x.at },
         },

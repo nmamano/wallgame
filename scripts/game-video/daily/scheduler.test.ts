@@ -353,6 +353,7 @@ describe("scheduler", () => {
       platforms: ["instagram-story"],
       notApplicable: { instagram: why },
       posts: { "instagram-story": { ok: true, url: "https://instagram/1" } },
+      videoPath: "/videos/v-2026-10-28-1.mp4",
     }));
     const s = w.make();
     await s.tick();
@@ -361,7 +362,7 @@ describe("scheduler", () => {
     const m = w.sent[0];
     expect(m).toContain("POSTED v-2026-10-28-1.");
     expect(m).toContain(
-      `- instagram: BY HAND, the API did not post it (${why}). If it cannot go up by hand: crew.mjs post --item v-2026-10-28-1 --by-api instagram`,
+      `- instagram: BY HAND, the API did not post it (${why}). Post this file: /videos/v-2026-10-28-1.mp4 . If it cannot go up by hand: crew.mjs post --item v-2026-10-28-1 --by-api instagram`,
     );
     expect(m).not.toContain("nothing to retry");
     expect(m).not.toContain("Live now but not in this slot");

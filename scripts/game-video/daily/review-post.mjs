@@ -327,6 +327,8 @@ export const createItemPoster = ({
       platforms: done.posting.platforms,
       notApplicable: done.posting.notApplicable ?? {},
       posts: done.posts,
+      // The approved file, for a platform a person posts by hand.
+      videoPath: done.render.video.path,
     };
   };
 
@@ -588,6 +590,7 @@ export const createItemPoster = ({
         platforms: saved.posting.platforms,
         notApplicable: saved.posting.notApplicable ?? null,
         posts: saved.posts,
+        videoPath: saved.render.video.path,
       };
     });
 
