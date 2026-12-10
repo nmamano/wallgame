@@ -16,12 +16,15 @@
  *   most once per 48 h) leaves the set at slot time, with its reason in
  *   posting.notApplicable: no failure and no retry (Wall Game Director and
  *   Wall Game Growth, 2026-10-29, 2026-10-31, 2026-11-03 and 2026-11-14).
- *   So does a platform a person posts by hand for one item
- *   (ITEM_PLATFORM_SKIPS, Wall Game PM, 2026-12-10).
+ *   So does a platform a person posts by hand (PLATFORMS_BY_HAND: the
+ *   Instagram Reel since 2026-12-10, Wall Game PM).
  * - A retry is by hand (Growth): it posts only the platforms of the set that
- *   did not post. A platform whose last attempt may have made the post
- *   (pending: the app stopped during its final request; uncertain: no clear
- *   answer to it) needs confirmNotPosted, as before. For YouTube the app
+ *   did not post. With byApi it also posts platforms the slot left to a
+ *   person (the fallback when the person cannot post them): they join the
+ *   set, so a posted item can post again, on those platforms only. A
+ *   platform whose last attempt may have made the post (pending: the app
+ *   stopped during its final request; uncertain: no clear answer to it)
+ *   needs confirmNotPosted, as before. For YouTube the app
  *   then reads the channel's last uploads itself and refuses when one has
  *   the item's title, in any state (a "processing" upload is not on the
  *   public list: v-2026-11-01-6 went up twice, 2026-11-05).
@@ -53,37 +56,55 @@ const NOT_APPLICABLE = {
 };
 
 /**
- * One platform that one item must not post through the API, because a person
- * posts it by hand: an A/B of the posting route. The slot leaves it out as
- * not applicable (below), so no retry ever posts it and the item can still
- * end "posted". Add a line per item; a line for an item that has posted is
- * dead and may be removed.
- * @typedef {{ item: string, platform: string, by: string, why: string }} ItemSkip
- * @type {ItemSkip[]}
+ * A platform that a person posts by hand, not the API: for every item
+ * ("every") or for the named items only (an A/B of the posting route). The
+ * slot leaves it out as not applicable (below), with a reason that starts
+ * with BY_HAND, so the item can still end "posted" and no plain retry posts
+ * it. If the person cannot post it, the fallback posts it by the API: retry
+ * with byApi (crew.mjs post --item ID --by-api <platform>). A line for named
+ * items that have all posted is dead and may be removed.
+ * @typedef {{ platform: string, items: "every" | string[], by: string,
+ *   why: string }} PlatformByHand
+ * @type {PlatformByHand[]}
  */
-export const ITEM_PLATFORM_SKIPS = [
-  // Empty since 2026-12-10: v-2026-12-09-1's Reel (route A/B, Wall Game
-  // Growth) posted by hand at the 11:00 UTC slot, so its line was dead.
+export const PLATFORMS_BY_HAND = [
+  // Wall Game PM, 2026-12-10, after the route A/B (the hand Reel had 1,195
+  // views at 1 h, the API Reels about 150): Growth posts every Reel by hand
+  // on instagram.com in Nil's Chrome. The Story needs no Reel media id, so
+  // it stays on the API. Delete this entry to post Reels by the API again.
+  {
+    platform: "instagram",
+    items: "every",
+    by: "Wall Game Growth",
+    why: "the Reel goes up on instagram.com",
+  },
 ];
 
+/** The start of the reason of a platform left to a person at the slot. */
+export const BY_HAND = "by hand: ";
+
 /** Why `item` must not post `platform` through the API, or null. */
-const skippedFor = (item, platform, skips) => {
-  const skip = skips.find((s) => s.item === item.id && s.platform === platform);
-  return skip ? `skipped: ${skip.why} (${skip.by})` : null;
+const byHandFor = (item, platform, byHand) => {
+  const hand = byHand.find(
+    (h) =>
+      h.platform === platform &&
+      (h.items === "every" || h.items.includes(item.id)),
+  );
+  return hand ? `${BY_HAND}${hand.why} (${hand.by})` : null;
 };
 
 /**
- * {platform: reason} of the platforms this item skips (ITEM_PLATFORM_SKIPS),
- * that do not apply to the video, do not post at this slot (slots.mjs
+ * {platform: reason} of the platforms a person posts by hand
+ * (PLATFORMS_BY_HAND), that do not apply to the video, do not post at this slot (slots.mjs
  * PLATFORM_SLOTS), or wait (`waits`, the slot's {platform: reason}: TikTok
  * while a draft waits, X before its gap).
  */
-const notApplicableTo = (item, video, platforms, slot, waits, skips) =>
+const notApplicableTo = (item, video, platforms, slot, waits, byHand) =>
   Object.fromEntries(
     platforms
       .map((p) => [
         p,
-        skippedFor(item, p, skips) ??
+        byHandFor(item, p, byHand) ??
           NOT_APPLICABLE[p]?.(item, video) ??
           waits[p] ??
           notInSlot(p, slot),
@@ -125,8 +146,8 @@ const liveOf = (reasons) =>
  * @param {(item: any) => Promise<string | null>} [deps.puzzleLink] why a
  *   puzzle video may not post yet (puzzle-gate.mjs puzzleLinkProblem: its
  *   wallgame.io/go/<n> does not open its position), or null
- * @param {ItemSkip[]} [deps.itemSkips] the items' platforms posted by hand
- *   (ITEM_PLATFORM_SKIPS); a test gives its own
+ * @param {PlatformByHand[]} [deps.byHand] the platforms posted by hand
+ *   (PLATFORMS_BY_HAND); a test gives its own
  * @param {() => number} [deps.now]
  */
 export const createItemPoster = ({
@@ -139,7 +160,7 @@ export const createItemPoster = ({
   lastLiveSlotAt,
   youtubeRecent,
   puzzleLink = puzzleLinkProblem,
-  itemSkips = ITEM_PLATFORM_SKIPS,
+  byHand = PLATFORMS_BY_HAND,
   now = () => Date.now(),
 }) => {
   const iso = () => new Date(now()).toISOString();
@@ -353,7 +374,7 @@ export const createItemPoster = ({
             platforms,
             { slotAt, firedBy },
             waits,
-            itemSkips,
+            byHand,
           )
         : {};
       if (platforms.every((p) => p in none)) {
@@ -389,7 +410,7 @@ export const createItemPoster = ({
                   platforms,
                   { slotAt, firedBy },
                   waits,
-                  itemSkips,
+                  byHand,
                 );
             i.posts ??= {};
             i.posting = {
@@ -439,19 +460,34 @@ export const createItemPoster = ({
 
   /**
    * Growth's retry of a post-failed item: only the platforms of its slot that
-   * did not post. Refused (StepRefused, no change) when the content changed,
-   * or when a platform may already have the post and is not in
-   * confirmNotPosted.
-   */
-  /**
+   * did not post. byApi: platforms that the slot left to a person (a
+   * BY_HAND reason) and that the person could not post; they post by the
+   * API now, also on a posted item. Refused (StepRefused, no change) when
+   * the content changed, or when a platform may already have the post and
+   * is not in confirmNotPosted.
    * @param {string} id
-   * @param {{ confirmNotPosted?: string[] }} [opts]
+   * @param {{ confirmNotPosted?: string[], byApi?: string[] }} [opts]
    */
-  const retry = async (id, { confirmNotPosted = [] } = {}) => {
+  const retry = async (
+    id,
+    { confirmNotPosted = [], byApi: asked = [] } = {},
+  ) => {
     const item = need(id);
-    if (item.state !== "post-failed") {
+    // Once each: a platform named twice must not post twice.
+    const byApi = [...new Set(asked)];
+    const from = byApi.length ? ["post-failed", "posted"] : ["post-failed"];
+    if (!from.includes(item.state)) {
       throw new StepRefused(
-        `${id} is ${item.state}; only a post-failed item is retried`,
+        byApi.length
+          ? `${id} is ${item.state}; --by-api needs a posted or post-failed item`
+          : `${id} is ${item.state}; only a post-failed item is retried`,
+      );
+    }
+    const handed = item.posting?.notApplicable ?? {};
+    const notHanded = byApi.filter((p) => !handed[p]?.startsWith(BY_HAND));
+    if (notHanded.length) {
+      throw new StepRefused(
+        `${notHanded.join(", ")}: ${id}'s slot did not leave ${notHanded.length > 1 ? "them" : "it"} to a person, so --by-api does not apply`,
       );
     }
     let video;
@@ -466,7 +502,10 @@ export const createItemPoster = ({
     if (link) throw new StepRefused(`${id}: ${link}`);
     // A migrated item has posts{} from its day but no posting: its set is
     // the platforms that day tried.
-    const platforms = item.posting?.platforms ?? Object.keys(item.posts);
+    const platforms = [
+      ...(item.posting?.platforms ?? Object.keys(item.posts)),
+      ...byApi,
+    ];
     const todo = platforms.filter((p) => item.posts[p]?.ok !== true);
     // Each refused platform with its reasons: a missing Connect and a
     // pause need different actions (VR1 on 27eac3cc).
@@ -506,13 +545,24 @@ export const createItemPoster = ({
     }
     store.updateItem(
       id,
-      ["post-failed"],
+      from,
       (i) => {
         i.state = "posting";
         i.posting = { ...i.posting, platforms };
         delete i.posting.error;
+        // A platform that posts by the API now is in the set, so no longer
+        // not applicable.
+        if (byApi.length) {
+          const rest = Object.fromEntries(
+            Object.entries(i.posting.notApplicable).filter(
+              ([p]) => !byApi.includes(p),
+            ),
+          );
+          if (Object.keys(rest).length) i.posting.notApplicable = rest;
+          else delete i.posting.notApplicable;
+        }
       },
-      `retry of ${send.join(", ")}`,
+      `retry of ${send.join(", ")}${byApi.length ? ` (by the API instead of by hand: ${byApi.join(", ")})` : ""}`,
     );
     const result = await run(id, video, send, confirmNotPosted);
     return held ? { ...result, held: { tiktok: held } } : result;

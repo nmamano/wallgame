@@ -8,7 +8,11 @@ import { describe, expect, test } from "bun:test";
 import { PLATFORMS, StepRefused } from "./store.mjs";
 import { copySha256, puzzleLink, YOUTUBE_LINK } from "./copy.mjs";
 import { sha256 } from "./transport.mjs";
-import { ITEM_PLATFORM_SKIPS, createItemPoster } from "./review-post.mjs";
+import {
+  BY_HAND,
+  PLATFORMS_BY_HAND,
+  createItemPoster,
+} from "./review-post.mjs";
 
 const VIDEO = Buffer.from("the approved mp4");
 const COPY = {
@@ -88,15 +92,15 @@ const refusal = async (p: Promise<unknown>): Promise<string | null> => {
   }
 };
 
-/** An item's platform posted by hand (review-post.mjs ITEM_PLATFORM_SKIPS). */
-interface ItemSkip {
-  item: string;
+/** A platform posted by hand (review-post.mjs PLATFORMS_BY_HAND). */
+interface PlatformByHand {
   platform: string;
+  items: "every" | string[];
   by: string;
   why: string;
 }
 
-const world = (live: string[], itemSkips: ItemSkip[] = []) => {
+const world = (live: string[], byHand: PlatformByHand[] = []) => {
   const items = new Map<string, Item>();
   items.set("v-2026-10-28-1", {
     id: "v-2026-10-28-1",
@@ -212,12 +216,14 @@ const world = (live: string[], itemSkips: ItemSkip[] = []) => {
         : Promise.resolve(youtubeUploads);
     },
     puzzleLink: () => Promise.resolve(puzzleWhy),
-    itemSkips,
+    byHand,
   });
   const post = async (slot: { slotAt: string; firedBy?: string }) =>
     (await poster.postNext(slot)) as Outcome;
-  const retry = async (id: string, opts?: { confirmNotPosted: string[] }) =>
-    (await poster.retry(id, opts)) as Outcome;
+  const retry = async (
+    id: string,
+    opts?: { confirmNotPosted?: string[]; byApi?: string[] },
+  ) => (await poster.retry(id, opts)) as Outcome;
   return {
     post,
     retry,
@@ -802,17 +808,17 @@ describe("post(itemId)", () => {
     ]);
   });
 
-  test("an item's platform posted by hand (ITEM_PLATFORM_SKIPS) leaves the slot's set: no API post, not a failure, never retried; other items post it", async () => {
-    const skips = [
+  test("a platform posted by hand (PLATFORMS_BY_HAND) leaves the slot's set: no API post, not a failure, no plain retry; items it does not name post it", async () => {
+    const hand = [
       {
-        item: "v-2026-10-28-1",
         platform: "instagram",
+        items: "every" as const,
         by: "Wall Game Growth",
-        why: "posted by hand: route A/B",
+        why: "the Reel goes up on instagram.com",
       },
     ];
-    const why = "skipped: posted by hand: route A/B (Wall Game Growth)";
-    const w = world(["x", "instagram", "instagram-story"], skips);
+    const why = "by hand: the Reel goes up on instagram.com (Wall Game Growth)";
+    const w = world(["x", "instagram", "instagram-story"], hand);
     const r = await w.post(SLOT);
     expect(r).toMatchObject({
       kind: "posted",
@@ -827,8 +833,8 @@ describe("post(itemId)", () => {
     expect(w.get().posts).not.toHaveProperty("instagram");
     expect(w.confirmedSeen.map(([p]) => p)).toEqual(["x", "instagram-story"]);
 
-    // A retry after another platform's failure never posts the Reel.
-    const w2 = world(["x", "instagram", "instagram-story"], skips);
+    // A plain retry after another platform's failure never posts the Reel.
+    const w2 = world(["x", "instagram", "instagram-story"], hand);
     w2.replies.x = () => ({
       ok: false,
       uncertain: false,
@@ -851,27 +857,140 @@ describe("post(itemId)", () => {
       "x",
     ]);
 
-    // The skip names one item: any other item posts the Reel as usual.
+    // A line that names items: any other item posts the Reel as usual.
     const w3 = world(
       ["instagram", "instagram-story"],
-      [{ ...skips[0], item: "v-2026-10-27-9" }],
+      [{ ...hand[0], items: ["v-2026-10-27-9"] }],
     );
     expect(await w3.post(SLOT)).toMatchObject({
       kind: "posted",
       platforms: ["instagram", "instagram-story"],
     });
     expect(w3.get().posting).not.toHaveProperty("notApplicable");
+    // ... and the item it names leaves the Reel to the person.
+    const w4 = world(
+      ["instagram", "instagram-story"],
+      [{ ...hand[0], items: ["v-2026-10-28-1"] }],
+    );
+    expect(await w4.post(SLOT)).toMatchObject({
+      kind: "posted",
+      platforms: ["instagram-story"],
+      notApplicable: { instagram: why },
+    });
   });
 
-  test("ITEM_PLATFORM_SKIPS names real platforms, each item and platform once", () => {
-    for (const s of ITEM_PLATFORM_SKIPS) {
-      expect(PLATFORMS).toContain(s.platform);
-      expect(s.item).toMatch(/^v-\d{4}-\d{2}-\d{2}-\d+$/);
-      expect(s.by.trim()).not.toBe("");
-      expect(s.why.trim()).not.toBe("");
+  test("the fallback (byApi) posts a platform left to a person by the API, once, also on a posted item", async () => {
+    const hand = [
+      {
+        platform: "instagram",
+        items: "every" as const,
+        by: "Wall Game Growth",
+        why: "the Reel goes up on instagram.com",
+      },
+    ];
+    const live = ["x", "instagram", "instagram-story"];
+    const w = world(live, hand);
+    expect((await w.post(SLOT)).kind).toBe("posted");
+    // A plain retry of a posted item is still refused.
+    expect(await refusal(w.retry("v-2026-10-28-1"))).toContain(
+      "only a post-failed item is retried",
+    );
+    // A platform the slot did not leave to a person: refused, nothing sent.
+    expect(
+      await refusal(w.retry("v-2026-10-28-1", { byApi: ["x"] })),
+    ).toContain("did not leave it to a person");
+    expect(w.confirmedSeen.map(([p]) => p)).toEqual(["x", "instagram-story"]);
+
+    // Named twice, it posts once; only the Reel goes out.
+    const r = await w.retry("v-2026-10-28-1", {
+      byApi: ["instagram", "instagram"],
+    });
+    expect(r).toMatchObject({
+      kind: "posted",
+      platforms: ["x", "instagram-story", "instagram"],
+    });
+    expect(r.notApplicable).toEqual({});
+    expect(w.confirmedSeen.map(([p]) => p)).toEqual([
+      "x",
+      "instagram-story",
+      "instagram",
+    ]);
+    expect(w.logged).toEqual(["x", "instagram-story", "instagram"]);
+    expect(w.get().state).toBe("posted");
+    expect(w.get().posting).not.toHaveProperty("notApplicable");
+    expect(w.get().posts.instagram).toMatchObject({ ok: true });
+    // Only once: the Reel is in the set now.
+    expect(
+      await refusal(w.retry("v-2026-10-28-1", { byApi: ["instagram"] })),
+    ).toContain("did not leave it to a person");
+    expect(w.confirmedSeen).toHaveLength(3);
+  });
+
+  test("the fallback keeps the retry's guards: not live is refused; an uncertain Reel needs confirmNotPosted; other reasons stay", async () => {
+    const hand = [
+      {
+        platform: "instagram",
+        items: "every" as const,
+        by: "Wall Game Growth",
+        why: "the Reel goes up on instagram.com",
+      },
+    ];
+    const w = world(["x", "instagram", "instagram-story"], hand);
+    w.setLastSlot("x", "2026-10-29T10:00:00.000Z");
+    // X is not due, so it is not applicable too; the X failure is gone.
+    const r = await w.post(SLOT);
+    expect(r.kind).toBe("posted");
+    const xWhy = r.notApplicable?.x;
+    expect(xWhy).toBeString();
+    expect(Object.keys(r.notApplicable ?? {}).sort()).toEqual([
+      "instagram",
+      "x",
+    ]);
+
+    // Instagram not live now: refused, nothing written.
+    w.setLive(["x", "instagram-story"]);
+    expect(
+      await refusal(w.retry("v-2026-10-28-1", { byApi: ["instagram"] })),
+    ).toContain("not live now");
+    expect(w.get().state).toBe("posted");
+    w.setLive(["x", "instagram", "instagram-story"]);
+
+    // No clear answer to the Reel's final request: post-failed, and the
+    // plain retry then needs the account checked.
+    w.replies.instagram = (commit) => {
+      commit();
+      throw new Error("socket hang up");
+    };
+    const r2 = await w.retry("v-2026-10-28-1", { byApi: ["instagram"] });
+    expect(r2).toMatchObject({
+      kind: "post-failed",
+      platforms: ["instagram-story", "instagram"],
+    });
+    // X's reason stays; the Reel's reason is gone, as it is in the set now.
+    expect(w.get().posting?.notApplicable).toEqual({ x: String(xWhy) });
+    delete w.replies.instagram;
+    expect(await refusal(w.retry("v-2026-10-28-1"))).toContain(
+      "may already have this post",
+    );
+    expect(
+      await w.retry("v-2026-10-28-1", { confirmNotPosted: ["instagram"] }),
+    ).toMatchObject({ kind: "posted" });
+  });
+
+  test("PLATFORMS_BY_HAND names real platforms, each once, and every item or v-<day>-<n> items", () => {
+    for (const h of PLATFORMS_BY_HAND) {
+      expect(PLATFORMS).toContain(h.platform);
+      if (h.items !== "every") {
+        expect(h.items.length).toBeGreaterThan(0);
+        for (const id of h.items)
+          expect(id).toMatch(/^v-\d{4}-\d{2}-\d{2}-\d+$/);
+      }
+      expect(h.by.trim()).not.toBe("");
+      expect(h.why.trim()).not.toBe("");
     }
-    const keys = ITEM_PLATFORM_SKIPS.map((s) => `${s.item} ${s.platform}`);
+    const keys = PLATFORMS_BY_HAND.map((h) => h.platform);
     expect(new Set(keys).size).toBe(keys.length);
+    expect(BY_HAND.endsWith(": ")).toBe(true);
   });
 
   test("an uncertain platform needs confirmNotPosted before a retry", async () => {

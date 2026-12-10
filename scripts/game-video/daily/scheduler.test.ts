@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createScheduler } from "./scheduler.mjs";
+import { BY_HAND } from "./review-post.mjs";
 import { testTmp } from "../test-tmp";
 
 /** This file's temp dirs, removed after its tests (cb84d862). */
@@ -341,6 +342,29 @@ describe("scheduler", () => {
     expect(
       (s.status() as { lastSlot: { notInSlot: string[] } }).lastSlot.notInSlot,
     ).toEqual([]);
+  });
+
+  test("a Reel left to a person (BY_HAND) says so, with the fallback command, and is not 'live but not in this slot'", async () => {
+    const live = ["instagram", "instagram-story"];
+    const why = `${BY_HAND}the Reel goes up on instagram.com (Wall Game Growth)`;
+    const w = world({ ready: 1, liveNow: live });
+    w.setOutcome(() => ({
+      kind: "posted",
+      platforms: ["instagram-story"],
+      notApplicable: { instagram: why },
+      posts: { "instagram-story": { ok: true, url: "https://instagram/1" } },
+    }));
+    const s = w.make();
+    await s.tick();
+    w.setTime(OCT29_0900);
+    await s.tick();
+    const m = w.sent[0];
+    expect(m).toContain("POSTED v-2026-10-28-1.");
+    expect(m).toContain(
+      `- instagram: BY HAND, the API did not post it (${why}). If it cannot go up by hand: crew.mjs post --item v-2026-10-28-1 --by-api instagram`,
+    );
+    expect(m).not.toContain("nothing to retry");
+    expect(m).not.toContain("Live now but not in this slot");
   });
 
   test("a slot that posts names the approved items it passed over, with the reason (Wall Game PM, 2026-11-22)", async () => {

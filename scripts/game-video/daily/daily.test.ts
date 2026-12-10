@@ -5431,6 +5431,23 @@ describe("the approved queue in the app (review-post.mjs, scheduler.mjs)", () =>
     );
     expect(readPostLog(store.postLog.dryRun)).toEqual([]);
     expect(itemOf(store, id).state).toBe("post-failed");
+    // The fallback (--by-api): a misspelt platform is refused, never a
+    // plain retry; a platform the slot did not leave to a person too.
+    const typo = await call(base, "/api/daily/post", {
+      itemId: id,
+      byApi: ["instagran"],
+    });
+    expect(typo.status).toBe(409);
+    expect(typo.body.error).toBe("--by-api: no platform instagran");
+    const notHanded = await call(base, "/api/daily/post", {
+      itemId: id,
+      byApi: ["instagram"],
+    });
+    expect(notHanded.status).toBe(409);
+    expect(notHanded.body.error).toBe(
+      `instagram: ${id}'s slot did not leave it to a person, so --by-api does not apply`,
+    );
+    expect(itemOf(store, id).state).toBe("post-failed");
   });
 });
 

@@ -285,6 +285,15 @@
  *                                  or when it cannot read them. Slots
  *                                  post approved items on their own; a retry
  *                                  uses no slot
+ *   post --item ID --by-api instagram
+ *                                  (Growth) the fallback of a platform the
+ *                                  slot left to a person (PLATFORMS_BY_HAND
+ *                                  in review-post.mjs: the Instagram Reel):
+ *                                  the person could not post it, so it
+ *                                  posts by the API now, also on a posted
+ *                                  item. Only once: after it, the platform
+ *                                  is in the item's set. Never after the
+ *                                  hand post went up
  *   slot --now --by "<agent name>" (Growth) fire a slot now: the oldest
  *                                  approved item through the timer's own
  *                                  slot step (same checks, platforms, slot
@@ -456,7 +465,7 @@ export const COMMAND_FLAGS = {
   direct: "item edl claim-risk-ok no-lint! what",
   lint: "item edl claim-risk-ok capture! force!",
   queue: "review-target",
-  post: "item confirm-not-posted",
+  post: "item confirm-not-posted by-api",
   tiktok: "by lost!",
   slot: "by now!",
   hold: "item why by release!",
@@ -1310,9 +1319,11 @@ const commands = {
   async post() {
     const id = itemFlag();
     const confirmNotPosted = flag("confirm-not-posted")?.split(",") ?? [];
+    const byApi = flag("by-api")?.split(",") ?? [];
     const r = await app("POST", "/api/daily/post", {
       itemId: id,
       confirmNotPosted,
+      byApi,
     });
     console.log(`${id}: ${r.kind}`);
     for (const p of r.platforms) {

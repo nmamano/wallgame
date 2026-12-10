@@ -37,6 +37,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 import { writeAtomic } from "./store.mjs";
+import { BY_HAND } from "./review-post.mjs";
 import {
   decide,
   gapFrom,
@@ -87,13 +88,17 @@ const resultLine = (platform, r) => {
 };
 
 /**
- * The lines of the platforms that do not apply to an item's video
- * (posting.notApplicable, review-post.mjs): not a failure, so no retry.
+ * The lines of the platforms that do not apply to item `id`'s video
+ * (posting.notApplicable, review-post.mjs): not a failure, so no retry. A
+ * platform left to a person (BY_HAND) says so, with its fallback.
  * @param {Record<string, string> | null | undefined} notApplicable
+ * @param {string} id
  */
-const notApplicableLines = (notApplicable) =>
-  Object.entries(notApplicable ?? {}).map(
-    ([p, why]) => `- ${p}: not applicable, nothing to retry (${why})`,
+const notApplicableLines = (notApplicable, id) =>
+  Object.entries(notApplicable ?? {}).map(([p, why]) =>
+    why.startsWith(BY_HAND)
+      ? `- ${p}: BY HAND, the API did not post it (${why}). If it cannot go up by hand: crew.mjs post --item ${id} --by-api ${p}`
+      : `- ${p}: not applicable, nothing to retry (${why})`,
   );
 
 /**
@@ -334,7 +339,7 @@ export const createScheduler = ({
       queueMessage([
         `${head}: ${result.kind === "posted" ? "POSTED" : "POST FAILED"} ${id}.`,
         ...result.platforms.map((p) => resultLine(p, result.posts[p])),
-        ...notApplicableLines(skipped),
+        ...notApplicableLines(skipped, id),
         ...(refusedLines.length
           ? ["Passed over before it:", ...refusedLines]
           : []),
@@ -495,7 +500,7 @@ export const createScheduler = ({
       queueMessage([
         `The app stopped while ${item.id} was posting; it is post-failed now.`,
         ...item.platforms.map((p) => resultLine(p, item.posts[p])),
-        ...notApplicableLines(item.notApplicable),
+        ...notApplicableLines(item.notApplicable, item.id),
         `Check each UNCERTAIN account, then retry by hand: crew.mjs post --item ${item.id} (with --confirm-not-posted for a checked platform; for youtube the app checks).`,
       ]);
     }
@@ -528,7 +533,7 @@ export const createScheduler = ({
       queueMessage([
         `Slot ${pacificLabel(Date.parse(state.lastSlot.slotAt))}: the app stopped as the post of ${taken.id} ended; it is ${taken.state}.`,
         ...taken.posting.platforms.map((p) => resultLine(p, taken.posts?.[p])),
-        ...notApplicableLines(taken.posting.notApplicable),
+        ...notApplicableLines(taken.posting.notApplicable, taken.id),
       ]);
     } else if (state.lastSlot?.outcome === "posting") {
       write({

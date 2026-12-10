@@ -2179,9 +2179,11 @@ export const createDaily = ({
     },
 
     /**
-     * {itemId, confirmNotPosted?: [platform]}: Growth's retry of a
-     * post-failed item, after the cause is fixed. It posts only the
-     * platforms of the item's slot that did not post, and uses no slot.
+     * {itemId, confirmNotPosted?: [platform], byApi?: [platform]}: Growth's
+     * retry of a post-failed item, after the cause is fixed. It posts only
+     * the platforms of the item's slot that did not post, and uses no slot.
+     * byApi: the platforms the slot left to a person (PLATFORMS_BY_HAND)
+     * post by the API now, also on a posted item (review-post.mjs retry).
      */
     "POST /api/daily/post": async (req, res) => {
       const body = await readJson(req);
@@ -2191,11 +2193,17 @@ export const createDaily = ({
       const confirmNotPosted = Array.isArray(body.confirmNotPosted)
         ? body.confirmNotPosted.filter((p) => PLATFORMS.includes(p))
         : [];
+      const byApi = Array.isArray(body.byApi) ? body.byApi : [];
+      // A misspelt name must not turn the fallback into a plain retry.
+      const unknown = byApi.filter((p) => !PLATFORMS.includes(p));
+      if (unknown.length) {
+        throw new StepRefused(`--by-api: no platform ${unknown.join(", ")}`);
+      }
       json(
         res,
         200,
         await asThePost(() =>
-          itemPoster.retry(body.itemId, { confirmNotPosted }),
+          itemPoster.retry(body.itemId, { confirmNotPosted, byApi }),
         ),
       );
     },
