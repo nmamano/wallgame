@@ -16,6 +16,8 @@
  *   most once per 48 h) leaves the set at slot time, with its reason in
  *   posting.notApplicable: no failure and no retry (Wall Game Director and
  *   Wall Game Growth, 2026-10-29, 2026-10-31, 2026-11-03 and 2026-11-14).
+ *   So does a platform a person posts by hand for one item
+ *   (ITEM_PLATFORM_SKIPS, Wall Game PM, 2026-12-10).
  * - A retry is by hand (Growth): it posts only the platforms of the set that
  *   did not post. A platform whose last attempt may have made the post
  *   (pending: the app stopped during its final request; uncertain: no clear
@@ -51,16 +53,47 @@ const NOT_APPLICABLE = {
 };
 
 /**
- * {platform: reason} of the platforms that do not apply to the video, do
- * not post at this slot (slots.mjs PLATFORM_SLOTS), or wait (`waits`, the
- * slot's {platform: reason}: TikTok while a draft waits, X before its gap).
+ * One platform that one item must not post through the API, because a person
+ * posts it by hand: an A/B of the posting route. The slot leaves it out as
+ * not applicable (below), so no retry ever posts it and the item can still
+ * end "posted". Add a line per item; a line for an item that has posted is
+ * dead and may be removed.
+ * @typedef {{ item: string, platform: string, by: string, why: string }} ItemSkip
+ * @type {ItemSkip[]}
  */
-const notApplicableTo = (item, video, platforms, slot, waits) =>
+export const ITEM_PLATFORM_SKIPS = [
+  // Wall Game PM, 2026-12-10, through Wall Game Growth: the Reel of this item
+  // goes up by hand on instagram.com in Nil's Chrome (same file, caption and
+  // slot). The Story needs no Reel media id, so it stays on the API.
+  {
+    item: "v-2026-12-09-1",
+    platform: "instagram",
+    by: "Wall Game Growth",
+    why: "posted by hand: route A/B",
+  },
+];
+
+/** Why `item` must not post `platform` through the API, or null. */
+const skippedFor = (item, platform, skips) => {
+  const skip = skips.find((s) => s.item === item.id && s.platform === platform);
+  return skip ? `skipped: ${skip.why} (${skip.by})` : null;
+};
+
+/**
+ * {platform: reason} of the platforms this item skips (ITEM_PLATFORM_SKIPS),
+ * that do not apply to the video, do not post at this slot (slots.mjs
+ * PLATFORM_SLOTS), or wait (`waits`, the slot's {platform: reason}: TikTok
+ * while a draft waits, X before its gap).
+ */
+const notApplicableTo = (item, video, platforms, slot, waits, skips) =>
   Object.fromEntries(
     platforms
       .map((p) => [
         p,
-        NOT_APPLICABLE[p]?.(item, video) ?? waits[p] ?? notInSlot(p, slot),
+        skippedFor(item, p, skips) ??
+          NOT_APPLICABLE[p]?.(item, video) ??
+          waits[p] ??
+          notInSlot(p, slot),
       ])
       .filter(([, why]) => why),
   );
@@ -99,6 +132,8 @@ const liveOf = (reasons) =>
  * @param {(item: any) => Promise<string | null>} [deps.puzzleLink] why a
  *   puzzle video may not post yet (puzzle-gate.mjs puzzleLinkProblem: its
  *   wallgame.io/go/<n> does not open its position), or null
+ * @param {ItemSkip[]} [deps.itemSkips] the items' platforms posted by hand
+ *   (ITEM_PLATFORM_SKIPS); a test gives its own
  * @param {() => number} [deps.now]
  */
 export const createItemPoster = ({
@@ -111,6 +146,7 @@ export const createItemPoster = ({
   lastLiveSlotAt,
   youtubeRecent,
   puzzleLink = puzzleLinkProblem,
+  itemSkips = ITEM_PLATFORM_SKIPS,
   now = () => Date.now(),
 }) => {
   const iso = () => new Date(now()).toISOString();
@@ -318,7 +354,14 @@ export const createItemPoster = ({
       }
       // A slot that would post the item nowhere: it stays approved.
       const none = video
-        ? notApplicableTo(queued, video, platforms, { slotAt, firedBy }, waits)
+        ? notApplicableTo(
+            queued,
+            video,
+            platforms,
+            { slotAt, firedBy },
+            waits,
+            itemSkips,
+          )
         : {};
       if (platforms.every((p) => p in none)) {
         passed.push({ itemId: queued.id, notApplicable: none });
@@ -353,6 +396,7 @@ export const createItemPoster = ({
                   platforms,
                   { slotAt, firedBy },
                   waits,
+                  itemSkips,
                 );
             i.posts ??= {};
             i.posting = {
