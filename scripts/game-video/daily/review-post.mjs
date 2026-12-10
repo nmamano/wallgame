@@ -62,15 +62,8 @@ const NOT_APPLICABLE = {
  * @type {ItemSkip[]}
  */
 export const ITEM_PLATFORM_SKIPS = [
-  // Wall Game PM, 2026-12-10, through Wall Game Growth: the Reel of this item
-  // goes up by hand on instagram.com in Nil's Chrome (same file, caption and
-  // slot). The Story needs no Reel media id, so it stays on the API.
-  {
-    item: "v-2026-12-09-1",
-    platform: "instagram",
-    by: "Wall Game Growth",
-    why: "posted by hand: route A/B",
-  },
+  // Empty since 2026-12-10: v-2026-12-09-1's Reel (route A/B, Wall Game
+  // Growth) posted by hand at the 11:00 UTC slot, so its line was dead.
 ];
 
 /** Why `item` must not post `platform` through the API, or null. */
