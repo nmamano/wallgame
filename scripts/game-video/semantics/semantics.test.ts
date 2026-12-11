@@ -2228,7 +2228,7 @@ describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)
     }),
   });
 
-  test("in review, approved and posted items count; a draft or discarded item does not; each for 5 days (VR1 B1)", () => {
+  test("in review and approved items count at any age, posted ones for 5 days from the first post; a draft or discarded item never (VR1 B1, N2)", () => {
     const r = recentEndings(
       [
         item("in-review", "finished"),
@@ -2244,6 +2244,7 @@ describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)
     expect(r.map((x) => x.itemId)).toEqual([
       "in-review",
       "approved",
+      "old-review",
       "posted-4d",
     ]);
     expect(r[0]).toMatchObject({
