@@ -351,12 +351,12 @@ rebuilds each game's engine session and play continues (verified in prod: a puzz
 survived a mid-game client kill+restart, game `0Sfsq10b`). During grace the bots are
 hidden from listings, cannot start new games, and their seats show disconnected. If the
 client stays down past the grace window, the games are resigned as before. Routine 1006
-websocket blips therefore no longer resign live games. A bot request that times out
-with nothing at all received from the client since it was sent (a stalled network, where
-the server sees no close) counts as a drop too and starts the same grace; a timeout after
-which the client still sent something is an engine failure and resigns at once (task
-43d8c5ae, game E56U_8Ds). A second silent timeout from the same client within 60s is an
-engine failure too, so a hung engine cannot make the client reconnect in a loop.
+websocket blips therefore no longer resign live games. The first bot request of a client
+that times out within a 60s window counts as a drop too and starts the same grace, even
+when the client still sent something since (a stall can hold the server's frames in one
+direction only; tasks 43d8c5ae and bcac36bb, games E56U_8Ds and Ezz1_S6z). A second
+timeout from the same client within 60s is an engine failure and resigns at once, so a
+hung engine cannot make the client reconnect in a loop.
 
 Never use `pkill -f` on either box - on auntie it matches the isomux office server and
 takes the whole office down. Capture an exact PID instead.

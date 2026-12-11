@@ -8,9 +8,11 @@
  * disconnect grace never started. The client found the dead socket on its
  * next ping and reattached 13 s after the forfeit.
  *
- * Now a timeout with no frame at all since the request starts the disconnect
- * grace (60 s), and the reattach resync heals the game. A timeout after which
- * the socket still sent something (a ping) stays an engine failure.
+ * Now the first timeout of a client in a grace window starts the disconnect
+ * grace (60 s), and the reattach resync heals the game. Since task bcac36bb
+ * (game Ezz1_S6z, 2026-12-11) this holds even when the socket still sent
+ * something (a ping): a stall can hold the server's frames in one direction
+ * only. A second timeout inside the window is an engine failure.
  *
  * The harness is bot-7's autopilot bot, plus a `silent` switch that stops it
  * answering while its socket stays open. Times are scaled (see below).
@@ -476,7 +478,7 @@ const latestState = (human: HumanSocket) =>
 
 const reattachAfter = (ms: number) => sleep(ms);
 
-describe("a bot request that times out on a silent connection", () => {
+describe("a bot request that times out (the first in a grace window is a disconnect)", () => {
   beforeAll(async () => {
     process.env.BGS_REQUEST_TIMEOUT_MS = String(TEST_REQUEST_TIMEOUT_MS);
     process.env.BOT_DISCONNECT_GRACE_MS = String(TEST_GRACE_MS);
@@ -579,7 +581,7 @@ describe("a bot request that times out on a silent connection", () => {
 
   it("forfeits after one reconnect cycle when the engine is hung on a quiet socket", async () => {
     // Without a bound this loops: the resync's request times out on the new
-    // socket before its first ping, which looks silent again.
+    // socket, which would be a disconnect again.
     const clientId = "st-loop";
     const bot1 = await openAutoBot(clientId, ["b"]);
     const human = await startGameWithOneRound("user-st5", `${clientId}:b`);
@@ -609,11 +611,9 @@ describe("a bot request that times out on a silent connection", () => {
   }, 30000);
 
   it("rebuilds a healthy game at most once while another game's engine hangs", async () => {
-    // The collateral of one reconnect cycle: every silent disconnect makes the
-    // reattach rebuild ALL games of the client. A healthy game is rebuilt once
-    // and plays on. (This does not guard the once-per-grace bound: B's resync
-    // traffic makes A's timeout non-silent. Test "forfeits after one reconnect
-    // cycle" guards it.)
+    // The collateral of one reconnect cycle: every timeout disconnect makes
+    // the reattach rebuild ALL games of the client. A healthy game is rebuilt
+    // once and plays on; A's second timeout, inside the window, forfeits A.
     const clientId = "st-two";
     const compositeId = `${clientId}:b`;
     const bot1 = await openAutoBot(clientId, ["b"]);
@@ -656,16 +656,47 @@ describe("a bot request that times out on a silent connection", () => {
     bot1.drop();
   }, 30000);
 
-  it("forfeits at the timeout, as an engine failure, when the socket still talks", async () => {
-    const clientId = "st-hung";
+  // Game Ezz1_S6z (2026-12-11, task bcac36bb): a one-way network delay held
+  // the server's apply_move for 14.5 s while the client's ping still came in
+  // within the 10 s timeout. The first timeout in a grace window is a
+  // disconnect even when the socket still talks, so the game waits for the
+  // reattach instead of being forfeited.
+  it("keeps the game when the timeout comes on a socket that still talks (Ezz1_S6z)", async () => {
+    const clientId = "st-oneway";
     const bot1 = await openAutoBot(clientId, ["b"]);
     const human = await startGameWithOneRound("user-st3", `${clientId}:b`);
 
     bot1.silent = true;
     await humanMove(human, "---", 3, 3);
     await bot1.waitFor((m) => m.type === "apply_move" && m.expectedPly === 2);
-    // The engine is stuck, but the connection works: the keepalive arrives.
+    // An uplink frame inside the timeout: the client's ping gets through.
     bot1.ping();
+    await sleep(TEST_REQUEST_TIMEOUT_MS + 200);
+
+    // Not forfeited: the client is disconnected and the game waits in the grace.
+    expect(latestState(human).status).toBe("playing");
+    expect(await listBotIds("standard")).not.toContain(`${clientId}:b`);
+
+    const bot2 = await openAutoBot(clientId, ["b"]);
+    await expectHealed(human);
+
+    human.close();
+    bot2.drop();
+    bot1.drop();
+  }, 30000);
+
+  it("forfeits when a second timeout comes inside the grace window, even when the socket talks", async () => {
+    const clientId = "st-oneway-twice";
+    const bot1 = await openAutoBot(clientId, ["b"]);
+    const human = await startGameWithOneRound("user-st3b", `${clientId}:b`);
+
+    await stallOnHumanMove(bot1, human);
+    expect(latestState(human).status).toBe("playing");
+    // The client comes back and talks, but its engine answers no evaluation.
+    const bot2 = await openAutoBot(clientId, ["b"]);
+    bot2.hangs = (m) => m.type === "evaluate_position";
+    await bot2.waitFor((m) => m.type === "evaluate_position");
+    bot2.ping();
 
     const finished = await human.waitForState(
       (s) => s.state.status === "finished",
@@ -677,11 +708,12 @@ describe("a bot request that times out on a silent connection", () => {
       resignCause: "bot-forfeit",
     });
     const detail = await waitForGameDetail(human.gameId);
-    expect(detail.botResignCause).toBe("bgs-update-failed-after-human-move");
-    // No disconnect: the client is still registered.
+    expect(detail.botResignCause).toBe("bgs-initial-eval-failed:reattach");
+    // The second timeout did not disconnect the client again.
     expect(await listBotIds("standard")).toContain(`${clientId}:b`);
 
     human.close();
+    bot2.drop();
     bot1.drop();
   }, 30000);
 
@@ -718,7 +750,7 @@ describe("a bot request that times out on a silent connection", () => {
     bot3.drop();
   }, 30000);
 
-  it("forfeits as before when the resync's start times out and the socket still talks", async () => {
+  it("keeps the game when the resync's start times out and the socket still talks", async () => {
     const clientId = "st-start-talks";
     const bot1 = await openAutoBot(clientId, ["b"]);
     const human = await startGameWithOneRound("user-st7", `${clientId}:b`);
@@ -728,20 +760,25 @@ describe("a bot request that times out on a silent connection", () => {
     const bot2 = await openAutoBot(clientId, ["b"], hangsOnStart);
     await bot2.waitFor((m) => m.type === "start_game_session");
     bot2.ping();
+    await sleep(TEST_REQUEST_TIMEOUT_MS + 200);
+    // The first timeout in the window is a disconnect, talking or not.
+    expect(latestState(human).status).toBe("playing");
+    expect(await listBotIds("standard")).not.toContain(`${clientId}:b`);
 
+    const bot3 = await openAutoBot(clientId, ["b"]);
+    await bot3.waitFor((m) => m.type === "start_game_session");
+    await humanMove(human, "---", 3, 3);
     await human.waitForState(
-      (s) => s.state.status === "finished",
-      TEST_REQUEST_TIMEOUT_MS + 5000,
+      (s) => s.state.history.length >= 4 && s.state.turn === 1,
     );
-    const detail = await waitForGameDetail(human.gameId);
-    expect(detail.botResignCause).toBe("bgs-restart-failed:reattach:timeout");
-    expect(await listBotIds("standard")).toContain(`${clientId}:b`);
+    expect(latestState(human).status).toBe("playing");
 
     human.close();
+    bot3.drop();
     bot2.drop();
   }, 30000);
 
-  it("forfeits when a second silent start timeout comes inside the grace window", async () => {
+  it("forfeits when a second start timeout comes inside the grace window", async () => {
     // The loop guard, now reachable from a start: a hung engine on a quiet
     // socket gets one reconnect cycle, then it is an engine failure.
     const clientId = "st-start-twice";
@@ -874,7 +911,7 @@ describe("a bot request that times out on a silent connection", () => {
     bot2.drop();
   }, 30000);
 
-  it("still forfeits a new game whose first start fails for real", async () => {
+  it("ends a new game whose start fails for real after one reconnect cycle", async () => {
     // The engine never answers the start, and the socket still talks.
     const clientId = "st-first-real";
     const { bot1, human } = await startNewGame(
@@ -884,9 +921,16 @@ describe("a bot request that times out on a silent connection", () => {
     );
     bot1.ping();
 
-    // Ended at the request timeout, well before a grace would end, with the
-    // client still registered: the start failure resigned the bot. No move
-    // was played, so the abort rule records it as aborted (no stored row).
+    // The first timeout in the window is a disconnect, talking or not.
+    await sleep(TEST_REQUEST_TIMEOUT_MS + 200);
+    expect(latestState(human).status).toBe("playing");
+    expect(await listBotIds("standard")).not.toContain(`${clientId}:b`);
+
+    // The client comes back with the same engine: the second start timeout
+    // inside the window resigns the bot, with the client still registered.
+    // No move was played, so the abort rule records it as aborted.
+    const bot2 = await openAutoBot(clientId, ["b"], hangsOnStart);
+    bot2.ping();
     const ended = await human.waitForState(
       (s) => s.state.status === "finished" || s.state.status === "aborted",
       TEST_REQUEST_TIMEOUT_MS + 1500,
@@ -895,6 +939,7 @@ describe("a bot request that times out on a silent connection", () => {
     expect(await listBotIds("standard")).toContain(`${clientId}:b`);
 
     human.close();
+    bot2.drop();
     bot1.drop();
   }, 30000);
 
@@ -1011,7 +1056,7 @@ describe("a bot request that times out on a silent connection", () => {
     bot2.drop();
   }, 30000);
 
-  it("still forfeits a rematch whose first start fails for real", async () => {
+  it("ends a rematch whose start fails for real after one reconnect cycle", async () => {
     // The engine never answers the rematch's start, and the socket still talks.
     const clientId = "st-rematch-real";
     const { bot1, human } = await startRematch(
@@ -1021,9 +1066,16 @@ describe("a bot request that times out on a silent connection", () => {
     );
     bot1.ping();
 
-    // Ended at the request timeout with the client still registered: the
-    // start failure resigned the bot. No move was played, so the abort rule
-    // records it as aborted.
+    // The first timeout in the window is a disconnect, talking or not.
+    await sleep(TEST_REQUEST_TIMEOUT_MS + 200);
+    expect(latestState(human).status).toBe("playing");
+    expect(await listBotIds("standard")).not.toContain(`${clientId}:b`);
+
+    // The client comes back with the same engine: the second start timeout
+    // inside the window resigns the bot, with the client still registered.
+    // No move was played, so the abort rule records it as aborted.
+    const bot2 = await openAutoBot(clientId, ["b"], hangsOnStart);
+    bot2.ping();
     const ended = await human.waitForState(
       (s) => s.state.status === "finished" || s.state.status === "aborted",
       TEST_REQUEST_TIMEOUT_MS + 1500,
@@ -1032,6 +1084,7 @@ describe("a bot request that times out on a silent connection", () => {
     expect(await listBotIds("standard")).toContain(`${clientId}:b`);
 
     human.close();
+    bot2.drop();
     bot1.drop();
   }, 30000);
 });

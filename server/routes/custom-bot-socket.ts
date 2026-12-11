@@ -189,14 +189,6 @@ interface BotSocket {
    */
   superseded: boolean;
   /**
-   * How many frames of any kind (responses, the client's 15 s ping) arrived
-   * on this socket. A request that times out with this count unchanged since
-   * it was sent means the connection is gone, not the engine. A counter, not
-   * a time: the previous response and the next request can share a
-   * millisecond.
-   */
-  inboundFrames: number;
-  /**
    * Fires when an attached socket has been silent for BOT_PING_TIMEOUT_MS.
    * Every inbound frame re-arms it; the close clears it.
    */
@@ -311,58 +303,56 @@ const ownsClientIdMapping = (ctx: WSContext, clientId: string): boolean => {
   );
 };
 
-/** When disconnectIfSilent last fired, per clientId. */
-const lastSilentDisconnectAt = new Map<string, number>();
+/** When disconnectOnTimeout last fired, per clientId. */
+const lastTimeoutDisconnectAt = new Map<string, number>();
 
 /**
- * A request sent on `ctx` timed out (`framesAtSend`: the socket's
- * inboundFrames when it was sent). If nothing at all has arrived on that
- * socket since then (not even the client's 15 s ping), the
- * connection is gone and the server has not seen it close yet: during a
- * network stall the close can come a minute late, or never. Treat it as a
- * close now, so the client's games wait in the disconnect grace for its
- * reattach (which rebuilds them) instead of being forfeited as an engine
- * failure. Returns true when it did. Fires at most once per client per grace
- * window (see below), so a hung engine forfeits after one reconnect cycle.
+ * A request sent on `ctx` timed out. The first such timeout of a client in a
+ * grace window is a connection fault: treat it as a close now, so the
+ * client's games wait in the disconnect grace for its reattach (which
+ * rebuilds them) instead of being forfeited as an engine failure. Returns
+ * true when it did. The second one inside the window is an engine failure,
+ * so a hung engine forfeits after one reconnect cycle.
  *
- * A frame since the request means the connection works and the engine did not
- * answer: that stays an engine failure. Game E56U_8Ds (2026-10-25) was
- * forfeited 10 s into a stall; its client reattached 13 s later.
+ * Why a timeout, and not only a silent socket: a network stall can hold the
+ * server's frames in ONE direction while the client's frames still come in.
+ * Game Ezz1_S6z (2026-12-11, task bcac36bb): the apply_move reached the
+ * client 14.5 s after it was sent, 4.5 s after the 10 s timeout, while the
+ * client's ping came in on time; the old rule ("a frame since the request
+ * means the connection works") forfeited it. Game E56U_8Ds (2026-10-25) was
+ * forfeited 10 s into a stall in both directions; its client reattached 13 s
+ * later. Cost: a hung engine on a working connection now costs one reconnect
+ * of its client (each game of the client is rebuilt once) before it forfeits.
  */
-const disconnectIfSilent = (
+const disconnectOnTimeout = (
   ctx: WSContext,
-  framesAtSend: number,
   requestType: string,
   bgsId: string,
 ): boolean => {
   const socket = getSocketForContext(ctx);
   if (!socket?.clientId || socket.superseded) return false;
-  if (socket.inboundFrames !== framesAtSend) return false;
   if (!ownsClientIdMapping(ctx, socket.clientId)) return false;
 
-  // At most once per client per grace window. A hung engine on a quiet socket
-  // would otherwise loop: disconnect, reattach, the resync's request times
-  // out on the new socket before its first ping (the client starts its 15 s
-  // ping loop at attach), disconnect again - and each cycle rebuilds every
-  // game of the client. The second silent timeout inside the window is an
-  // engine failure, as before. The expiry is a fixed time, the grace length,
-  // not "until the new socket's first frame": the first ping comes at 15 s,
-  // inside the 60 s window, and a fixed time needs no state on the socket.
-  // The record lives outside the socket and pendingGrace, which a reattach
-  // replaces and deletes.
+  // At most once per client per grace window. A hung engine would otherwise
+  // loop: disconnect, reattach, the resync's request times out on the new
+  // socket, disconnect again - and each cycle rebuilds every game of the
+  // client. The second timeout inside the window is an engine failure. The
+  // expiry is a fixed time, the grace length, so it needs no state on the
+  // socket. The record lives outside the socket and pendingGrace, which a
+  // reattach replaces and deletes.
   const now = Date.now();
-  const previous = lastSilentDisconnectAt.get(socket.clientId);
+  const previous = lastTimeoutDisconnectAt.get(socket.clientId);
   if (previous !== undefined && now - previous < BOT_DISCONNECT_GRACE_MS) {
     console.info(
-      "[custom-bot-ws] second silent timeout inside the grace window — an engine failure",
+      "[custom-bot-ws] second request timeout inside the grace window — an engine failure",
       { clientId: socket.clientId, requestType, bgsId },
     );
     return false;
   }
-  lastSilentDisconnectAt.set(socket.clientId, now);
+  lastTimeoutDisconnectAt.set(socket.clientId, now);
 
   console.info(
-    "[custom-bot-ws] request timed out on a silent connection — treating it as a disconnect",
+    "[custom-bot-ws] request timed out — treating it as a disconnect",
     { clientId: socket.clientId, requestType, bgsId },
   );
   disconnectNow(ctx, socket, socket.clientId, 4000, "No response");
@@ -1212,7 +1202,6 @@ export const startBgsSession = async (
   addClientBgsSession(clientId, bgsId);
 
   // Send start_game_session message
-  const framesAtSend = getSocketForContext(ctx)?.inboundFrames ?? 0;
   send(ctx, {
     type: "start_game_session",
     bgsId,
@@ -1273,23 +1262,22 @@ export const startBgsSession = async (
         bgsId,
         clientId,
       });
-      // A silent connection is a disconnect, as for the other requests: the
+      // A first timeout is a disconnect, as for the other requests: the
       // grace starts, every caller's resignBotOnFailure stands down while the
       // client is in it, and the reattach's resync starts the session again
       // (game cH9viVbp, 2026-11-26: the start reply was lost in a network
       // stall and the bot client reattached 47 s later). No reattach: the
       // grace expiry ends the game (aborted when no move was played).
-      const silent = disconnectIfSilent(
+      const disconnected = disconnectOnTimeout(
         ctx,
-        framesAtSend,
         "start_game_session",
         bgsId,
       );
       reject(
         new BgsStartFailure(
           "timeout",
-          silent
-            ? "start_game_session timeout on a silent connection"
+          disconnected
+            ? "start_game_session timeout, treated as a disconnect"
             : "start_game_session timeout",
         ),
       );
@@ -1494,7 +1482,6 @@ export const requestEvaluation = async (
   }
 
   // Send evaluate_position message
-  const framesAtSend = getSocketForContext(ctx)?.inboundFrames ?? 0;
   send(ctx, {
     type: "evaluate_position",
     bgsId,
@@ -1506,16 +1493,11 @@ export const requestEvaluation = async (
     const timeoutId = setTimeout(() => {
       pendingResolvers.delete(bgsId);
       clearPendingRequest(bgsId);
-      const silent = disconnectIfSilent(
-        ctx,
-        framesAtSend,
-        "evaluate_position",
-        bgsId,
-      );
+      const disconnected = disconnectOnTimeout(ctx, "evaluate_position", bgsId);
       reject(
         new Error(
-          silent
-            ? "evaluate_position timeout on a silent connection"
+          disconnected
+            ? "evaluate_position timeout, treated as a disconnect"
             : "evaluate_position timeout",
         ),
       );
@@ -1576,7 +1558,6 @@ export const applyBgsMove = async (
   }
 
   // Send apply_move message
-  const framesAtSend = getSocketForContext(ctx)?.inboundFrames ?? 0;
   send(ctx, {
     type: "apply_move",
     bgsId,
@@ -1589,11 +1570,11 @@ export const applyBgsMove = async (
     const timeoutId = setTimeout(() => {
       pendingResolvers.delete(bgsId);
       clearPendingRequest(bgsId);
-      const silent = disconnectIfSilent(ctx, framesAtSend, "apply_move", bgsId);
+      const disconnected = disconnectOnTimeout(ctx, "apply_move", bgsId);
       reject(
         new Error(
-          silent
-            ? "apply_move timeout on a silent connection"
+          disconnected
+            ? "apply_move timeout, treated as a disconnect"
             : "apply_move timeout",
         ),
       );
@@ -1992,7 +1973,6 @@ export const registerCustomBotSocketRoute = (app: Hono): typeof websocket => {
             attached: false,
             unexpectedMessageCount: 0,
             superseded: false,
-            inboundFrames: 0,
             livenessTimer: null,
             sendsHeartbeat: false,
           };
@@ -2019,7 +1999,6 @@ export const registerCustomBotSocketRoute = (app: Hono): typeof websocket => {
             return;
           }
 
-          socket.inboundFrames += 1;
           // A throw here would end the whole process (Bun exits on an
           // uncaught error in a socket handler), so it ends this socket only.
           try {
