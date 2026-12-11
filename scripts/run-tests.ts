@@ -21,6 +21,9 @@
  *
  * Paths are resolved against the current directory, as they were before.
  */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { StartedTestContainer } from "testcontainers";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -135,8 +138,11 @@ async function startSharedPostgres(): Promise<{
 }
 
 /**
- * How many test files run at the same time. Each file has its own process and
- * its own database, so files do not share state.
+ * How many test files run at the same time. Each file has its own process, its
+ * own database and its own TMPDIR (runOne), so files do not share state. The
+ * TMPDIR matters for state a server keeps in a file: the drain sentinel
+ * (server/games/drain.ts) once paused the games of a file that ran beside the
+ * drain test (board task 04117f98).
  *
  * One file at a time, the suite took 468 s on auntie-2 (2026-12-03) and about
  * 290 s in the CI test step. Most files spend their time waiting (sockets,
@@ -221,16 +227,29 @@ async function runTests() {
   // files that run at the same time does not mix.
   const runOne = async (file: string) => {
     const fileStartedAt = performance.now();
-    const proc = Bun.spawn([process.execPath, "test", file], {
-      stdout: "pipe",
-      stderr: "pipe",
-      env: { ...process.env, [SHARED_PG_URL_ENV]: shared.adminUrl },
-    });
-    const [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-    ]);
-    const exitCode = await proc.exited;
+    // A temp directory of its own, made empty and removed after the file.
+    const fileTmp = mkdtempSync(join(tmpdir(), "wallgame-test-"));
+    let stdout: string;
+    let stderr: string;
+    let exitCode: number;
+    try {
+      const proc = Bun.spawn([process.execPath, "test", file], {
+        stdout: "pipe",
+        stderr: "pipe",
+        env: {
+          ...process.env,
+          [SHARED_PG_URL_ENV]: shared.adminUrl,
+          TMPDIR: fileTmp,
+        },
+      });
+      [stdout, stderr] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+      ]);
+      exitCode = await proc.exited;
+    } finally {
+      rmSync(fileTmp, { recursive: true, force: true });
+    }
     const elapsedMs = performance.now() - fileStartedAt;
     fileTimes.push({ file, ms: elapsedMs });
     collectDbTimings(dbTimings, stdout);

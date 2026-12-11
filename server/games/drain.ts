@@ -28,12 +28,22 @@
  */
 
 import { statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * The sentinel. Inside the container, not in the repo working tree: the flag
  * belongs to one running machine, and a restart must forget it.
+ *
+ * It is in the process's temp directory: /tmp/wallgame-drain in production,
+ * where TMPDIR is not set (the VPS runbook touches that path and then reads
+ * /api/games/drain, so a path that differed would show "not draining" and
+ * stop the deploy, not end games). The test runner gives each test file its
+ * own TMPDIR, so the drain test cannot pause the games of the files that run
+ * beside it, of another test run, or of a dev server on the same machine
+ * (board task 04117f98).
  */
-export const DRAIN_SENTINEL_PATH = "/tmp/wallgame-drain";
+export const DRAIN_SENTINEL_PATH = join(tmpdir(), "wallgame-drain");
 
 /**
  * How long a drain lasts, counted from the last touch of the sentinel.
