@@ -141,6 +141,7 @@ interface ClientInternals {
   sessionRoutes: Map<string, string>;
   ws: WebSocket | null;
   pongReceived: boolean;
+  state: string;
   startEngines(): Promise<void>;
   startPingLoop(): void;
 }
@@ -209,9 +210,8 @@ const until = async (
 
 /**
  * The client's keepalive frame, which a live official client sends every 30 s
- * (its ping loop is off here). Since task 43d8c5ae the server treats a request
- * timeout with no frame at all since the send as a lost connection; these
- * cases are about a live connection whose ENGINE holds the reply.
+ * (its ping loop is off here), so these cases keep the frame order of a live
+ * connection whose ENGINE holds the reply.
  */
 const keepalive = async (): Promise<void> => {
   const internals = client as unknown as ClientInternals;
@@ -219,6 +219,28 @@ const keepalive = async (): Promise<void> => {
   internals.ws?.send(JSON.stringify({ type: "ping" }));
   // The pong proves the server has counted the frame.
   await until("keepalive answered", () => internals.pongReceived);
+};
+
+/**
+ * Since task bcac36bb (game Ezz1_S6z) the first request timeout of a client
+ * in a 60 s window is a disconnect even on a live connection; a later one in
+ * the window stays an engine failure (tests/integration/bot-12 tests that
+ * rule). The window outlives a case: useRealTimers puts Date.now back, so the
+ * record from one case can still be inside its 60 s in the next. A case here
+ * is about the request deadline, not that rule, so after a timeout it only
+ * waits for the client's reattach when the rule fired, and later cases find
+ * the client attached either way. Call it while fake timers are on.
+ */
+const reattachIfDisconnected = async (): Promise<void> => {
+  await flushIo();
+  if (isBotClientConnected(BOT_ID)) return;
+  const internals = client as unknown as ClientInternals;
+  await until("server sees the disconnect", () => isBotClientInGrace(BOT_ID));
+  await until("client sees the close", () => internals.state !== "attached");
+  timers.advanceTimersByTime(5_000);
+  await until("same BotClient replacement attach", () =>
+    isBotClientConnected(BOT_ID),
+  );
 };
 
 async function start(id: string): Promise<void> {
@@ -338,7 +360,7 @@ describe("real BGS request deadlines with client FIFO", () => {
           bgsId: id,
           expectedPly: 0,
         });
-        await flushIo();
+        await reattachIfDisconnected();
       }
       expect(getBgs(id)?.pendingRequest).toBeNull();
     });
