@@ -197,26 +197,39 @@ export interface StoredItem {
 }
 
 /**
+ * The item states C84 counts (store.mjs ITEM_STATES): in review
+ * ("finished"), approved, posting, post-failed and posted. A draft is not
+ * yet a video, and a discarded one never posts (VR1 review B1, cycle 14).
+ */
+const RECENT_STATES = [
+  "finished",
+  "approved",
+  "posting",
+  "post-failed",
+  "posted",
+];
+
+/**
  * The endings of the video items of the last REPEAT_DAYS days (C84: posted,
- * approved or in review): every item not discarded and not posted, and the
- * posted ones whose first post is less than REPEAT_DAYS days before `now`.
- * Board facts only (gameEnding needs no engine).
+ * approved or in review): a posted item for REPEAT_DAYS days from its first
+ * post, any other counted state when its last change is that recent. Board
+ * facts only (gameEnding needs no engine).
  */
 export const recentEndings = (
   items: StoredItem[],
   now: number,
 ): RecentEnding[] =>
   items.flatMap((item) => {
-    if (item.state === "discarded") return [];
+    if (!RECENT_STATES.includes(item.state)) return [];
     if (!(item.candidate.result as GameResult | undefined)?.reason) return [];
-    if (item.state === "posted") {
-      const times = Object.values(item.posts ?? {}).flatMap((p) =>
-        p?.ok && p.at ? [Date.parse(p.at)] : [],
-      );
-      const postedAt =
-        times.length > 0 ? Math.min(...times) : Date.parse(item.updatedAt);
-      if (now - postedAt >= REPEAT_DAYS * 86_400_000) return [];
-    }
+    const times = Object.values(item.posts ?? {}).flatMap((p) =>
+      p?.ok && p.at ? [Date.parse(p.at)] : [],
+    );
+    const since =
+      item.state === "posted" && times.length > 0
+        ? Math.min(...times)
+        : Date.parse(item.updatedAt);
+    if (now - since >= REPEAT_DAYS * 86_400_000) return [];
     const facts = gameFacts(asGame(item.candidate), null, null, null);
     return [
       {

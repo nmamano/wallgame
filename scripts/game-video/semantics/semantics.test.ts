@@ -2209,10 +2209,15 @@ describe("cycle 14: REPEAT names a recent video with the same-looking ending (Wa
 describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)", () => {
   const { game } = loadFixture("lab-2026-12-06-15");
   const now = Date.parse("2026-12-11T11:35:00Z");
-  const item = (id: string, state: string, postedAt?: string): StoredItem => ({
+  const item = (
+    id: string,
+    state: string,
+    postedAt?: string,
+    updatedAt = "2026-12-10T00:00:00Z",
+  ): StoredItem => ({
     id,
     state,
-    updatedAt: "2026-12-01T00:00:00Z",
+    updatedAt,
     candidate: { ...game, gameId: id, movesCount: game.moves.length },
     ...(postedAt && {
       posts: {
@@ -2223,17 +2228,24 @@ describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)
     }),
   });
 
-  test("queue items count; a discarded item does not; a posted item counts for 5 days from its first post", () => {
+  test("in review, approved and posted items count; a draft or discarded item does not; each for 5 days (VR1 B1)", () => {
     const r = recentEndings(
       [
         item("in-review", "finished"),
+        item("approved", "approved"),
+        item("old-review", "finished", undefined, "2026-12-05T11:00:00Z"),
+        item("draft", "draft"),
         item("dropped", "discarded"),
         item("posted-4d", "posted", "2026-12-07T12:00:00Z"),
         item("posted-6d", "posted", "2026-12-05T11:00:00Z"),
       ],
       now,
     );
-    expect(r.map((x) => x.itemId)).toEqual(["in-review", "posted-4d"]);
+    expect(r.map((x) => x.itemId)).toEqual([
+      "in-review",
+      "approved",
+      "posted-4d",
+    ]);
     expect(r[0]).toMatchObject({
       ending: { kind: "start-trap", cell: "a1", loserWalk: 2 },
       boardWidth: 8,
