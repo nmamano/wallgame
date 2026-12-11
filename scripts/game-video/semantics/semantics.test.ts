@@ -16,6 +16,7 @@ import {
   type SemanticGame,
 } from "./facts";
 import { deepCommand } from "./deep-check";
+import { recentEndings, type StoredItem } from "./game-semantics";
 import type { ForcedWin } from "./forced-win";
 import type { SeatKind } from "../daily-candidates";
 import type { ConfigFile } from "../../../official-custom-bot-client/src/config-schema";
@@ -36,6 +37,9 @@ import {
   PUZZLE_RISK_AFTER,
   pickMarkLine,
   endingWords,
+  cornerEnding,
+  sameEnding,
+  type RecentEnding,
   pickMarks,
   puzzleGate,
   puzzlePlies,
@@ -1841,6 +1845,7 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
       twoHumans: true,
       puzzles: null,
       ending: { kind: "run-trap", cell: "h5", loserWalk: 2 },
+      repeats: null,
     });
     expect(pickMarkLine(m)).toBe(
       "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C90); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); puzzle: not searched (--forced)",
@@ -2107,5 +2112,132 @@ describe("cycle 13: the ending kind in the pick marks (Wall Game PM, 2026-12-08)
     expect(
       endingOf("AGrQGHWG", { result: { reason: "draw-agreement" } }),
     ).toEqual({ kind: "other", cell: null, loserWalk: null });
+  });
+});
+
+describe("cycle 14: REPEAT names a recent video with the same-looking ending (Wall Game PM, 2026-12-10)", () => {
+  const facts = (id: string) => {
+    const { game, engine } = JSON.parse(
+      readFileSync(new URL(`fixtures/${id}.json`, import.meta.url), "utf8"),
+    ) as { game: SemanticGame; engine: EngineData | null };
+    return gameFacts(game, engine, null, null);
+  };
+  const recentOf = (id: string, itemId: string, gameId = id): RecentEnding => {
+    const f = facts(id);
+    return {
+      gameId,
+      itemId,
+      ending: pickMarks(f, labelGame(f)).ending,
+      boardWidth: f.game.boardWidth,
+      boardHeight: f.game.boardHeight,
+    };
+  };
+  const marksWith = (id: string, recent: RecentEnding[] | null) => {
+    const f = facts(id);
+    return pickMarks(f, labelGame(f), recent);
+  };
+
+  test("a corner is the 2x2 block at each corner of the board, on 8x8 and on 6x6", () => {
+    const at = (cell: string) => ({
+      kind: "start-trap" as const,
+      cell,
+      loserWalk: 5,
+    });
+    expect(cornerEnding(at("a1"), 8, 8)).toBe(true);
+    expect(cornerEnding(at("g1"), 8, 8)).toBe(true);
+    expect(cornerEnding(at("h3"), 8, 8)).toBe(false);
+    expect(cornerEnding(at("e5"), 8, 8)).toBe(false);
+    expect(cornerEnding(at("e5"), 6, 6)).toBe(true);
+    expect(
+      cornerEnding({ kind: "resignation", cell: null, loserWalk: null }, 8, 8),
+    ).toBe(false);
+  });
+
+  test("the same kind, photo finish and corner is a REPEAT (lab-2026-12-06-15, start-trap a1 walk 2, against itself as another game)", () => {
+    const m = marksWith("lab-2026-12-06-15", [
+      recentOf("lab-2026-12-06-15", "v-2026-12-04-1", "twinGame"),
+    ]);
+    expect(m.repeats).toEqual([
+      { gameId: "twinGame", itemId: "v-2026-12-04-1" },
+    ]);
+    expect(pickMarkLine(m)).toContain(
+      "ending: start-trap at a1, photo finish (the loser's walk 2), REPEAT of twinGame (v-2026-12-04-1) (C84)",
+    );
+  });
+
+  test("the same kind and corner without the photo finish is no REPEAT (_T3d_YPz: start-trap a1, walk 6)", () => {
+    const m = marksWith("lab-2026-12-06-15", [
+      recentOf("_T3d_YPz", "v-2026-11-20-1"),
+    ]);
+    expect(m.repeats).toEqual([]);
+    expect(pickMarkLine(m)).not.toContain("REPEAT");
+  });
+
+  test("two run-traps away from the corners repeat (3itYGlon d1 after KqbeyXIF h3, as at its pick)", () => {
+    expect(
+      marksWith("3itYGlon", [recentOf("KqbeyXIF", "v-2026-11-25-3")]).repeats,
+    ).toEqual([{ gameId: "KqbeyXIF", itemId: "v-2026-11-25-3" }]);
+  });
+
+  test("a game is no REPEAT of its own item, and no list means no REPEAT part", () => {
+    expect(
+      marksWith("3itYGlon", [recentOf("3itYGlon", "v-2026-12-03-1")]).repeats,
+    ).toEqual([]);
+    const m = marksWith("3itYGlon", null);
+    expect(m.repeats).toBeNull();
+    expect(pickMarkLine(m)).not.toContain("REPEAT");
+  });
+
+  test("sameEnding reads each board's own size", () => {
+    const e = { kind: "start-trap" as const, cell: "e5", loserWalk: 4 };
+    const f = { kind: "start-trap" as const, cell: "a1", loserWalk: 4 };
+    expect(
+      sameEnding(e, { boardWidth: 6, boardHeight: 6 }, f, {
+        boardWidth: 8,
+        boardHeight: 8,
+      }),
+    ).toBe(true);
+    expect(
+      sameEnding(e, { boardWidth: 8, boardHeight: 8 }, f, {
+        boardWidth: 8,
+        boardHeight: 8,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)", () => {
+  const { game } = loadFixture("lab-2026-12-06-15");
+  const now = Date.parse("2026-12-11T11:35:00Z");
+  const item = (id: string, state: string, postedAt?: string): StoredItem => ({
+    id,
+    state,
+    updatedAt: "2026-12-01T00:00:00Z",
+    candidate: { ...game, gameId: id, movesCount: game.moves.length },
+    ...(postedAt && {
+      posts: {
+        youtube: { ok: true, at: postedAt },
+        tiktok: { ok: true, at: "2026-12-10T12:00:00Z" },
+        x: null,
+      },
+    }),
+  });
+
+  test("queue items count; a discarded item does not; a posted item counts for 5 days from its first post", () => {
+    const r = recentEndings(
+      [
+        item("in-review", "finished"),
+        item("dropped", "discarded"),
+        item("posted-4d", "posted", "2026-12-07T12:00:00Z"),
+        item("posted-6d", "posted", "2026-12-05T11:00:00Z"),
+      ],
+      now,
+    );
+    expect(r.map((x) => x.itemId)).toEqual(["in-review", "posted-4d"]);
+    expect(r[0]).toMatchObject({
+      ending: { kind: "start-trap", cell: "a1", loserWalk: 2 },
+      boardWidth: 8,
+      boardHeight: 8,
+    });
   });
 });

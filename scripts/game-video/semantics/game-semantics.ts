@@ -5,6 +5,7 @@
  *   bun scripts/game-video/semantics/game-semantics.ts \
  *     (--item ITEM.json | --candidates DAY.json [--game ID ...]) \
  *     --out DIR [--engine] [--deep] [--vision] [--sentences]
+ *     [--recent-items ITEMS_DIR]
  *
  * THE GAMES COME FROM FILES THE DAILY JOB ALREADY WROTE: a daily item
  * (items/<id>.json, its `candidate`) or a candidates day file (its `ranked`
@@ -47,6 +48,10 @@
  * --sentences asks a model for one sentence per move (sentences.ts) and
  * checks each against the move's facts.
  *
+ * --recent-items ITEMS_DIR (the app's daily/items) gives the pick marks the
+ * endings of the video items of the last 5 days (recentEndings, C84): a game
+ * whose ending looks the same (sentences.ts sameEnding) gets "REPEAT of ...".
+ *
  * Writes DIR/<game>.semantics.json (everything) and DIR/<game>.md (the short
  * table for a person).
  */
@@ -87,6 +92,9 @@ import {
   paceLine,
   pickMarkLine,
   pickMarks,
+  gameEnding,
+  REPEAT_DAYS,
+  type RecentEnding,
   puzzlePlies,
   seatColorsOf,
   renderTable,
@@ -107,6 +115,8 @@ interface Args {
   forcedList: boolean;
   sentences: boolean;
   vision: boolean;
+  /** The app's daily/items folder: the pick marks name REPEAT endings. */
+  recentItems?: string;
 }
 
 const parseArgs = (argv: string[]): Args => {
@@ -138,6 +148,7 @@ const parseArgs = (argv: string[]): Args => {
     forcedList: argv.includes("--forced-list"),
     sentences: argv.includes("--sentences"),
     vision: argv.includes("--vision"),
+    recentItems: value("recent-items"),
   };
   if (!args.item === !args.candidates) {
     throw new Error("give exactly one of --item or --candidates");
@@ -175,6 +186,56 @@ const asGame = (c: StoredCandidate): SemanticGame => ({
   result: c.result,
   ...(c.source === "lab" && { source: "lab" as const }),
 });
+
+/** A stored video item, as recentEndings reads it (the app's daily/items). */
+export interface StoredItem {
+  id: string;
+  state: string;
+  updatedAt: string;
+  candidate: StoredCandidate;
+  posts?: Record<string, { ok?: boolean; at?: string } | null>;
+}
+
+/**
+ * The endings of the video items of the last REPEAT_DAYS days (C84: posted,
+ * approved or in review): every item not discarded and not posted, and the
+ * posted ones whose first post is less than REPEAT_DAYS days before `now`.
+ * Board facts only (gameEnding needs no engine).
+ */
+export const recentEndings = (
+  items: StoredItem[],
+  now: number,
+): RecentEnding[] =>
+  items.flatMap((item) => {
+    if (item.state === "discarded") return [];
+    if (!(item.candidate.result as GameResult | undefined)?.reason) return [];
+    if (item.state === "posted") {
+      const times = Object.values(item.posts ?? {}).flatMap((p) =>
+        p?.ok && p.at ? [Date.parse(p.at)] : [],
+      );
+      const postedAt =
+        times.length > 0 ? Math.min(...times) : Date.parse(item.updatedAt);
+      if (now - postedAt >= REPEAT_DAYS * 86_400_000) return [];
+    }
+    const facts = gameFacts(asGame(item.candidate), null, null, null);
+    return [
+      {
+        gameId: item.candidate.gameId,
+        itemId: item.id,
+        ending: gameEnding(facts, labelGame(facts)),
+        boardWidth: item.candidate.boardWidth,
+        boardHeight: item.candidate.boardHeight,
+      },
+    ];
+  });
+
+const readRecent = (dir: string): RecentEnding[] =>
+  recentEndings(
+    readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as StoredItem),
+    Date.now(),
+  );
 
 const readGames = (args: Args): ReadGame[] => {
   const read = (stored: StoredCandidate) => {
@@ -384,6 +445,7 @@ const main = async () => {
       read.map((r) => r.game),
       args.out,
     );
+  const recent = args.recentItems ? readRecent(args.recentItems) : null;
   for (const { game, stored } of read) {
     const engine = readJson<EngineData>(
       join(args.out, `${game.gameId}.engine.json`),
@@ -408,7 +470,7 @@ const main = async () => {
       shootTiles(candidate, tiles);
       semantics.seen = checkSeen(semantics, tiles);
     }
-    const marks = pickMarks(facts, labels);
+    const marks = pickMarks(facts, labels, recent);
     writeFileSync(
       join(args.out, `${game.gameId}.semantics.json`),
       // With its report line: crew.mjs facts and pick print it (pick-marks.mjs).
@@ -418,7 +480,10 @@ const main = async () => {
         1,
       ),
     );
-    writeFileSync(join(args.out, `${game.gameId}.md`), renderTable(semantics));
+    writeFileSync(
+      join(args.out, `${game.gameId}.md`),
+      renderTable(semantics, marks),
+    );
     const counts = new Map<string, number>();
     for (const p of labels.plies)
       counts.set(p.label, (counts.get(p.label) ?? 0) + 1);

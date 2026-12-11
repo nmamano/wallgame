@@ -1024,15 +1024,62 @@ export const gameEnding = (facts: GameFacts, labels: GameLabels): Ending => {
   return { kind, cell: won.targetTo, loserWalk: walk };
 };
 
+/** The loser was one turn short at the end (its walk THREAT_WALK or less). */
+export const photoFinish = (e: Ending): boolean =>
+  e.loserWalk !== null && e.loserWalk <= THREAT_WALK;
+
 /** The ending in words for the pick marks line. */
 export const endingWords = (e: Ending): string => {
   const at = e.cell === null ? "" : ` at ${e.cell}`;
-  const photo =
-    e.loserWalk !== null && e.loserWalk <= THREAT_WALK
-      ? `, photo finish (the loser's walk ${e.loserWalk})`
-      : "";
+  const photo = photoFinish(e)
+    ? `, photo finish (the loser's walk ${e.loserWalk})`
+    : "";
   return `ending: ${e.kind}${at}${photo}`;
 };
+
+/**
+ * C84: a twin is a video posted, approved or in review in the last 5 days.
+ * The REPEAT mark compares endings over the same window.
+ */
+export const REPEAT_DAYS = 5;
+
+/** The ending of a video item of the last REPEAT_DAYS days. */
+export interface RecentEnding {
+  gameId: string;
+  itemId: string;
+  ending: Ending;
+  boardWidth: number;
+  boardHeight: number;
+}
+
+/**
+ * The ending's cell is in a 2x2 block at a corner of its board (8x8 or 6x6):
+ * a mouse caught in its corner looks the same at a1 and at g1.
+ */
+export const cornerEnding = (e: Ending, width: number, height: number) => {
+  if (e.cell === null) return false;
+  const x = e.cell.charCodeAt(0) - "a".charCodeAt(0);
+  const y = Number(e.cell.slice(1)) - 1;
+  return Math.min(x, width - 1 - x) <= 1 && Math.min(y, height - 1 - y) <= 1;
+};
+
+/**
+ * Two endings a viewer sees as the same (cycle 14, Wall Game PM 2026-12-10:
+ * the kind alone matched a recent video in 11 of 13 PASS games on 12-08):
+ * the same kind, both or neither a photo finish, and both or neither in a
+ * corner. Measured 2026-12-11 on the PASS games of 12-01..12-10: 11 of 38
+ * (29%), against 28 of 38 (74%) for the kind alone over 7 days.
+ */
+export const sameEnding = (
+  a: Ending,
+  aSize: { boardWidth: number; boardHeight: number },
+  b: Ending,
+  bSize: { boardWidth: number; boardHeight: number },
+) =>
+  a.kind === b.kind &&
+  photoFinish(a) === photoFinish(b) &&
+  cornerEnding(a, aSize.boardWidth, aSize.boardHeight) ===
+    cornerEnding(b, bSize.boardWidth, bSize.boardHeight);
 
 /**
  * The known pick rules a game fails before any script work (cycle 10, the
@@ -1077,9 +1124,19 @@ export interface PickMarks {
    * it with the endings of recent videos (C84 twins).
    */
   ending: Ending;
+  /**
+   * Cycle 14: the recent video items whose ending looks the same
+   * (sameEnding). INFO, for the C84 twin check at the pick; null when the
+   * scan had no list of recent items (--recent-items).
+   */
+  repeats: { gameId: string; itemId: string }[] | null;
 }
 
-export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
+export const pickMarks = (
+  facts: GameFacts,
+  labels: GameLabels,
+  recent: RecentEnding[] | null = null,
+): PickMarks => {
   const n = facts.game.moves.length;
   const winner = facts.winner;
   const winnerHuhAtEnd =
@@ -1105,6 +1162,7 @@ export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
             return gate.known && gate.pass;
           })
           .map((f) => f.ply);
+  const ending = gameEnding(facts, labels);
   const walkAways = labels.plies
     .filter((l) => l.huh?.kind === "walk-away")
     .map((l) => l.ply);
@@ -1121,7 +1179,17 @@ export const pickMarks = (facts: GameFacts, labels: GameLabels): PickMarks => {
     freeWins,
     twoHumans,
     puzzles,
-    ending: gameEnding(facts, labels),
+    ending,
+    repeats:
+      recent === null
+        ? null
+        : recent
+            .filter(
+              (r) =>
+                r.gameId !== facts.game.gameId &&
+                sameEnding(ending, facts.game, r.ending, r),
+            )
+            .map((r) => ({ gameId: r.gameId, itemId: r.itemId })),
   };
 };
 
@@ -1151,20 +1219,28 @@ export const pickMarkLine = (m: PickMarks): string => {
   ]
     .map((x) => `; ${x}`)
     .join("");
+  const repeat =
+    m.repeats === null || m.repeats.length === 0
+      ? ""
+      : `, REPEAT of ${m.repeats.map((r) => `${r.gameId} (${r.itemId})`).join(", ")} (C84)`;
   const puzzle =
     m.puzzles === null
       ? "not searched (--forced)"
       : m.puzzles.length === 0
         ? "none passes (C87)"
         : `ply ${m.puzzles.join(", ")} passes (C87)`;
-  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}; puzzle: ${puzzle}`;
+  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}${repeat}; puzzle: ${puzzle}`;
 };
 
 const seenCell = (x: PlySeen | undefined) =>
   x === undefined ? "?" : `${x.seen ? "seen" : "NOT seen"}: ${x.reason}`;
 
 /** The short file for a person: the moves that mean something, then the rest. */
-export const renderTable = (s: GameSemantics): string => {
+export const renderTable = (
+  s: GameSemantics,
+  /** The scan's marks (with REPEAT when it had --recent-items). */
+  marks: PickMarks = pickMarks(s.facts, s.labels),
+): string => {
   const { game } = s.facts;
   const names = namesOf(s.facts);
   const result = s.facts.winner
@@ -1183,7 +1259,7 @@ export const renderTable = (s: GameSemantics): string => {
     "",
     forcedWinLine(s.facts, seatColorsOf(s.facts.game)),
     "",
-    pickMarkLine(pickMarks(s.facts, s.labels)),
+    pickMarkLine(marks),
     "",
     `${game.source === "lab" ? "LAB game (our bots on the 4090, not on wallgame.io: no game page)" : `https://wallgame.io/game/${game.gameId}`}  ·  engine: ${s.facts.engineBotId ?? "none"}  ·  move = wallgame.io's move list (N. first player, N... second player); ply = 0-based turn`,
     "",
