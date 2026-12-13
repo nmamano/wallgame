@@ -92,6 +92,7 @@ import {
   paceLine,
   pickMarkLine,
   pickMarks,
+  marksOut,
   gameEnding,
   REPEAT_DAYS,
   type RecentEnding,
@@ -488,7 +489,10 @@ const main = async () => {
       join(args.out, `${game.gameId}.semantics.json`),
       // With its report line: crew.mjs facts and pick print it (pick-marks.mjs).
       JSON.stringify(
-        { ...semantics, marks: { ...marks, line: pickMarkLine(marks) } },
+        {
+          ...semantics,
+          marks: { ...marks, out: marksOut(marks), line: pickMarkLine(marks) },
+        },
         null,
         1,
       ),

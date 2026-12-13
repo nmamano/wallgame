@@ -41,8 +41,13 @@ export const pickMarksOf = (gameId, dir = SEMANTICS_DIR) => {
     return {
       line: marks.line,
       day: d.slice("rank-".length),
-      // Only the C83 (2) end is an OUT; two humans, free wins and walk-aways are information.
-      out: (marks.winnerHuhAtEnd?.length ?? 0) > 0,
+      // The scan writes `out` (sentences.ts marksOut: the C83 (2) end or a
+      // free win ignored, C100). A file from before 2026-12-13 has no `out`:
+      // the same two rules from its fields. Walk-aways and two humans are information.
+      out:
+        marks.out ??
+        ((marks.winnerHuhAtEnd?.length ?? 0) > 0 ||
+          (marks.freeWins?.length ?? 0) > 0),
     };
   }
   return null;

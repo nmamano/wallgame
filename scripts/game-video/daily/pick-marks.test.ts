@@ -37,6 +37,23 @@ describe("pick marks in crew.mjs facts and pick (Wall Game PM, 2026-12-04)", () 
     expect(pickMarksLine("Dm_9w-6c", dir)).toEndWith("[ranking of 2026-11-30]");
   });
 
+  test("C100: a free win ignored is OUT, from the scan's out or, in an older file, from freeWins", () => {
+    const dir = TEST_TMP.dir("marks-");
+    day(dir, "2026-12-13", "yZ87-hUg", {
+      winnerHuhAtEnd: [],
+      freeWins: [9, 11],
+      out: true,
+      line: "Pick marks: OUT: a free win ignored at 9, 11 (C100); puzzle: none passes (C87)",
+    });
+    day(dir, "2026-11-28", "mQNu6AvL", {
+      winnerHuhAtEnd: [],
+      freeWins: [13],
+      line: "Pick marks: no rule fails; a free win ignored at 13 (C90); puzzle: none passes (C87)",
+    });
+    expect(pickMarksOf("yZ87-hUg", dir)?.out).toBe(true);
+    expect(pickMarksOf("mQNu6AvL", dir)?.out).toBe(true);
+  });
+
   test("a game no ranking scanned says not known, never no rule fails", () => {
     const dir = TEST_TMP.dir("marks-");
     day(dir, "2026-12-01", "other123", {

@@ -1102,7 +1102,9 @@ export interface PickMarks {
   /**
    * The plies where the mover could capture this turn and did not (a cat
    * within THREAT_WALK of the mouse), whatever the engine says (the
-   * Director, 2026-12-04, mQNu6AvL 13). INFO.
+   * Director, 2026-12-04, mQNu6AvL 13). Any: OUT (C100, Nil 2026-12-13 on
+   * yZ87-hUg: "blue had win and didn't take it and a viewer new to the game
+   * will be confused"), whoever skips it, named or not.
    */
   freeWins: number[];
   /**
@@ -1193,6 +1195,13 @@ export const pickMarks = (
   };
 };
 
+/**
+ * A known pick rule fails: the winner's shown huh near the end (C83) or a
+ * free win ignored (C100). The Director drops such a game before any script.
+ */
+export const marksOut = (m: PickMarks): boolean =>
+  m.winnerHuhAtEnd.length > 0 || m.freeWins.length > 0;
+
 /** The marks in one line for the report and the CLI. */
 export const pickMarkLine = (m: PickMarks): string => {
   const out = [
@@ -1201,11 +1210,11 @@ export const pickMarkLine = (m: PickMarks): string => {
           `the winner's shown huh at ${m.winnerHuhAtEnd.join(", ")}, near the end (C83)`,
         ]
       : []),
+    ...(m.freeWins.length > 0
+      ? [`a free win ignored at ${m.freeWins.join(", ")} (C100)`]
+      : []),
   ];
   const info = [
-    ...(m.freeWins.length > 0
-      ? [`a free win ignored at ${m.freeWins.join(", ")} (C90)`]
-      : []),
     ...(m.walkAways.length > 0
       ? [
           `a cat walks away from the mouse at ${m.walkAways.join(", ")}: the story must name it (C90)`,

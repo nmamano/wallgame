@@ -36,6 +36,7 @@ import {
   missedWinLine,
   PUZZLE_RISK_AFTER,
   pickMarkLine,
+  marksOut,
   endingWords,
   cornerEnding,
   sameEnding,
@@ -1848,7 +1849,7 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
       repeats: null,
     });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C90); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); puzzle: not searched (--forced)",
+      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C100); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); puzzle: not searched (--forced)",
     );
   });
 
@@ -1967,7 +1968,7 @@ describe("C90: a cat that walks away from the mouse is a shown huh, and an INFO 
     expect(isBoardMoment(l.plies[34])).toBe(true);
   });
 
-  test("the marks name it as INFO (never OUT) and the free win at 34; the puzzle at 23 passes", () => {
+  test("the walk-away is INFO; the free win at 34 is OUT (C100); the puzzle at 23 passes", () => {
     const { game, engine, forced } = loadFixture("3itYGlon");
     const facts = gameFacts(game, engine, null, forced!);
     const m = pickMarks(facts, labelGame(facts));
@@ -1978,8 +1979,12 @@ describe("C90: a cat that walks away from the mouse is a shown huh, and an INFO 
       puzzles: [23],
     });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: no rule fails; a free win ignored at 34 (C90); a cat walks away from the mouse at 34, 36: the story must name it (C90); ending: run-trap at d1; puzzle: ply 23 passes (C87)",
+      "Pick marks: OUT: a free win ignored at 34 (C100); a cat walks away from the mouse at 34, 36: the story must name it (C90); ending: run-trap at d1; puzzle: ply 23 passes (C87)",
     );
+    // C100 (Nil, 2026-12-13): the free win puts the game out; the walk-away
+    // alone stays information.
+    expect(marksOut(m)).toBe(true);
+    expect(marksOut({ ...m, freeWins: [] })).toBe(false);
   });
 
   test("a missed capture at walk 1 stays missed-capture (the C83 end), not walk-away", () => {
