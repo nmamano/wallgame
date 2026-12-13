@@ -25,6 +25,11 @@ import {
   requirePawnCell,
 } from "../../shared/domain/pawns";
 import {
+  walkDots,
+  type WalkLine,
+  type WalkPoint,
+} from "../../shared/domain/walk-animation";
+import {
   cellToStandardNotation,
   moveFromStandardNotation,
 } from "../../shared/domain/standard-notation";
@@ -153,6 +158,18 @@ export const videoWalk = <P>(
   cells: path,
   points: path.map(cellAt),
 });
+
+/**
+ * The dots of a walk in the video: a dot on every cell between the hunter
+ * and its target, over any pawn that stands on the way (Nil, 2026-11-15,
+ * C68: "draw the dots over the pawn rather than skipping the cell ... it
+ * looks like the dots start from that other pawn"; Nil, 2026-12-12, C98:
+ * a vet note had turned it back). Only the hunter's and the target's
+ * cells stay clear, so `holes` is dropped. The game board (walk-layer.tsx)
+ * keeps its own look.
+ */
+export const videoWalkDots = (line: WalkLine, cell: number): WalkPoint[] =>
+  walkDots({ ...line, holes: [] }, cell);
 
 /** Each player's shortest walk over their own hunts. */
 export const raceFromWalks = (

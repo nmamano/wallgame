@@ -127,6 +127,7 @@ import {
   raceFromWalks,
   replayDistances,
   videoWalk,
+  videoWalkDots,
   walksOn,
 } from "./race-replay.ts";
 import {
@@ -170,10 +171,8 @@ import {
   introWalkPlan,
   introWalkSeconds,
   walkDisc,
-  walkDots,
   walkDrawSeconds,
   walkDrawnPolyline,
-  walkHoles,
   WALK_BOARD_UNITS,
   WALK_DISC_RING,
   WALK_DOT_RADIUS,
@@ -3738,10 +3737,7 @@ const walkPaint = (path) => {
         hex: l.hex,
         alpha: l.alpha,
         steps: l.steps,
-        dots: walkDots(
-          { ...l, holes: walkHoles(l.points, path.pawns, path.cell) },
-          path.cell,
-        ),
+        dots: videoWalkDots(l, path.cell),
         disc: disc && { at: disc.at, radius: disc.radius },
       };
     });

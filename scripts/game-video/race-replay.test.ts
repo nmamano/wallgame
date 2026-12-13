@@ -6,7 +6,6 @@ import type {
   CustomSetupStandardInitialState,
 } from "../../shared/domain/game-types";
 import { buildStandardInitialState } from "../../shared/domain/standard-setup";
-import { walkDots } from "../../shared/domain/walk-animation";
 import {
   firstBlockedStep,
   huntPath,
@@ -15,6 +14,7 @@ import {
   preyTypeOf,
   replayDistances,
   videoWalk,
+  videoWalkDots,
 } from "./race-replay";
 
 // 4x4, player 2 to move. P1's cat [0,0] is 3 steps from P2's mouse [0,3]
@@ -86,7 +86,7 @@ describe("huntPath", () => {
     expect(path[1]).toEqual([1, 0]);
   });
 
-  test("a walk through another pawn dots that pawn's cell in the video", () => {
+  test("a walk through another pawn dots that pawn's cell in the video (C68, C98)", () => {
     // The top row is the only 3-step walk, and P2's cat stands on [0,1].
     const setup: CustomSetupStandardInitialState = {
       ...corridor,
@@ -120,7 +120,10 @@ describe("huntPath", () => {
       x: (c + 0.5) * cell,
       y: (r + 0.5) * cell,
     });
-    const dots = walkDots({ ...videoWalk(path, cellAt), drawn: 1 }, cell);
+    // C98 (Nil, 2026-12-12): a later vet note turned C68 back by passing
+    // the pawn's cell as a hole; the video's dots draw over it anyway.
+    const line = { ...videoWalk(path, cellAt), drawn: 1 };
+    const dots = videoWalkDots({ ...line, holes: [cellAt([0, 1])] }, cell);
     const inCell = ([r, c]: Cell) =>
       dots.filter(
         (d) =>
