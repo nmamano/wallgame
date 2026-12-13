@@ -621,8 +621,8 @@ Flags:
 - `--client-id <client-id>`
 
 An official client reads its official token from the environment variable
-`OFFICIAL_BOT_TOKEN`. `--official-token` still works for one release but is
-deprecated: a flag shows the token in every process list (task 59ad2d0b).
+`OFFICIAL_BOT_TOKEN`. There is no command-line flag for it: a flag shows the
+token in every process list (task 59ad2d0b).
 
 The config file is a MANDATORY JSON file including:
   - The server to connect to. It's the base URL used to derive the WebSocket URL (default: `http://localhost:5173` in dev).
@@ -916,7 +916,8 @@ Add endpoints:
 
 - Remove `--token` flag
 - Add `--client-id` flag (required)
-- Add `--official-token` flag (optional)
+- Add `--official-token` flag (optional; removed 2026-12, task 59ad2d0b: the
+  token now comes only from the `OFFICIAL_BOT_TOKEN` environment variable)
 - Add `--config` flag for JSON config file
 - Config specifies: server, bots array, engine command map
 

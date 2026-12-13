@@ -209,7 +209,7 @@ const until = async (
 };
 
 /**
- * The client's keepalive frame, which a live official client sends every 30 s
+ * The client's keepalive frame, which a live official client sends every 15 s
  * (its ping loop is off here), so these cases keep the frame order of a live
  * connection whose ENGINE holds the reply.
  */

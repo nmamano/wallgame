@@ -104,13 +104,13 @@ describe("bot monitor crash alarm", () => {
     expect(alerts(await run())).toEqual([]);
   });
 
-  it("alerts once per engine crash, with the engine's own words and no token", async () => {
+  it("alerts once per engine crash, with the engine's own words", async () => {
     appendFileSync(
       join(dir, "client.log"),
       [
-        "[2026-11-01T01:00:00.000Z] [INFO] bun run start --official-token s3cr3t-value",
+        "[2026-11-01T01:00:00.000Z] [INFO] bun run start --client-id c1",
         '[2026-11-01T01:00:01.000Z] [ERROR] Bot dw-transformer will NOT be advertised: engine exited with code 134 while running. Command: run "x"',
-        "[2026-11-01T01:00:01.000Z] [ERROR]   dw-transformer said: F1101 terminate called after throwing --official-token s3cr3t-value",
+        "[2026-11-01T01:00:01.000Z] [ERROR]   dw-transformer said: F1101 terminate called after throwing",
         "[2026-11-01T01:00:02.000Z] [INFO] Evaluating position for session abc at ply 3",
         "",
       ].join("\n"),
@@ -122,7 +122,7 @@ describe("bot monitor crash alarm", () => {
       "Bot dw-transformer will NOT be advertised: engine exited with code 134",
     );
     expect(crash[0]).toContain("dw-transformer said: F1101 terminate called");
-    expect(crash[0]).not.toContain("s3cr3t-value");
+    expect(crash[0]).not.toContain("bun run start");
     expect(crash[0]).not.toContain("Evaluating position");
 
     expect(alerts(await run())).toEqual([]);

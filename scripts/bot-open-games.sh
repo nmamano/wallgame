@@ -24,8 +24,9 @@
 #   N is a floor, so a restart cannot land while the client is away or before
 #   the resync's starts are logged.
 #
-# It never prints log text (the log holds the bot token): only counts and
-# bgsIds taken from session lines. On any error it prints nothing and exits 1,
+# It never prints log text: only counts and bgsIds taken from session lines.
+# (Log lines from before 2026-12-12 hold the old official token, which the
+# rotation of task 59ad2d0b made worthless; the rule stays anyway.) On any error it prints nothing and exits 1,
 # so a caller that acts only on an output of "0" stays safe.
 # BOT_CLIENT_LOG overrides the log path (tests).
 set -u

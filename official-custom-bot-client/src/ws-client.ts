@@ -141,6 +141,15 @@ type BgsClientResponse =
   | EvaluateResponseMessage
   | MoveAppliedMessage;
 
+/**
+ * The attach message as one debug log line, with every official token masked
+ * (task 59ad2d0b): the token reaches the server, never the client log.
+ */
+export const attachForLog = (message: AttachMessage): string =>
+  JSON.stringify(message, (key: string, value: unknown) =>
+    key === "officialToken" && value !== undefined ? "<redacted>" : value,
+  );
+
 export class BotClient {
   private ws: WebSocket | null = null;
   private state: ClientState = "connecting";
@@ -614,7 +623,12 @@ export class BotClient {
     }
 
     const json = JSON.stringify(message);
-    logger.debug("Sending:", json);
+    // The attach message carries the official token in its bots (task
+    // 59ad2d0b): its debug line masks it. Other messages log as sent.
+    logger.debug(
+      "Sending:",
+      message.type === "attach" ? attachForLog(message) : json,
+    );
     this.ws.send(json);
   }
 

@@ -297,8 +297,12 @@ Running engines hold their old image as a DELETED inode
 (`readlink /proc/<pid>/exe` ends in " (deleted)"), which is how you can tell a
 process that predates the rebuild from one that does not.
 
-**`ps` on the bot client exposes the official token** in its command line.
-Redact before pasting anything from it: `sed -E 's/--official-token [^ ]+/--official-token REDACTED/g'`.
+**The official token is in the bot client's environment, not its command
+line** (since 2026-12-12, task 59ad2d0b): the unit loads it from
+`~/.config/wallgame-bot/official-token` (mode 600). `ps` shows no token, but
+`/proc/<pid>/environ` and that file do: never print them; compare hashes
+instead. Bot-client log lines from before 2026-12-12 hold the old token, which
+the rotation made worthless.
 
 **The client does NOT capture engine stderr** (found 2026-07-30). Nothing
 matching `bgs_engine_main` reaches `~/logs/bot-client-transformer.log`, so an

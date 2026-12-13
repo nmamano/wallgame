@@ -348,9 +348,7 @@ CRASH_OFFSET_FILE="$STATE_FILE.crash-offset"
 # Runs on BOT_HOST with the offset and log path as arguments. Prints the log
 # size on line 1, then the last withdrawal of each of up to 5 bots and the last
 # 3 engine lines. The output stays under 1 KB:
-# larger ssh output from the 4090 desktop can stall. The client's startup line
-# carries --official-token in the clear; nothing selected here should, but it
-# is redacted anyway.
+# larger ssh output from the 4090 desktop can stall.
 # shellcheck disable=SC2016
 CRASH_SCAN='off="$1"; log="$2"
 size="$(stat -c %s "$log")" || exit 1
@@ -358,7 +356,7 @@ size="$(stat -c %s "$log")" || exit 1
 echo "$size"
 found="$(tail -c +"$((off + 1))" "$log" |
   grep -aE "will NOT be advertised: | said: " |
-  sed -E "s/(--official-token[= ])[^ ]+/\1<redacted>/g; s/^\[[^]]*\] \[[A-Z]+\] *//" |
+  sed -E "s/^\[[^]]*\] \[[A-Z]+\] *//" |
   cut -c1-110)"
 grep "will NOT be advertised: " <<< "$found" | tail -n 5
 grep " said: " <<< "$found" | tail -n 3'
