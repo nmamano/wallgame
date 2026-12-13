@@ -8386,10 +8386,13 @@ const renderStyle = async (styleName) => {
     const fadeAt = draw + ev.holdSeconds;
     const frames = Math.round((fadeAt + WALK_FADE_SECONDS) * FPS);
     const span01 = (x) => Math.max(0, Math.min(1, x));
+    // The path's sound starts as its dots start to draw (yZ87 vet F1,
+    // 2026-12-13: scratch-1 on the ply-9 lead path was never cued).
+    if (ev.sound) cueEvent(meme(ev.sound), ev);
     for (let i = 0; i < frames; i += 1) {
       const t = i / FPS;
       if (i === Math.round(fadeAt * FPS) - 1) {
-        stillNext = { ply: plyIndex, kind: "path", sound: null };
+        stillNext = { ply: plyIndex, kind: "path", sound: ev.sound ?? null };
       }
       await emit(
         playState(ply - 1, {
@@ -9403,6 +9406,25 @@ const renderStyle = async (styleName) => {
         timeline[endingIndex - 1].ply,
         `the board holds still ${still.toFixed(1)} s right before the ending: a zoom on the last ply runs straight into it`,
         starts[from],
+      );
+    }
+  }
+  /*
+    Each sound an EDL event names plays, when the event played (yZ87 vet
+    F1, 2026-12-13: a lead path dropped its scratch-1 and the lint still
+    listed it). Each event player cues its own sounds with cueEvent, which
+    tags the cue with the event's index.
+  */
+  for (const span of eventSpans) {
+    const ev = EVENTS[span.index];
+    for (const name of [ev?.sound, ev?.forwardSound, ev?.nowSound]) {
+      if (!name) continue;
+      if (cues.some((c) => c.event === span.index && c.name === name)) continue;
+      fault(
+        "sound-unplayed",
+        ev.ply,
+        `the ${ev.kind} on ply ${ev.ply} names the sound ${name}, but the renderer never plays it: a renderer fault, not the list's`,
+        span.start,
       );
     }
   }
