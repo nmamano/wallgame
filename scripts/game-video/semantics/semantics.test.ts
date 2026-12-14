@@ -2280,9 +2280,12 @@ describe("cycle 15: C99 reversed by C100, and the walk-in ending (VR1 N1 of cycl
   test("6eLdTxTn 26: the loser's own move ^f2.Ma3 takes its mouse onto the cat at a3: walk-in", () => {
     const { game, engine } = loadFixture("6eLdTxTn");
     const facts = gameFacts(game, engine, null, null);
-    expect(pickMarks(facts, labelGame(facts)).ending).toMatchObject({
-      kind: "walk-in",
-      cell: "a3",
-    });
+    const m = pickMarks(facts, labelGame(facts));
+    expect(m.ending).toMatchObject({ kind: "walk-in", cell: "a3" });
+    // The Director, 2026-12-14 (C28, C100): a walk-in ending is OUT.
+    expect(marksOut(m)).toBe(true);
+    expect(pickMarkLine(m)).toContain(
+      "OUT: the loser's mouse walks onto the cat at a3 (C28, C100)",
+    );
   });
 });

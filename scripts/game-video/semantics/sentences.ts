@@ -940,7 +940,7 @@ export const HUH_END_PLIES = 6;
  * - run-trap: the same, on a mouse that moved during the game;
  * - start-catch, run-catch: the capture with no trap before it;
  * - walk-in: the loser's own last move takes its mouse onto the winner's
- *   cat (cycle 15, VR1 N1 of cycle 13: a distinct look; 123 of 1,706
+ *   cat; an OUT pick mark (marksOut). Cycle 15, VR1 N1 of cycle 13: 123 of 1,706
  *   stored scans, 4 of 71 December PASS games, 2 of 33 posted videos);
  * - goal: a cat reaches its home cell (Classic);
  * - resignation, timeout; other: any other end (a draw, the one-move rule).
@@ -1204,11 +1204,15 @@ export const pickMarks = (
 };
 
 /**
- * A known pick rule fails: the winner's shown huh near the end (C83) or a
- * free win ignored (C100). The Director drops such a game before any script.
+ * A known pick rule fails: the winner's shown huh near the end (C83), a
+ * free win ignored (C100), or a walk-in ending (the loser's mouse walks onto
+ * the cat: C28, C100; the Director, 2026-12-14, d3iXESa1 and lab-2026-12-14-19).
+ * The Director drops such a game before any script.
  */
 export const marksOut = (m: PickMarks): boolean =>
-  m.winnerHuhAtEnd.length > 0 || m.freeWins.length > 0;
+  m.winnerHuhAtEnd.length > 0 ||
+  m.freeWins.length > 0 ||
+  m.ending.kind === "walk-in";
 
 /** The marks in one line for the report and the CLI. */
 export const pickMarkLine = (m: PickMarks): string => {
@@ -1220,6 +1224,9 @@ export const pickMarkLine = (m: PickMarks): string => {
       : []),
     ...(m.freeWins.length > 0
       ? [`a free win ignored at ${m.freeWins.join(", ")} (C100)`]
+      : []),
+    ...(m.ending.kind === "walk-in"
+      ? [`the loser's mouse walks onto the cat at ${m.ending.cell} (C28, C100)`]
       : []),
   ];
   const info = [
