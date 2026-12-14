@@ -9,11 +9,6 @@ binary and a current `frontend/dist`, neither of which the test gates can
 assume. Most scripts here are tools you point at a question, and they print
 what they found without judging it.
 
-One exception, and it is deliberate: **`drive-account-nudge.ts` asserts.** It
-is the gate for a change whose whole claim is about what a player sees, so it
-measures, prints everything, and then exits non-zero if a required invariant
-failed. Run it with `bun run harness:nudge`.
-
 ## Why it exists
 
 Every other layer here checks a _part_ of the app. Unit tests check pure
@@ -29,7 +24,6 @@ Use the `harness:*` scripts. Each one is `bun run build && <driver>`, and the
 a prompt to launch a driver against the previous commit's `dist`.
 
 ```bash
-bun run harness:nudge     # the account nudge - ASSERTS, exits non-zero on failure
 bun run harness:puzzles   # paint order, failure states, nav fit
 bun run harness:campaign  # the worked example
 bun run harness:pwa       # the manifest and its icons, against local dist

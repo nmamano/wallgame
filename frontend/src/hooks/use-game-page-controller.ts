@@ -53,7 +53,6 @@ import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
 import { useSettings } from "@/hooks/use-settings";
 import { invalidatePuzzleProgress } from "@/hooks/use-puzzle-progress";
 import { usePuzzleVote } from "@/hooks/use-puzzle-vote";
-import { useAccountNudge } from "@/hooks/use-account-nudge";
 import { useWinOffer } from "@/hooks/use-win-offer";
 import { winOfferTrigger } from "@/lib/account-nudge";
 import { useGameFirstMove } from "@/hooks/use-game-first-move";
@@ -3355,32 +3354,16 @@ export function useGamePageController(gameId: string) {
   });
 
   /**
-   * Offer a guest an account once they have finished a real game (S6).
+   * The offer after a guest's win or solved video puzzle (task B), shown in
+   * the end panel.
    *
    * Called from here rather than from the route because the route only has the
    * DISPLAYED state, which is the history snapshot while someone is stepping
-   * back through the final moves — a player reviewing how they lost would
-   * silently stop counting as having finished a game. `gameState` here is the
-   * live one.
+   * back through the final moves. `gameState` here is the live one.
    */
   const viewerWon =
     primaryLocalPlayerId !== null &&
     gameState?.result?.winner === primaryLocalPlayerId;
-  useAccountNudge({
-    gameId,
-    gameStatus,
-    result: gameState?.result ?? null,
-    hasSeat: primaryLocalPlayerId !== null,
-    isReadOnly: isReadOnlySession,
-    isPuzzle: isPuzzleGame,
-    authSettled: !userPending,
-    isLoggedIn,
-    viewerWon,
-  });
-  /**
-   * The offer after a guest's win or solved video puzzle (task B), shown in
-   * the end panel. From the live state, as the toast above.
-   */
   const winOffer = useWinOffer({
     gameId,
     trigger: winOfferTrigger({
