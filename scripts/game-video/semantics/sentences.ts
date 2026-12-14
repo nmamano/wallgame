@@ -939,10 +939,14 @@ export const HUH_END_PLIES = 6;
  *   start cell;
  * - run-trap: the same, on a mouse that moved during the game;
  * - start-catch, run-catch: the capture with no trap before it;
+ * - walk-in: the loser's own last move takes its mouse onto the winner's
+ *   cat (cycle 15, VR1 N1 of cycle 13: a distinct look; 123 of 1,706
+ *   stored scans, 4 of 71 December PASS games, 2 of 33 posted videos);
  * - goal: a cat reaches its home cell (Classic);
  * - resignation, timeout; other: any other end (a draw, the one-move rule).
  */
 export type EndingKind =
+  | "walk-in"
   | "start-trap"
   | "run-trap"
   | "start-catch"
@@ -997,6 +1001,10 @@ export const gameEnding = (facts: GameFacts, labels: GameLabels): Ending => {
     return { kind: "goal", cell: won.targetTo, loserWalk: walk };
   }
   const caught = won.target;
+  // The loser's own last move takes its mouse onto the cat (6eLdTxTn 26).
+  if (last.mover !== winner && won.targetFrom !== won.targetTo) {
+    return { kind: "walk-in", cell: won.targetTo, loserWalk: walk };
+  }
   const moved = plies.some((f) =>
     f.hunts.some(
       (h) =>

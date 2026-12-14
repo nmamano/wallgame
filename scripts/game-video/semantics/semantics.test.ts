@@ -2259,3 +2259,30 @@ describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)
     });
   });
 });
+
+describe("cycle 15: C99 reversed by C100, and the walk-in ending (VR1 N1 of cycle 13)", () => {
+  test("yZ87-hUg 9 and 11: bro's cat 2 from the bot's mouse walls instead of eating; the free win is OUT (C100, Nil 2026-12-13)", () => {
+    const { game, engine } = loadFixture("yZ87-hUg");
+    const facts = gameFacts(game, engine, null, null);
+    const labels = labelGame(facts);
+    expect(labels.plies[9].huh).toMatchObject({
+      kind: "missed-capture",
+      walk: 2,
+    });
+    const m = pickMarks(facts, labels);
+    expect(m.freeWins).toEqual([9, 11]);
+    expect(marksOut(m)).toBe(true);
+    expect(pickMarkLine(m)).toStartWith(
+      "Pick marks: OUT: a free win ignored at 9, 11 (C100)",
+    );
+  });
+
+  test("6eLdTxTn 26: the loser's own move ^f2.Ma3 takes its mouse onto the cat at a3: walk-in", () => {
+    const { game, engine } = loadFixture("6eLdTxTn");
+    const facts = gameFacts(game, engine, null, null);
+    expect(pickMarks(facts, labelGame(facts)).ending).toMatchObject({
+      kind: "walk-in",
+      cell: "a3",
+    });
+  });
+});
