@@ -2277,15 +2277,47 @@ describe("cycle 15: C99 reversed by C100, and the walk-in ending (VR1 N1 of cycl
     );
   });
 
-  test("6eLdTxTn 26: the loser's own move ^f2.Ma3 takes its mouse onto the cat at a3: walk-in", () => {
-    const { game, engine } = loadFixture("6eLdTxTn");
+  const marksOf = (id: string) => {
+    const { game, engine } = loadFixture(id);
     const facts = gameFacts(game, engine, null, null);
-    const m = pickMarks(facts, labelGame(facts));
-    expect(m.ending).toMatchObject({ kind: "walk-in", cell: "a3" });
-    // The Director, 2026-12-14 (C28, C100): a walk-in ending is OUT.
+    return pickMarks(facts, labelGame(facts));
+  };
+
+  test("6eLdTxTn 26 (C82, approved): the trapped mouse walks onto the cat at a3: walk-in after a held trap, information", () => {
+    const m = marksOf("6eLdTxTn");
+    expect(m.ending).toMatchObject({
+      kind: "walk-in",
+      cell: "a3",
+      heldTrap: true,
+    });
+    expect(marksOut(m)).toBe(false);
+    expect(pickMarkLine(m)).toContain(
+      "ending: walk-in at a3, after a held trap",
+    );
+  });
+
+  test("FL5LGP6a (C65, approved) and lab-2026-12-14-19: a walk-in after a held trap is not OUT (the Director, 2026-12-14)", () => {
+    for (const id of ["FL5LGP6a", "lab-2026-12-14-19"]) {
+      const m = marksOf(id);
+      expect([id, m.ending.kind, m.ending.heldTrap, marksOut(m)]).toEqual([
+        id,
+        "walk-in",
+        true,
+        false,
+      ]);
+    }
+  });
+
+  test("d3iXESa1 22...: a box-in leaves 2 cells, no trap holds, and bro's mouse walks onto the cat at e4: OUT (C28)", () => {
+    const m = marksOf("d3iXESa1");
+    expect(m.ending).toMatchObject({
+      kind: "walk-in",
+      cell: "e4",
+      heldTrap: false,
+    });
     expect(marksOut(m)).toBe(true);
     expect(pickMarkLine(m)).toContain(
-      "OUT: the loser's mouse walks onto the cat at a3 (C28, C100)",
+      "OUT: the loser's mouse walks onto the cat at e4 with no trap (C28)",
     );
   });
 });

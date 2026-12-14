@@ -940,7 +940,7 @@ export const HUH_END_PLIES = 6;
  * - run-trap: the same, on a mouse that moved during the game;
  * - start-catch, run-catch: the capture with no trap before it;
  * - walk-in: the loser's own last move takes its mouse onto the winner's
- *   cat; an OUT pick mark (marksOut). Cycle 15, VR1 N1 of cycle 13: 123 of 1,706
+ *   cat; OUT when no trap held before it (marksOut, C28). Cycle 15, VR1 N1 of cycle 13: 123 of 1,706
  *   stored scans, 4 of 71 December PASS games, 2 of 33 posted videos);
  * - goal: a cat reaches its home cell (Classic);
  * - resignation, timeout; other: any other end (a draw, the one-move rule).
@@ -966,6 +966,13 @@ export interface Ending {
    * line says "photo finish": the loser was one turn short.
    */
   loserWalk: number | null;
+  /**
+   * A walk-in only: the winner's last board trap (no-escape) held to the
+   * walk-in, so the board shows why the mouse walks onto the cat (C28: a
+   * mouse that "walks into the cat with no reason the board shows" drops;
+   * Nil approved FL5LGP6a and 6eLdTxTn, both trapped first).
+   */
+  heldTrap?: boolean;
 }
 
 export const gameEnding = (facts: GameFacts, labels: GameLabels): Ending => {
@@ -1001,18 +1008,6 @@ export const gameEnding = (facts: GameFacts, labels: GameLabels): Ending => {
     return { kind: "goal", cell: won.targetTo, loserWalk: walk };
   }
   const caught = won.target;
-  // The loser's own last move takes its mouse onto the cat (6eLdTxTn 26).
-  if (last.mover !== winner && won.targetFrom !== won.targetTo) {
-    return { kind: "walk-in", cell: won.targetTo, loserWalk: walk };
-  }
-  const moved = plies.some((f) =>
-    f.hunts.some(
-      (h) =>
-        h.target.player === caught.player &&
-        h.target.type === caught.type &&
-        h.targetFrom !== h.targetTo,
-    ),
-  );
   const closes = labels.plies
     .filter((l) => l.mover === winner && l.tags.includes("no-escape"))
     .map((l) => l.ply);
@@ -1022,6 +1017,23 @@ export const gameEnding = (facts: GameFacts, labels: GameLabels): Ending => {
     plies
       .slice(from, plies.length - 1)
       .every((f) => f.mover !== winner || f.defence === "no-answer");
+  // The loser's own last move takes its mouse onto the cat (6eLdTxTn 26).
+  if (last.mover !== winner && won.targetFrom !== won.targetTo) {
+    return {
+      kind: "walk-in",
+      cell: won.targetTo,
+      loserWalk: walk,
+      heldTrap: trap,
+    };
+  }
+  const moved = plies.some((f) =>
+    f.hunts.some(
+      (h) =>
+        h.target.player === caught.player &&
+        h.target.type === caught.type &&
+        h.targetFrom !== h.targetTo,
+    ),
+  );
   const kind: EndingKind = trap
     ? moved
       ? "run-trap"
@@ -1042,7 +1054,13 @@ export const endingWords = (e: Ending): string => {
   const photo = photoFinish(e)
     ? `, photo finish (the loser's walk ${e.loserWalk})`
     : "";
-  return `ending: ${e.kind}${at}${photo}`;
+  const held =
+    e.kind === "walk-in"
+      ? e.heldTrap
+        ? ", after a held trap"
+        : ", with no trap"
+      : "";
+  return `ending: ${e.kind}${at}${held}${photo}`;
 };
 
 /**
@@ -1205,14 +1223,15 @@ export const pickMarks = (
 
 /**
  * A known pick rule fails: the winner's shown huh near the end (C83), a
- * free win ignored (C100), or a walk-in ending (the loser's mouse walks onto
- * the cat: C28, C100; the Director, 2026-12-14, d3iXESa1 and lab-2026-12-14-19).
+ * free win ignored (C100), or a walk-in ending with no held trap before it
+ * (C28: the mouse walks onto the cat for no reason the board shows; the
+ * Director, 2026-12-14, d3iXESa1; a trapped walk-in is information).
  * The Director drops such a game before any script.
  */
 export const marksOut = (m: PickMarks): boolean =>
   m.winnerHuhAtEnd.length > 0 ||
   m.freeWins.length > 0 ||
-  m.ending.kind === "walk-in";
+  (m.ending.kind === "walk-in" && m.ending.heldTrap !== true);
 
 /** The marks in one line for the report and the CLI. */
 export const pickMarkLine = (m: PickMarks): string => {
@@ -1225,8 +1244,10 @@ export const pickMarkLine = (m: PickMarks): string => {
     ...(m.freeWins.length > 0
       ? [`a free win ignored at ${m.freeWins.join(", ")} (C100)`]
       : []),
-    ...(m.ending.kind === "walk-in"
-      ? [`the loser's mouse walks onto the cat at ${m.ending.cell} (C28, C100)`]
+    ...(m.ending.kind === "walk-in" && m.ending.heldTrap !== true
+      ? [
+          `the loser's mouse walks onto the cat at ${m.ending.cell} with no trap (C28)`,
+        ]
       : []),
   ];
   const info = [
