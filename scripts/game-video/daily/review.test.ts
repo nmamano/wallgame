@@ -42,6 +42,7 @@ import {
 import {
   APP_NAME,
   ASK_OPTIONS,
+  REVISE_AND_POST_ARMER,
   askAgain,
   asSentence,
   openAskRecords,
@@ -107,6 +108,8 @@ interface Item {
     at: string;
     fixed?: Fixed;
   } | null;
+  /** The armed approval of the fixed render (store.armFixedApproval). */
+  fixedApproval?: Fixed;
   posts: Record<string, unknown>;
   events: { what: string }[];
   posting?: unknown;
@@ -1473,30 +1476,68 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
   });
 
   test("his words read as one action, or as none", () => {
-    expect(parseAnswer("Approve")).toEqual({ action: "approve", notes: "" });
+    expect(parseAnswer("Approve")).toEqual({
+      action: "approve",
+      notes: "",
+      post: false,
+    });
     expect(parseAnswer("approve - nice")).toEqual({
       action: "approve",
       notes: "nice",
+      post: false,
     });
     expect(parseAnswer("Revise: shorter caption")).toEqual({
       action: "revise",
       notes: "shorter caption",
+      post: false,
     });
     expect(parseAnswer("DISCARD:bad pick")).toEqual({
       action: "discard",
       notes: "bad pick",
+      post: false,
     });
     // A placeholder of the options is not a note; a revise or discard
     // with no notes comes back with none (the sync applies nothing).
     expect(parseAnswer("Revise: <what to change>")).toEqual({
       action: "revise",
       notes: "",
+      post: false,
     });
     expect(parseAnswer("Revise: <what to change> the caption")).toEqual({
       action: "revise",
       notes: "the caption",
+      post: false,
     });
-    expect(parseAnswer("Discard")).toEqual({ action: "discard", notes: "" });
+    expect(parseAnswer("Discard")).toEqual({
+      action: "discard",
+      notes: "",
+      post: false,
+    });
+    // The two revise options of Nil, 2026-12-15; a bare "Revise:" (older
+    // asks) is a re-open.
+    expect(parseAnswer("Revise and re-open: zoom out first")).toEqual({
+      action: "revise",
+      notes: "zoom out first",
+      post: false,
+    });
+    expect(parseAnswer("revise and reopen - zoom out first")).toEqual({
+      action: "revise",
+      notes: "zoom out first",
+      post: false,
+    });
+    expect(parseAnswer("Revise and post: zoom out first")).toEqual({
+      action: "revise",
+      notes: "zoom out first",
+      post: true,
+    });
+    expect(parseAnswer("REVISE AND POST <what to change>")).toEqual({
+      action: "revise",
+      notes: "",
+      post: true,
+    });
+    for (const option of ASK_OPTIONS) {
+      expect(parseAnswer(option)?.notes).toBe("");
+    }
     // Other words are no action.
     expect(parseAnswer("approved it yesterday")).toBeNull();
     expect(parseAnswer("yes")).toBeNull();
@@ -1614,6 +1655,58 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       notes: "the wave makes no sense",
       askId,
     });
+  });
+
+  test("Revise and post: his revise, and the app arms the approval of the fixed render (no second ask)", async () => {
+    const env = withAsks();
+    const { store, office, dir, sync, told } = env;
+    await sync();
+    const [askId] = office.openIds();
+    const words = "zoom out first, then the wall";
+    office.answer(askId, {
+      outcome: "replied",
+      by: "Nil",
+      answer: `Revise and post: ${words}`,
+    });
+    await sync();
+    let item = itemOf(store);
+    expect(item.state).toBe("draft");
+    expect(item.reviews.at(-1)).toMatchObject({
+      action: "revise",
+      notes: words,
+      askId,
+    });
+    expect(item.fixedApproval).toMatchObject({
+      askId,
+      words,
+      armedBy: REVISE_AND_POST_ARMER,
+    });
+    expect(told.at(-1)).toContain("He chose Revise and post");
+    // The fixed render, check, vet and block: approved with no new ask.
+    rerender(store, dir, "the fixed render", "finished");
+    const did = await sync();
+    expect([did.applied, did.opened]).toEqual([[ID], []]);
+    item = itemOf(store);
+    expect(item.state).toBe("approved");
+    expect(item.approval).toMatchObject({ by: "Nil", fixed: { askId, words } });
+    expect(office.bodies).toHaveLength(1);
+  });
+
+  test("Revise and re-open, and a bare Revise, arm nothing: the fixed render gets its own ask", async () => {
+    for (const answer of ["Revise and re-open: shorter", "Revise: shorter"]) {
+      const env = withAsks();
+      const { store, office, dir, sync, told } = env;
+      await sync();
+      const [askId] = office.openIds();
+      office.answer(askId, { outcome: "replied", by: "Nil", answer });
+      await sync();
+      expect(itemOf(store).fixedApproval).toBeUndefined();
+      expect(told.at(-1)).toContain("He chose Revise and re-open");
+      rerender(store, dir, "the fixed render", "finished");
+      const did = await sync();
+      expect([did.applied, did.opened]).toEqual([[], [ID]]);
+      expect(office.bodies).toHaveLength(2);
+    }
   });
 
   test("a dismiss changes nothing, and no second ask opens for the same video", async () => {

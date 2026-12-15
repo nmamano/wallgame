@@ -4,7 +4,10 @@
  * spec and Wall Game PM's calls, 2026-10-31). Each item in review gets ONE
  * ask from the app: member Nil, P3, the video played from its path, the
  * texts and the red lines the review page shows, and the options Approve,
- * Revise: and Discard: (his notes after the colon).
+ * Revise and re-open:, Revise and post: and Discard: (his notes after the
+ * colon). Revise and post (Nil, 2026-12-15) is a revise that also arms the
+ * approval of the fixed render (store.armFixedApproval), so it posts with
+ * no second ask; a bare "Revise:" (an older ask) is a re-open.
  *
  * The ask is in the name of the app's message target, the Wall Game
  * Director, so his answer arrives as a message to the Director. The app
@@ -72,9 +75,12 @@ export const ASK_PRIORITY = "P3";
 const NOTE_PLACEHOLDERS = ["<what to change>", "<why>"];
 export const ASK_OPTIONS = [
   "Approve",
-  `Revise: ${NOTE_PLACEHOLDERS[0]}`,
+  `Revise and re-open: ${NOTE_PLACEHOLDERS[0]}`,
+  `Revise and post: ${NOTE_PLACEHOLDERS[0]}`,
   `Discard: ${NOTE_PLACEHOLDERS[1]}`,
 ];
+/** Who arms the approval of a "Revise and post" (store.armFixedApproval). */
+export const REVISE_AND_POST_ARMER = "the app (Nil's Revise and post)";
 
 /** The time of Nil's one review batch a day, in SLOT_ZONE's wall clock. */
 export const REVIEW_BATCH_TIME = "09:00";
@@ -186,34 +192,35 @@ export const askPrompt = (item, card, previous) => {
     ...(card.approveProblem
       ? [`**Approve cannot work now: ${card.approveProblem}**`]
       : []),
-    "Answer Approve, or Revise: / Discard: with your notes.",
+    "Answer Approve, or Revise and re-open: / Revise and post: / Discard: with your notes. Revise and post: the fixed video posts with no second ask.",
   ].join("\n");
 };
 
 /**
- * Nil's words as an action: "Approve", "Revise: <notes>" or "Discard:
- * <notes>", any case, with ":" or "-" or nothing after the word, the
- * options' placeholders removed. Approve may carry notes; a revise or
- * discard with no notes comes back with empty notes, and the sync applies
- * nothing (store.review needs them). Null when the words are not one of
- * these.
+ * Nil's words as an action: "Approve", "Revise and re-open: <notes>",
+ * "Revise and post: <notes>" or "Discard: <notes>", any case, with ":" or
+ * "-" or nothing after the words, the options' placeholders removed. A bare
+ * "Revise: <notes>" (the option of older asks) is a re-open. `post` is true
+ * only for "Revise and post". Approve may carry notes; a revise or discard
+ * with no notes comes back with empty notes, and the sync applies nothing
+ * (store.review needs them). Null when the words are not one of these.
  * @param {string | undefined} answer
- * @returns {{ action: "approve" | "revise" | "discard", notes: string } | null}
+ * @returns {{ action: "approve" | "revise" | "discard", notes: string, post: boolean } | null}
  */
 export const parseAnswer = (answer) => {
   const m =
-    /^\s*(approve|revise|discard)(?![a-z])\s*[:\-–—]?\s*([\s\S]*)$/i.exec(
+    /^\s*(approve|revise(?:\s+and\s+(re-?open|post))?|discard)(?![a-z-])\s*[:\-–—]?\s*([\s\S]*)$/i.exec(
       answer ?? "",
     );
   if (!m) return null;
   const action = /** @type {"approve" | "revise" | "discard"} */ (
-    m[1].toLowerCase()
+    m[1].toLowerCase().split(/\s/)[0]
   );
   const notes = NOTE_PLACEHOLDERS.reduce(
     (text, placeholder) => text.split(placeholder).join(""),
-    m[2],
+    m[3],
   ).trim();
-  return { action, notes };
+  return { action, notes, post: m[2]?.toLowerCase() === "post" };
 };
 
 /**
@@ -416,7 +423,7 @@ export const syncReviewAsks = async ({
       await tell(
         itemId,
         [
-          `ASK: Nil answered ask ${record.askId} for ${itemId}, but his words are not Approve, Revise: <notes> or Discard: <notes>. Nothing changed. His words, verbatim:`,
+          `ASK: Nil answered ask ${record.askId} for ${itemId}, but his words are not Approve, Revise and re-open: <notes>, Revise and post: <notes> or Discard: <notes>. Nothing changed. His words, verbatim:`,
           ...quoteLines(answer ?? ""),
           AGAIN_HINT(itemId),
         ].join("\n"),
@@ -437,7 +444,8 @@ export const syncReviewAsks = async ({
       // store.review checks, in the same write, that the item is in review
       // with this video and this block: an old ask never binds a new render.
       item = store.review(itemId, {
-        ...chosen,
+        action: chosen.action,
+        notes: chosen.notes,
         videoSha256: record.videoSha256,
         copySha256: record.copySha256,
         by: "Nil",
@@ -453,11 +461,38 @@ export const syncReviewAsks = async ({
       );
       continue;
     }
+    // Revise and post: the approval of the fixed render is armed at once,
+    // as the director's approve-fixed does (Nil, 2026-12-15). His revise is
+    // applied either way; a refused arm leaves a re-open, and the director
+    // is told.
+    let armRefused = null;
+    if (chosen.action === "revise" && chosen.post) {
+      try {
+        store.armFixedApproval(itemId, {
+          askId: record.askId,
+          by: REVISE_AND_POST_ARMER,
+        });
+      } catch (err) {
+        if (!(err instanceof StepRefused)) throw err;
+        armRefused = err.message;
+      }
+    }
     close(itemId, record, "applied", chosen.action);
     out.applied.push(itemId);
     await tell(
       itemId,
-      `${directorText(item, chosen.action, chosen.notes)}\n(Nil answered in his Inbox: ask ${record.askId}.)`,
+      [
+        `${directorText(item, chosen.action, chosen.notes)}\n(Nil answered in his Inbox: ask ${record.askId}.)`,
+        ...(chosen.action === "revise"
+          ? [
+              !chosen.post
+                ? "He chose Revise and re-open: the fixed render gets a new ask."
+                : armRefused
+                  ? `He chose Revise and post, but the app could not arm the approval (${armRefused}): arm it with crew.mjs approve-fixed, or the fixed render gets a new ask.`
+                  : "He chose Revise and post: the app armed the approval of the fixed render. After its render, check, vet and Growth's block, the app approves it with no ask.",
+            ]
+          : []),
+      ].join("\n"),
     );
   }
 
