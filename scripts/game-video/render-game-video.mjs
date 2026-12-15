@@ -250,6 +250,15 @@ import {
   restAfterEvents,
   videoTimeline,
 } from "./timeline-frames.mjs";
+import {
+  buildLandingScales,
+  CAMERA_SETTLE_SECONDS,
+  easeInOut,
+  easeOut,
+  freezeCamera,
+  leadPushCamera,
+  zoomWaitAfterLanding,
+} from "./camera-beats.mjs";
 import { fileUrlsIn, isRestShot, partsOf } from "./shoot-workers.mjs";
 import {
   pruneCaptureCaches,
@@ -4712,10 +4721,6 @@ const WALLZ_LAYOUT = {
   },
 };
 
-const easeOut = (x) => 1 - Math.pow(1 - x, 3);
-const easeInOut = (x) =>
-  x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-
 /**
  * The camera scale at `t` seconds into a punch-in to `scale` that holds for
  * `hold`. It drifts in a little during the hold, so the frame never freezes.
@@ -7604,8 +7609,10 @@ const renderStyle = async (styleName) => {
   /**
    * A freeze (edl.mjs), BEFORE the move of `plyIndex` lands: the position
    * before it goes grey and the camera pushes in on the move's cell (or on
-   * the event's `frame`), holds, and the move then cuts in at full size. Its
-   * sound starts with it.
+   * the event's `frame`), holds, goes back out as the grey fades, and the
+   * whole board settles; then the move lands (camera-beats.mjs freezeCamera,
+   * C101: it used to cut in, zoomed out, with the walls). Its sound starts
+   * with it.
    */
   const playFreeze = async (ply, plyIndex) => {
     const ev = eventsAt(plyIndex).find((e) => e.kind === "freeze");
@@ -7621,20 +7628,28 @@ const renderStyle = async (styleName) => {
       label: `freeze on ply ${plyIndex}`,
       report: (kind, m) => fault(kind, plyIndex, m),
     });
-    const frames = Math.round((FREEZE_PUSH + ev.holdSeconds) * FPS);
+    const frames = freezeCamera({
+      scale: z.scale,
+      push: FREEZE_PUSH,
+      hold: ev.holdSeconds,
+      out: ZOOM_OUT,
+      fps: FPS,
+    });
     const mid = Math.round((FREEZE_PUSH + ev.holdSeconds / 2) * FPS);
-    for (let i = 0; i < frames; i += 1) {
+    for (const [i, f] of frames.entries()) {
       if (i === mid) {
         stillNext = { ply: plyIndex, kind: "freeze", sound: ev.sound ?? null };
       }
-      const t = i / FPS;
-      const scale = 1 + (z.scale - 1) * easeOut(Math.min(1, t / FREEZE_PUSH));
       // The position before the move can close a fastForward range; the
       // freeze is a slow moment all the same, so it shows no speed tag.
       await emit(
         playState(ply - 1, {
-          zoom: { ...z, scale },
-          freeze: { t },
+          ...(f.phase === "settle"
+            ? {}
+            : {
+                zoom: { ...z, scale: f.scale },
+                freeze: { t: f.t, fade: f.fade },
+              }),
           fastForward: null,
         }),
         1 / FPS,
@@ -7813,6 +7828,21 @@ const renderStyle = async (styleName) => {
           { kind: "explain", ply: plyIndex },
         );
       }
+      // Back out for an overlay at "build": the whole board settles before
+      // the move lands (camera-beats.mjs, C101).
+      if (buildOverlays.length) {
+        await emit(
+          playState(ply - 1, {
+            path: {
+              cell: GRID.pitchX,
+              lines: oldWalk ? [line(f.before, 1, 1)] : [],
+            },
+            fastForward: null,
+          }),
+          CAMERA_SETTLE_SECONDS,
+          { kind: "explain", ply: plyIndex },
+        );
+      }
     }
     // With an overlay at "build" the camera is already out.
     const landIn = buildOverlays.length ? null : build;
@@ -7832,16 +7862,19 @@ const renderStyle = async (styleName) => {
         ? 0
         : Math.ceil((landLive.end - elapsed) * FPS - 1e-6),
     );
+    // The move lands inside the build-up's zoom; the camera holds, then
+    // goes back out (camera-beats.mjs, C101: it went out from the landing's
+    // own frame).
+    const landScales = landIn
+      ? buildLandingScales({
+          scale: landIn.scale,
+          frames: landFrames,
+          out: BUILD_OUT_SECONDS,
+          fps: FPS,
+        })
+      : null;
     for (let i = 0; i < landFrames; i += 1) {
-      const out = landIn
-        ? {
-            zoom: {
-              ...landIn,
-              scale:
-                1 + (landIn.scale - 1) * (1 - easeOut((i + 1) / landFrames)),
-            },
-          }
-        : {};
+      const out = landIn ? { zoom: { ...landIn, scale: landScales[i] } } : {};
       await emit(
         playState(ply, {
           ...out,
@@ -8428,13 +8461,19 @@ const renderStyle = async (styleName) => {
       label: `lead zoom on ply ${plyIndex}`,
       report: (kind, m) => fault(kind, plyIndex, m),
     });
-    const push = Math.round(LEAD_PUSH * FPS);
     // The position before the move can close a fastForward range; the zoom
-    // is a slow moment all the same, so it shows no speed tag.
-    for (let i = 0; i < push; i += 1) {
-      const scale = 1 + (z.scale - 1) * easeOut((i + 1) / push);
+    // is a slow moment all the same, so it shows no speed tag. The camera
+    // settles before the move lands (camera-beats.mjs, C101).
+    for (const f of leadPushCamera({
+      scale: z.scale,
+      push: LEAD_PUSH,
+      fps: FPS,
+    })) {
       await emit(
-        playState(ply - 1, { zoom: { ...z, scale }, fastForward: null }),
+        playState(ply - 1, {
+          zoom: { ...z, scale: f.scale },
+          fastForward: null,
+        }),
         1 / FPS,
         { kind: "lead-zoom", ply: plyIndex },
       );
@@ -8516,6 +8555,20 @@ const renderStyle = async (styleName) => {
     };
     for (const ev of landing) {
       const label = { ply: plyIndex, kind: ev.kind, sound: ev.sound ?? null };
+      if (ev.kind === "zoom") {
+        // The walls land before the camera moves, and the zoom's sound
+        // waits with it (camera-beats.mjs, C101).
+        const wait = zoomWaitAfterLanding({
+          landedAt: moveTimes.findLast((m) => m.ply === plyIndex).at,
+          now: elapsed,
+        });
+        if (Math.round(wait * FPS) > 0) {
+          await emit(playState(ply), Math.round(wait * FPS) / FPS, {
+            kind: "move",
+            ply: plyIndex,
+          });
+        }
+      }
       const start = elapsed;
       if (ev.kind === "blunder" || ev.kind === "brilliant") {
         markAt.set(plyIndex, start);
