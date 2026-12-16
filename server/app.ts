@@ -12,6 +12,7 @@ import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { logger } from "hono/logger";
 import { bodyLimit } from "hono/body-limit";
+import { printRequestLine } from "./log-line";
 import { puzzlesRoute } from "./routes/puzzles";
 import { authRoute } from "./routes/auth";
 import { settingsRoute } from "./routes/settings";
@@ -60,7 +61,7 @@ const isMonthCachedMedia = (path: string): boolean =>
  */
 export function createApp({ htmlShell }: { htmlShell?: HtmlShell } = {}) {
   const app = new Hono();
-  app.use(logger());
+  app.use(logger(printRequestLine));
 
   // Every body is a small JSON object. The largest real one is a game to
   // create with all 760 wall slots of a 20x20 board filled, about 32 KB

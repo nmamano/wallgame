@@ -31,3 +31,27 @@ export const logDetail = (
 ): void => {
   if (LOG_MOVE_DETAIL) console.debug(tag, fields);
 };
+
+/**
+ * Query parameters whose value is a credential: `token` is the seat token on
+ * GET /api/games/:id and the socket token on /ws/games/:id; `code` and
+ * `state` come back on the OAuth callback. Hono's request logger prints the
+ * whole URL, query included (task 3cd7627d, 2026-12-16: 245 token lines in
+ * 22 hours of the production log). The VPS log archive (task b69bb246)
+ * applies the same list again; keep both in step.
+ */
+export const REDACTED_QUERY_PARAMS = ["token", "code", "state"] as const;
+
+const REDACTED_QUERY_VALUE = new RegExp(
+  `([?&](?:${REDACTED_QUERY_PARAMS.join("|")})=)[^&#\\s]*`,
+  "g",
+);
+
+/** The line with the value of each credential query parameter replaced. */
+export const redactRequestLine = (line: string): string =>
+  line.replace(REDACTED_QUERY_VALUE, "$1<redacted>");
+
+/** The print function for Hono's `logger()`. */
+export const printRequestLine = (line: string): void => {
+  console.log(redactRequestLine(line));
+};
