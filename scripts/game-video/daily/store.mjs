@@ -323,7 +323,7 @@ const SPECIAL_SETTLED = ["picked", "attached"];
 export const gameOnly = (item, step) => {
   if (isSpecial(item)) {
     refuse(
-      `a special item has no edit list: ${step} works only on a game item. ${item.id} gets its video from crew.mjs special --item ${item.id} --video <mp4> --sources <file>`,
+      `a special item has no edit list: ${step} works only on a game item. ${item.id} gets its video from crew.mjs special --item ${item.id} --video <mp4> --sources <file> --screen <mp4>`,
     );
   }
 };
@@ -1120,14 +1120,19 @@ export const openStore = (dataDir) => {
      * last revise passed. No edit list, no lint, no 4090 render, no contact
      * sheet: the item is finished at once, and its own vet (recordVet) is
      * what lets it into review (reviewState). A new video replaces the old
-     * one before Nil's review, as a new render does.
+     * one before Nil's review, as a new render does. `screen` is the game
+     * video the special's screen plays: the app hashes that file itself
+     * and refuses a stored item video (C102), so the check proves the file
+     * and not a typed hash (VR1 216 N1).
      * @param {string} id
-     * @param {{ video: string, sources: string }} files absolute paths
+     * @param {{ video: string, sources: string, screen: string }} files
+     *   absolute paths
      */
-    attachSpecial(id, { video, sources }) {
+    attachSpecial(id, { video, sources, screen }) {
       for (const [name, path] of [
         ["video", video],
         ["sources", sources],
+        ["screen", screen],
       ]) {
         if (typeof path !== "string" || !isAbsolute(path)) {
           refuse(`special needs --${name}: the absolute path of a file`);
@@ -1145,25 +1150,21 @@ export const openStore = (dataDir) => {
       // The game video on the special's screen is a FRESH render on the
       // current renderer, never a stored one (Nil, 2026-12-16, C102: the
       // gym special showed TIG's posted MP4 with the C101 clash "once
-      // again"; "make sure this doesn't keep happening").
-      const screenLines = [
-        ...sourcesText.matchAll(/^\s*Screen sha256:\s*(\S*)\s*$/gim),
-      ];
-      if (screenLines.length !== 1) {
+      // again"; "make sure this doesn't keep happening"). The special's
+      // build reads its screen from this same file.
+      let screenFacts;
+      try {
+        screenFacts = probe(screen);
+      } catch (err) {
         refuse(
-          `special --sources: ${sources} has ${screenLines.length} "Screen sha256:" lines; name the screen video's sha256 on exactly one line ("Screen sha256: <64 hex>")`,
+          `special --screen: ${screen} is not a video that ffprobe reads (${err.message})`,
         );
       }
-      const screenSha = screenLines[0][1].toLowerCase();
-      if (!/^[0-9a-f]{64}$/.test(screenSha)) {
-        refuse(
-          `special --sources: "Screen sha256: ${screenLines[0][1]}" is not 64 hex characters`,
-        );
-      }
+      const screenSha = fileSha256(screen);
       const stored = storedVideoOf(screenSha);
       if (stored) {
         refuse(
-          `special --sources: the screen video ${screenSha.slice(0, 12)} is ${stored}'s stored video; the screen plays a fresh render of its list on the current renderer, so that the renderer's fixes reach it (C102)`,
+          `special --screen: ${screen} (${screenSha.slice(0, 12)}) is ${stored}'s stored video; the screen plays a fresh render of its list on the current renderer, so that the renderer's fixes reach it (C102)`,
         );
       }
       const sha256 = fileSha256(video);
@@ -1242,6 +1243,12 @@ export const openStore = (dataDir) => {
               file: sources,
               sha256: createHash("sha256").update(sourcesText).digest("hex"),
               text: sourcesText,
+            },
+            // The game video on the screen, hashed by the app (C102).
+            screen: {
+              path: screen,
+              sha256: screenSha,
+              durationSeconds: Number(screenFacts?.duration?.toFixed?.(2)),
             },
             sheet: null,
             effect: null,

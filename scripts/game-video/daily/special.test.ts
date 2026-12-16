@@ -64,6 +64,7 @@ interface Item {
       durationSeconds: number;
     };
     sources: { file: string; sha256: string; text: string };
+    screen: { path: string; sha256: string; durationSeconds: number };
     scriptReview: { at: string; scriptSha256: string };
   } | null;
   reviews: { action: string; notes: string; at: string }[];
@@ -197,13 +198,18 @@ const withPosted = () => {
   const sources = join(files, "sources.txt");
   writeFileSync(
     sources,
-    `clip: a fresh render of v-2026-11-01-1's list\nScreen sha256: ${FRESH}\nphoto: Times Square, CC BY 2.0\n`,
+    "clip: a fresh render of v-2026-11-01-1's list\nphoto: Times Square, CC BY 2.0\n",
   );
-  return { dir, store, files, sources, video: mp4(files) };
+  return {
+    dir,
+    store,
+    files,
+    sources,
+    video: mp4(files),
+    // The game video on the special's screen: a fresh render.
+    screen: mp4(files, "screen.mp4", 2),
+  };
 };
-
-/** The screen video's sha256: a fresh render, no stored item's video. */
-const FRESH = sha("fresh render of the posted list");
 
 /** A new special item of POSTED (store.pickSpecial). */
 const pickSpecial = (store: Store) =>
@@ -270,10 +276,10 @@ describe("a special item comes from a posted item", () => {
 
 describe("its video comes after its script review passes", () => {
   test("no video with no script review, or after a failed one", () => {
-    const { store, video, sources } = withPosted();
+    const { store, video, sources, screen } = withPosted();
     const id = pickSpecial(store).id;
     expect(() => {
-      store.attachSpecial(id, { video, sources });
+      store.attachSpecial(id, { video, sources, screen });
     }).toThrow(
       `${id} has no script review: write the script, get it reviewed and record the verdict (crew.mjs script-review) before the video comes in`,
     );
@@ -283,7 +289,7 @@ describe("its video comes after its script review passes", () => {
       notes: "the reveal comes too late",
     });
     expect(() => {
-      store.attachSpecial(id, { video, sources });
+      store.attachSpecial(id, { video, sources, screen });
     }).toThrow(`${id}'s latest script review failed`);
     expect((store.item(id) as Item).render).toBeNull();
   });
@@ -312,9 +318,9 @@ describe("its video comes after its script review passes", () => {
   });
 
   test("the video: a copy in the app's videos with its sha256, length and sources; the item is finished, attached", () => {
-    const { store, video, sources } = withPosted();
+    const { store, video, sources, screen } = withPosted();
     const id = scripted(store);
-    const it = store.attachSpecial(id, { video, sources }) as Item;
+    const it = store.attachSpecial(id, { video, sources, screen }) as Item;
     const r = it.render!;
     expect(it.state).toBe("finished");
     expect(stage(it)).toBe("attached");
@@ -339,113 +345,98 @@ describe("its video comes after its script review passes", () => {
   });
 
   test("refused: a missing or empty sources file, a missing video, a file that is no video, a game item", () => {
-    const { store, files, video, sources } = withPosted();
+    const { store, files, video, sources, screen } = withPosted();
     const id = scripted(store);
     const empty = join(files, "empty.txt");
     writeFileSync(empty, " \n");
     expect(() => {
-      store.attachSpecial(id, { video, sources: empty });
+      store.attachSpecial(id, { video, sources: empty, screen });
     }).toThrow(`special --sources: ${empty} is empty`);
     const none = join(files, "none.txt");
     expect(() => {
-      store.attachSpecial(id, { video, sources: none });
+      store.attachSpecial(id, { video, sources: none, screen });
     }).toThrow(`special --sources: no file ${none}`);
     expect(() => {
-      store.attachSpecial(id, { video: join(files, "no.mp4"), sources });
+      store.attachSpecial(id, {
+        video: join(files, "no.mp4"),
+        sources,
+        screen,
+      });
     }).toThrow(`special --video: no file ${join(files, "no.mp4")}`);
     expect(() => {
-      store.attachSpecial(id, { video: "billboard.mp4", sources });
+      store.attachSpecial(id, { video: "billboard.mp4", sources, screen });
     }).toThrow("special needs --video: the absolute path of a file");
     expect(() => {
-      store.attachSpecial(id, { video: sources, sources });
+      store.attachSpecial(id, { video: sources, sources, screen });
     }).toThrow("is not a video that ffprobe reads");
     expect((store.item(id) as Item).render).toBeNull();
     expect(() => {
-      store.attachSpecial(POSTED, { video, sources });
+      store.attachSpecial(POSTED, { video, sources, screen });
     }).toThrow(`${POSTED} is posted; this step needs draft or finished`);
   });
 });
 
 describe("the screen plays a fresh render, never a stored item video (Nil, 2026-12-16, C102)", () => {
-  /** A sources file with `text`; its path. */
-  const sourcesWith = (files: string, text: string) => {
-    const path = join(files, `sources-${sha(text).slice(0, 8)}.txt`);
-    writeFileSync(path, text);
-    return path;
-  };
-
-  test("refused: no Screen sha256 line, two lines, a value that is not 64 hex", () => {
-    const { store, files, video } = withPosted();
+  test("refused: no --screen, a screen that is no video", () => {
+    const { store, video, sources } = withPosted();
     const id = scripted(store);
-    const none = sourcesWith(files, "clip: the posted list\n");
     expect(() => {
-      store.attachSpecial(id, { video, sources: none });
-    }).toThrow(`special --sources: ${none} has 0 "Screen sha256:" lines`);
-    const two = sourcesWith(
-      files,
-      `Screen sha256: ${FRESH}\nscreen SHA256: ${FRESH}\n`,
+      store.attachSpecial(id, { video, sources } as never);
+    }).toThrow("special needs --screen: the absolute path of a file");
+    expect(() => {
+      store.attachSpecial(id, { video, sources, screen: sources });
+    }).toThrow(
+      `special --screen: ${sources} is not a video that ffprobe reads`,
     );
-    expect(() => {
-      store.attachSpecial(id, { video, sources: two });
-    }).toThrow(`special --sources: ${two} has 2 "Screen sha256:" lines`);
-    const short = sourcesWith(files, "Screen sha256: 86a8976959a5\n");
-    expect(() => {
-      store.attachSpecial(id, { video, sources: short });
-    }).toThrow('"Screen sha256: 86a8976959a5" is not 64 hex characters');
     expect((store.item(id) as Item).render).toBeNull();
   });
 
-  test("refused: the posted video, an older render a vet or a review names, another item's render", () => {
-    const { store, files, video } = withPosted();
+  test("refused: the posted render, an older render a vet or a review names, the special's own video; the app hashes the file", () => {
+    const { store, files, video, sources, screen } = withPosted();
     const id = scripted(store);
-    const posted = store.item(POSTED) as Item;
-    const older = sha("an older render of the posted list");
-    const reviewed = sha("a render Nil revised");
-    const itemsDir = store.dirs.items;
+    const posted = mp4(files, "posted.mp4", 3);
+    const vetted = mp4(files, "vetted.mp4", 5);
+    const revised = mp4(files, "revised.mp4", 6);
+    const item = store.item(POSTED) as Item;
     writeFileSync(
-      join(itemsDir, `${POSTED}.json`),
+      join(store.dirs.items, `${POSTED}.json`),
       JSON.stringify({
-        ...posted,
-        vets: [{ verdict: "pass", videoSha256: older }],
-        reviews: [{ action: "revise", videoSha256: reviewed }],
+        ...item,
+        render: {
+          ...item.render,
+          video: { ...item.render!.video, sha256: sha(readFileSync(posted)) },
+        },
+        vets: [{ verdict: "pass", videoSha256: sha(readFileSync(vetted)) }],
+        reviews: [
+          { action: "revise", videoSha256: sha(readFileSync(revised)) },
+        ],
       }),
     );
-    for (const stored of [posted.render!.video.sha256, older, reviewed]) {
-      const sources = sourcesWith(
-        files,
-        `Screen sha256: ${stored.toUpperCase()}\n`,
-      );
+    for (const stored of [posted, vetted, revised]) {
       expect(() => {
-        store.attachSpecial(id, { video, sources });
+        store.attachSpecial(id, { video, sources, screen: stored });
       }).toThrow(
-        `special --sources: the screen video ${stored.slice(0, 12)} is ${POSTED}'s stored video`,
+        `special --screen: ${stored} (${sha(readFileSync(stored)).slice(0, 12)}) is ${POSTED}'s stored video`,
       );
     }
+    expect((store.item(id) as Item).render).toBeNull();
     // A special item's own attached video is a stored video too.
-    const first = store.attachSpecial(id, {
-      video,
-      sources: sourcesWith(files, `Screen sha256: ${FRESH}\n`),
-    }) as Item;
-    const own = first.render!.video.sha256;
+    store.attachSpecial(id, { video, sources, screen });
     expect(() => {
-      store.attachSpecial(id, {
-        video,
-        sources: sourcesWith(files, `Screen sha256: ${own}\n`),
-      });
-    }).toThrow(`the screen video ${own.slice(0, 12)} is ${id}'s stored video`);
+      store.attachSpecial(id, { video, sources, screen: video });
+    }).toThrow(`is ${id}'s stored video`);
   });
 
-  test("accepted: a fresh render's sha256, with spaces around it", () => {
-    const { store, files, video } = withPosted();
+  test("accepted: a fresh render; the item keeps the screen's path, sha256 and length", () => {
+    const { store, video, sources, screen } = withPosted();
     const id = scripted(store);
-    const it = store.attachSpecial(id, {
-      video,
-      sources: sourcesWith(
-        files,
-        `clip: fresh\n  Screen sha256:   ${FRESH}  \n`,
-      ),
-    }) as Item;
+    const it = store.attachSpecial(id, { video, sources, screen }) as Item;
     expect(it.state).toBe("finished");
+    expect(it.render!.screen).toEqual({
+      path: screen,
+      sha256: sha(readFileSync(screen)),
+      durationSeconds: 2,
+    });
   });
 });
 
@@ -797,9 +788,9 @@ describe("the vet prompt of a special item takes its checks from the script", ()
   });
 
   test("specialVetPrompt: the video, the sources, the checks; no list, sheet or game", () => {
-    const { store, video, sources } = withPosted();
+    const { store, video, sources, screen } = withPosted();
     const id = scripted(store);
-    const it = store.attachSpecial(id, { video, sources }) as Item;
+    const it = store.attachSpecial(id, { video, sources, screen }) as Item;
     const text = specialVetPrompt({
       item: it,
       checks: vetChecks(SCRIPT)!,
@@ -815,6 +806,9 @@ describe("the vet prompt of a special item takes its checks from the script", ()
       `- VIDEO: ${it.render!.video.path} (sha256 ${it.render!.video.sha256}, ${it.render!.video.durationSeconds} s)`,
     );
     expect(text).toContain("- SOURCES: /s/sources.txt");
+    expect(text).toContain(
+      `- SCREEN: ${screen} (sha256 ${sha(readFileSync(screen))}, 2 s): the game video the special's screen plays, hashed by the app at the attach (C102).`,
+    );
     expect(text).toContain(
       "  - the screen's four corners hold on the building in every frame",
     );
@@ -863,7 +857,7 @@ describe("the routes", () => {
   };
 
   test("special makes the item, special/video gives it its video; the list and 4090 routes refuse it before the 4090", async () => {
-    const { dir, store, video, sources } = withPosted();
+    const { dir, store, video, sources, screen } = withPosted();
     const post = await serve(dir);
     const made = await post("/api/daily/special", { from: POSTED });
     expect(made.status).toBe(200);
@@ -885,6 +879,7 @@ describe("the routes", () => {
       item: id,
       video,
       sources,
+      screen,
     });
     expect(early.json.error).toContain(`${id} has no script review`);
     store.recordScriptReview(id, scriptPass());
@@ -892,6 +887,7 @@ describe("the routes", () => {
       item: id,
       video,
       sources,
+      screen,
     });
     expect(done.status).toBe(200);
     expect(done.json.state).toBe("finished");

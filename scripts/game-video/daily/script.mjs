@@ -454,6 +454,11 @@ export const specialVetPrompt = ({
     `## Your task: item ${item.id}, a special video of game ${item.gameId}`,
     `- VIDEO: ${video.path} (sha256 ${video.sha256}, ${video.durationSeconds ?? "?"} s)`,
     `- SOURCES: ${sourcesFile} (where each part of the video comes from)`,
+    ...(item.render.screen
+      ? [
+          `- SCREEN: ${item.render.screen.path} (sha256 ${item.render.screen.sha256}, ${item.render.screen.durationSeconds ?? "?"} s): the game video the special's screen plays, hashed by the app at the attach (C102). Compare the screen's picture with this file.`,
+        ]
+      : []),
     `- SCRIPT: ${scriptFile} (the approved script, ${review.verdict} by ${review.reviewer} at ${review.at}${fix ? `, with a text fix after the review by ${fix.by} at ${fix.at}: ${JSON.stringify(fix.why)}` : ""}; its review notes: ${scriptNotesFile})`,
     "- VET CHECKS (from the script, word for word):",
     ...checks.map((l) => `  ${l}`),

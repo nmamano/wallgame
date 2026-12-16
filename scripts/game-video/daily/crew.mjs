@@ -40,15 +40,17 @@
  *                                  with a line "VET CHECKS" or a markdown
  *                                  heading "## VET CHECKS": the checks
  *                                  vet-prompt gives the vet)
- *   special --item ID --video F --sources F
+ *   special --item ID --video F --sources F --screen F
  *                                  the special item's video: the app copies
  *                                  the MP4 F into its videos and keeps it
  *                                  when the copy's sha256 is F's; --sources
  *                                  is a text file of where each part of the
- *                                  video comes from, with one line
- *                                  "Screen sha256: <64 hex>": the screen's
- *                                  game video, a fresh render that is no
- *                                  stored item's video (C102). Refused until the
+ *                                  video comes from; --screen is the game
+ *                                  video the special's screen plays (the
+ *                                  file its build reads): the app hashes
+ *                                  it and refuses a stored item's video,
+ *                                  so the screen is a fresh render (C102).
+ *                                  Refused until the
  *                                  item's latest script review passes. No
  *                                  edit list, lint, render or check: the
  *                                  item is finished, and its vet lets it
@@ -503,7 +505,7 @@ export const COMMAND_FLAGS = {
   "script-unchanged": "item by why",
   "script-fix": "item script by why",
   "vet-prompt": "item",
-  special: "from item video sources",
+  special: "from item video sources screen",
 };
 /** The app's address and the director docs: for tests and other boxes. */
 export const GLOBAL_FLAGS = "app docs";
@@ -738,7 +740,7 @@ const itemLines = (k, progress = null) => {
       `special item: a video made outside the renderer, of the posted ${k.source.specialFrom}; no edit list, render or check`,
       k.render
         ? `video ${k.render.video.path} (${k.render.video.bytes} bytes, sha256 ${k.render.video.sha256.slice(0, 12)}, ${k.render.video.durationSeconds} s), attached at ${k.render.finishedAt}; sources ${k.render.sources.file} (sha256 ${k.render.sources.sha256.slice(0, 12)})`
-        : `no video yet: crew.mjs special --item ${k.id} --video <mp4> --sources <file>, after its script review passes`,
+        : `no video yet: crew.mjs special --item ${k.id} --video <mp4> --sources <file> --screen <mp4>, after its script review passes`,
       ...(k.render ? storyWarning(k.render.video) : []),
     );
   } else if (k.edl) {
@@ -1771,7 +1773,7 @@ const commands = {
     });
     const r = item.scriptReviews.at(-1);
     console.log(
-      `${id}: script review ${r.verdict} by ${r.reviewer}, script ${r.scriptSha256.slice(0, 12)}. ${r.verdict === "pass" ? (isSpecial(item) ? `Its video may come in: crew.mjs special --item ${id} --video <mp4> --sources <file>.` : "The item may render.") : isSpecial(item) ? "No video until a review of a fixed script passes." : "No render until a review of a fixed script passes."}`,
+      `${id}: script review ${r.verdict} by ${r.reviewer}, script ${r.scriptSha256.slice(0, 12)}. ${r.verdict === "pass" ? (isSpecial(item) ? `Its video may come in: crew.mjs special --item ${id} --video <mp4> --sources <file> --screen <mp4>.` : "The item may render.") : isSpecial(item) ? "No video until a review of a fixed script passes." : "No render until a review of a fixed script passes."}`,
     );
   },
 
@@ -1907,14 +1909,14 @@ const commands = {
     if (flag("from")) {
       if (flag("item") || flag("video") || flag("sources")) {
         die(
-          "special --from makes the item; its video comes after its script review passes: special --item ID --video F --sources F",
+          "special --from makes the item; its video comes after its script review passes: special --item ID --video F --sources F --screen F",
         );
       }
       const item = await app("POST", "/api/daily/special", {
         from: flag("from"),
       });
       console.log(
-        `special item: ${item.id} (game ${item.gameId}, from the posted ${flag("from")})\n  next: write its script with a section that starts with a line "VET CHECKS" (or a markdown heading "## VET CHECKS"), get it reviewed (script-review-prompt, script-review), then: special --item ${item.id} --video <mp4> --sources <file>`,
+        `special item: ${item.id} (game ${item.gameId}, from the posted ${flag("from")})\n  next: write its script with a section that starts with a line "VET CHECKS" (or a markdown heading "## VET CHECKS"), get it reviewed (script-review-prompt, script-review), then: special --item ${item.id} --video <mp4> --sources <file> --screen <mp4>`,
       );
       return;
     }
@@ -1924,12 +1926,15 @@ const commands = {
     const file = (name) =>
       resolve(
         flag(name) ??
-          die(`special --item needs --${name} <file>: --video F --sources F`),
+          die(
+            `special --item needs --${name} <file>: --video F --sources F --screen F`,
+          ),
       );
     await app("POST", "/api/daily/special/video", {
       item: id,
       video: file("video"),
       sources: file("sources"),
+      screen: file("screen"),
     });
     console.log(await itemSummary(id));
   },
@@ -1942,7 +1947,7 @@ const commands = {
 const specialVetCommand = (c) => {
   if (!c.render) {
     die(
-      `${c.id} has no video yet: crew.mjs special --item ${c.id} --video <mp4> --sources <file>`,
+      `${c.id} has no video yet: crew.mjs special --item ${c.id} --video <mp4> --sources <file> --screen <mp4>`,
     );
   }
   if (scriptAfterRender(c)) {

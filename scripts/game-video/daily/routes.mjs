@@ -2318,7 +2318,8 @@ export const createDaily = ({
     },
 
     /**
-     * {item, video, sources}: a special item's video and its sources file,
+     * {item, video, sources, screen}: a special item's video, its sources
+     * file and the game video its screen plays,
      * absolute paths on this box (store.attachSpecial). The app copies the
      * video; it needs a passed script review.
      */
@@ -2330,6 +2331,7 @@ export const createDaily = ({
         store.attachSpecial(itemOf(body.item).id, {
           video: body.video,
           sources: body.sources,
+          screen: body.screen,
         }),
       );
     },
