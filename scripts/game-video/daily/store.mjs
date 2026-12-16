@@ -561,6 +561,19 @@ export const openStore = (dataDir) => {
             : 1,
       );
 
+  /**
+   * The id of the item whose video has the sha256 `sha`, or null: its
+   * current render, or an older one that a vet or one of Nil's reviews
+   * names (only the latest render file is kept). Posted or not.
+   */
+  const storedVideoOf = (sha) =>
+    items().find(
+      (it) =>
+        it.render?.video?.sha256 === sha ||
+        (it.vets ?? []).some((v) => v.videoSha256 === sha) ||
+        (it.reviews ?? []).some((r) => r.videoSha256 === sha),
+    )?.id ?? null;
+
   const read = (day) => {
     const path = cyclePath(day);
     if (!existsSync(path)) return null;
@@ -1127,6 +1140,30 @@ export const openStore = (dataDir) => {
       if (!sourcesText.trim()) {
         refuse(
           `special --sources: ${sources} is empty; name where each part of the video comes from`,
+        );
+      }
+      // The game video on the special's screen is a FRESH render on the
+      // current renderer, never a stored one (Nil, 2026-12-16, C102: the
+      // gym special showed TIG's posted MP4 with the C101 clash "once
+      // again"; "make sure this doesn't keep happening").
+      const screenLines = [
+        ...sourcesText.matchAll(/^\s*Screen sha256:\s*(\S*)\s*$/gim),
+      ];
+      if (screenLines.length !== 1) {
+        refuse(
+          `special --sources: ${sources} has ${screenLines.length} "Screen sha256:" lines; name the screen video's sha256 on exactly one line ("Screen sha256: <64 hex>")`,
+        );
+      }
+      const screenSha = screenLines[0][1].toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(screenSha)) {
+        refuse(
+          `special --sources: "Screen sha256: ${screenLines[0][1]}" is not 64 hex characters`,
+        );
+      }
+      const stored = storedVideoOf(screenSha);
+      if (stored) {
+        refuse(
+          `special --sources: the screen video ${screenSha.slice(0, 12)} is ${stored}'s stored video; the screen plays a fresh render of its list on the current renderer, so that the renderer's fixes reach it (C102)`,
         );
       }
       const sha256 = fileSha256(video);

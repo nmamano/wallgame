@@ -45,7 +45,10 @@
  *                                  the MP4 F into its videos and keeps it
  *                                  when the copy's sha256 is F's; --sources
  *                                  is a text file of where each part of the
- *                                  video comes from. Refused until the
+ *                                  video comes from, with one line
+ *                                  "Screen sha256: <64 hex>": the screen's
+ *                                  game video, a fresh render that is no
+ *                                  stored item's video (C102). Refused until the
  *                                  item's latest script review passes. No
  *                                  edit list, lint, render or check: the
  *                                  item is finished, and its vet lets it
