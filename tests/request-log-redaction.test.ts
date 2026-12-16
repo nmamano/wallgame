@@ -47,6 +47,23 @@ describe("redactRequestLine", () => {
     expect(redactRequestLine(line)).toBe(line);
   });
 
+  it("redacts a percent-encoded key, which Hono decodes to a credential name", () => {
+    expect(redactRequestLine("<-- GET /api/games/a?%74oken=SECRET")).toBe(
+      "<-- GET /api/games/a?%74oken=<redacted>",
+    );
+    expect(redactRequestLine("<-- GET /ws/games/a?x=1&to%6Ben=S2")).toBe(
+      "<-- GET /ws/games/a?x=1&to%6Ben=<redacted>",
+    );
+    expect(redactRequestLine("<-- GET /api/callback?%63ode=C&st%61te=S")).toBe(
+      "<-- GET /api/callback?%63ode=<redacted>&st%61te=<redacted>",
+    );
+  });
+
+  it("keeps an encoded key that only contains a credential name, or does not decode", () => {
+    const line = "<-- GET /a?%74okenizer=X&%E0token=Y&%74oken%ZZ=Z";
+    expect(redactRequestLine(line)).toBe(line);
+  });
+
   it("leaves a line with no query", () => {
     const line = "--> GET /api/games/past 200 12ms";
     expect(redactRequestLine(line)).toBe(line);

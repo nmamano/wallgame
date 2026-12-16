@@ -42,14 +42,31 @@ export const logDetail = (
  */
 export const REDACTED_QUERY_PARAMS = ["token", "code", "state"] as const;
 
-const REDACTED_QUERY_VALUE = new RegExp(
-  `([?&](?:${REDACTED_QUERY_PARAMS.join("|")})=)[^&#\\s]*`,
-  "g",
-);
+const REDACTED_NAMES: ReadonlySet<string> = new Set(REDACTED_QUERY_PARAMS);
+
+/** One query pair: separator, key, value. A value ends at & # or whitespace. */
+const QUERY_PAIR = /([?&])([^=&#\s]*)=[^&#\s]*/g;
+
+/**
+ * The key as Hono reads it: Hono decodes an encoded key, so `?%74oken=` is a
+ * working `token` (Reviewer 1 on 30d4f122). A key that does not decode stays
+ * raw, as in Hono, and then cannot equal a credential name.
+ */
+const decodeQueryKey = (key: string): string => {
+  try {
+    return decodeURIComponent(key.replace(/\+/g, " "));
+  } catch {
+    return key;
+  }
+};
 
 /** The line with the value of each credential query parameter replaced. */
 export const redactRequestLine = (line: string): string =>
-  line.replace(REDACTED_QUERY_VALUE, "$1<redacted>");
+  line.replace(QUERY_PAIR, (pair: string, separator: string, key: string) =>
+    REDACTED_NAMES.has(decodeQueryKey(key))
+      ? `${separator}${key}=<redacted>`
+      : pair,
+  );
 
 /** The print function for Hono's `logger()`. */
 export const printRequestLine = (line: string): void => {
