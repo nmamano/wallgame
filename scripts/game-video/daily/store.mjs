@@ -878,6 +878,7 @@ export const openStore = (dataDir) => {
         memberId,
         askId = null,
         fixed = null,
+        readBy = null,
       },
     ) {
       if (!REVIEW_ACTIONS.includes(action)) {
@@ -944,6 +945,9 @@ export const openStore = (dataDir) => {
               ...(askId ? { askId } : {}),
               // An approval from his revise's own words (approveFixed).
               ...(fixed ? { fixed } : {}),
+              // His own words on an ask, read as this action by the
+              // director (review-asks.mjs applyUnclearAnswer).
+              ...(readBy ? { readBy } : {}),
             },
           ];
           it.state = AFTER_REVIEW[action];
@@ -969,9 +973,10 @@ export const openStore = (dataDir) => {
             by,
             ...(askId ? { askId } : {}),
             ...(fixed ? { fixed } : {}),
+            ...(readBy ? { readBy } : {}),
           };
         },
-        `${action} by ${by}${askId ? ` (ask ${askId})` : ""}${fixed ? `, from his revise's words (ask ${fixed.askId})` : ""}`,
+        `${action} by ${by}${askId ? ` (ask ${askId})` : ""}${fixed ? `, from his revise's words (ask ${fixed.askId})` : ""}${readBy ? `, his words read by ${readBy}` : ""}`,
       );
       appendFileSync(feedbackLog, JSON.stringify(row) + "\n");
       return item;

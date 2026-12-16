@@ -116,7 +116,12 @@ import {
   reviewView,
 } from "./review.mjs";
 import { appAsks, appMessenger } from "./office.mjs";
-import { askAgain, openAskRecords, syncReviewAsks } from "./review-asks.mjs";
+import {
+  applyUnclearAnswer,
+  askAgain,
+  openAskRecords,
+  syncReviewAsks,
+} from "./review-asks.mjs";
 import { createItemPoster } from "./review-post.mjs";
 import { createScheduler, GROWTH_AGENT_ID } from "./scheduler.mjs";
 import {
@@ -2438,6 +2443,27 @@ export const createDaily = ({
       }
       const did = await syncAsks();
       json(res, 200, { ...did, asks: askRecords.all() });
+    },
+
+    /**
+     * {item, ask, as, readBy}: Nil's own words on an ask that closed
+     * unclear, read by the director as one of the ask's options
+     * (crew.mjs asks --apply; review-asks.mjs applyUnclearAnswer).
+     */
+    "POST /api/daily/asks/apply": async (req, res) => {
+      const body = await readJson(req);
+      // After a sync in flight, so its record writes come first.
+      await askSync?.catch(() => undefined);
+      const item = await applyUnclearAnswer({
+        store,
+        records: askRecords,
+        office: askOffice,
+        itemId: itemOf(body.item).id,
+        askId: body.ask,
+        as: body.as,
+        readBy: body.readBy,
+      });
+      json(res, 200, { item, asks: askRecords.all() });
     },
 
     "POST /api/daily/vet": async (req, res) => {

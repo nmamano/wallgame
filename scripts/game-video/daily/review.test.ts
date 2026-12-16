@@ -41,8 +41,10 @@ import {
 } from "./review.mjs";
 import {
   APP_NAME,
+  APPLY_AS,
   ASK_OPTIONS,
   REVISE_AND_POST_ARMER,
+  applyUnclearAnswer,
   askAgain,
   asSentence,
   openAskRecords,
@@ -100,6 +102,7 @@ interface Item {
     at: string;
     askId?: string;
     fixed?: Fixed;
+    readBy?: string;
   }[];
   approval: {
     videoSha256: string;
@@ -1707,6 +1710,157 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       expect([did.applied, did.opened]).toEqual([[], [ID]]);
       expect(office.bodies).toHaveLength(2);
     }
+  });
+
+  /** The message of a refused promise, or null when it resolves. */
+  const refusal = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (err) {
+      return (err as Error).message;
+    }
+    return null;
+  };
+  // Nil's own words on ask bad73173 (v-2026-12-14-1, 2026-12-16), which
+  // the sync closed unclear.
+  const OWN_WORDS =
+    "this concept is hilarious. great job. i notice once again the glitch where the zoom and wall highlight clash. fix it like you fixed the last one, and make sure this doesn't keep happening. i don't need to see the revision before you ship it";
+  const unclear = async (
+    env: ReturnType<typeof withAsks>,
+    answer = OWN_WORDS,
+  ) => {
+    await env.sync();
+    const [askId] = env.office.openIds();
+    env.office.answer(askId, { outcome: "replied", by: "Nil", answer });
+    await env.sync();
+    expect(env.records.get(ID)).toMatchObject({ status: "unclear" });
+    return askId;
+  };
+
+  test("his own words, closed unclear, read by the director as Revise and post: his revise, armed, and no second ask", async () => {
+    const env = withAsks();
+    const { store, dir, sync, office, records } = env;
+    const askId = await unclear(env);
+    expect(itemOf(store).state).toBe("finished");
+    await applyUnclearAnswer({
+      store,
+      records,
+      office: office as never,
+      itemId: ID,
+      askId,
+      as: "revise-post",
+      readBy: "Wall Game Director",
+    });
+    expect(itemOf(store).state).toBe("draft");
+    expect(itemOf(store).reviews.at(-1)).toMatchObject({
+      action: "revise",
+      notes: OWN_WORDS,
+      by: "Nil",
+      askId,
+      readBy: "Wall Game Director",
+    });
+    expect(itemOf(store).fixedApproval).toMatchObject({
+      askId,
+      words: OWN_WORDS,
+    });
+    expect(feedbackOf(store).at(-1)).toMatchObject({
+      action: "revise",
+      notes: OWN_WORDS,
+      askId,
+    });
+    expect(records.get(ID)).toMatchObject({ status: "applied" });
+    // Once: the same ask is not read again.
+    expect(
+      await refusal(
+        applyUnclearAnswer({
+          store,
+          records,
+          office: office as never,
+          itemId: ID,
+          askId,
+          as: "revise-post",
+          readBy: "Wall Game Director",
+        }),
+      ),
+    ).toMatch(/is applied/);
+    // The fixed render is approved with no ask.
+    rerender(store, dir, "the fixed render", "finished");
+    const did = await sync();
+    expect([did.applied, did.opened]).toEqual([[ID], []]);
+    expect(itemOf(store).state).toBe("approved");
+  });
+
+  test("read as approve, discard or a re-open, his words are the review's notes", async () => {
+    for (const as of ["approve", "discard", "revise-reopen"] as const) {
+      const env = withAsks();
+      const { store, office, records } = env;
+      const askId = await unclear(env);
+      await applyUnclearAnswer({
+        store,
+        records,
+        office: office as never,
+        itemId: ID,
+        askId,
+        as,
+        readBy: "Wall Game Director",
+      });
+      const item = itemOf(store);
+      expect(item.reviews.at(-1)).toMatchObject({
+        action: APPLY_AS[as].action,
+        notes: OWN_WORDS,
+        readBy: "Wall Game Director",
+      });
+      expect(item.fixedApproval).toBeUndefined();
+      expect(item.state).toBe(
+        { approve: "approved", discard: "discarded", "revise-reopen": "draft" }[
+          as
+        ],
+      );
+    }
+  });
+
+  test("only the item's last ask, closed unclear, with his words: anything else is refused and changes nothing", async () => {
+    const apply = (
+      env: ReturnType<typeof withAsks>,
+      askId: string,
+      as = "revise-post",
+    ) =>
+      applyUnclearAnswer({
+        store: env.store,
+        records: env.records,
+        office: env.office as never,
+        itemId: ID,
+        askId,
+        as,
+        readBy: "Wall Game Director",
+      });
+    // An ask still open.
+    let env = withAsks();
+    await env.sync();
+    const [open] = env.office.openIds();
+    expect(await refusal(apply(env, open))).toMatch(/is open/);
+    // Another ask id; an unknown option.
+    env = withAsks();
+    const askId = await unclear(env);
+    expect(await refusal(apply(env, "ask-other"))).toMatch(/not ask-other/);
+    expect(await refusal(apply(env, askId, "post"))).toMatch(/--as is one of/);
+    // His reply that the sync read as an action already (applied).
+    env = withAsks();
+    await env.sync();
+    const [done] = env.office.openIds();
+    env.office.answer(done, {
+      outcome: "replied",
+      by: "Nil",
+      answer: "Approve",
+    });
+    await env.sync();
+    expect(await refusal(apply(env, done))).toMatch(/is applied/);
+    // Unclear with no words of his.
+    env = withAsks();
+    const empty = await unclear(env, "   ");
+    expect(await refusal(apply(env, empty))).toMatch(/no words of his/);
+    expect(itemOf(env.store).state).toBe("finished");
+    expect(feedbackOf(env.store)).toHaveLength(0);
   });
 
   test("a dismiss changes nothing, and no second ask opens for the same video", async () => {

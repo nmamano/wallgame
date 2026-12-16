@@ -155,6 +155,16 @@
  *                                  applied (dismissed, unclear words, no
  *                                  notes). Nil reviews only in his Inbox
  *                                  (Nil, 2026-10-31)
+ *   asks --apply --item ID --ask ASK --as approve|revise-reopen|revise-post|discard [--by NAME]
+ *                                  Nil answered the item's last ask in his
+ *                                  own words, so it closed unclear: the
+ *                                  director reads them as one option, so he
+ *                                  never answers twice (Wall Game Director,
+ *                                  2026-12-16). The review is Nil's, his
+ *                                  words verbatim, the ask and "read by"
+ *                                  NAME (default Wall Game Director);
+ *                                  revise-post arms the approval of the
+ *                                  fixed render, as Revise and post does
  *   vet --item ID --video SHA --reviewer "<who>" --verdict pass|fail
  *       (--notes "<text>" | --notes-file F)
  *                                  the independent review of the item's
@@ -458,7 +468,7 @@ export const COMMAND_FLAGS = {
   facts: "report top",
   pick: "report rank game style from caption! title!",
   vet: "item video reviewer verdict notes notes-file",
-  asks: "again! item",
+  asks: "again! item apply! ask as by",
   copy: "item file copy-version",
   render: "item wait! force! live!",
   preview: "item plies edl* draft!",
@@ -1152,6 +1162,23 @@ const commands = {
    * last ask.
    */
   async asks() {
+    if (has("apply")) {
+      const r = await app("POST", "/api/daily/asks/apply", {
+        item: itemFlag(),
+        ask: flag("ask") ?? die("asks --apply needs --ask <the ask id>"),
+        as:
+          flag("as") ??
+          die(
+            "asks --apply needs --as approve|revise-reopen|revise-post|discard",
+          ),
+        readBy: flag("by") ?? "Wall Game Director",
+      });
+      const last = r.item.reviews.at(-1);
+      console.log(
+        `${r.item.id}: Nil's words on ask ${last.askId} applied as ${last.action}${r.item.fixedApproval?.askId === last.askId ? " and post (the approval of the fixed render is armed)" : ""}, read by ${last.readBy}; state ${r.item.state}`,
+      );
+      return;
+    }
     const again = has("again") ? itemFlag() : null;
     const did = await app(
       "POST",

@@ -306,6 +306,106 @@ export const askAgain = (records, itemId) => {
 };
 
 /**
+ * The four answers the director can read Nil's own words as
+ * (applyUnclearAnswer), as the ask's options name them.
+ */
+export const APPLY_AS = {
+  approve: { action: "approve", post: false },
+  "revise-reopen": { action: "revise", post: false },
+  "revise-post": { action: "revise", post: true },
+  discard: { action: "discard", post: false },
+};
+
+/**
+ * Nil answered an ask in his own words, so the sync closed it "unclear"
+ * and applied nothing (Wall Game Director, 2026-12-16, ask bad73173: "fix
+ * it like you fixed the last one ... i don't need to see the revision
+ * before you ship it"). The director reads them as one of the four options
+ * (crew.mjs asks --apply), so Nil never answers twice. Only that ask, the
+ * item's last, closed unclear, replied by Nil with words; the office's own
+ * record is read again, as for any answer. The review is Nil's, his words
+ * verbatim as its notes, with the ask and who read them; "revise-post"
+ * arms the approval of the fixed render as Revise and post does.
+ * @param {object} deps
+ * @param {ReturnType<import("./store.mjs").openStore>} deps.store
+ * @param {ReturnType<typeof openAskRecords>} deps.records
+ * @param {ReturnType<import("./office.mjs").appAsks>} deps.office
+ * @param {string} deps.itemId
+ * @param {string} deps.askId
+ * @param {string} deps.as a key of APPLY_AS
+ * @param {string} deps.readBy who read his words, as one line
+ * @param {() => Date} [deps.now]
+ */
+export const applyUnclearAnswer = async ({
+  store,
+  records,
+  office,
+  itemId,
+  askId,
+  as,
+  readBy,
+  now = () => new Date(),
+}) => {
+  const how = APPLY_AS[as];
+  if (!how) {
+    throw new StepRefused(
+      `--as is one of ${Object.keys(APPLY_AS).join(", ")}, not ${as}`,
+    );
+  }
+  const reader = String(readBy ?? "").trim();
+  if (!reader || reader.includes("\n") || reader.length > 100) {
+    throw new StepRefused(
+      "who read his words is one line of 1 to 100 characters",
+    );
+  }
+  const record = records.get(itemId);
+  if (!record || record.askId !== askId) {
+    throw new StepRefused(
+      `${itemId}'s last ask is ${record?.askId ?? "none"}, not ${askId}`,
+    );
+  }
+  if (record.status !== "unclear") {
+    throw new StepRefused(
+      `ask ${askId} (${itemId}) is ${record.status}: only an ask closed unclear is read this way`,
+    );
+  }
+  const ask = await office.read(askId);
+  const problem = askProblem(ask, record);
+  if (problem) throw new StepRefused(`ask ${askId}: ${problem}`);
+  const { outcome, by, answer } = ask.closed;
+  if (outcome !== "replied" || by === null || by !== ask.member) {
+    throw new StepRefused(
+      `ask ${askId} closed as ${outcome} by ${by ?? "nobody"}: not Nil's reply`,
+    );
+  }
+  const words = String(answer ?? "").trim();
+  if (!words) throw new StepRefused(`ask ${askId} has no words of his`);
+  store.review(itemId, {
+    action: how.action,
+    notes: words,
+    videoSha256: record.videoSha256,
+    copySha256: record.copySha256,
+    by: "Nil",
+    memberId: REVIEWER_MEMBER_ID,
+    askId,
+    readBy: reader,
+  });
+  if (how.post) {
+    store.armFixedApproval(itemId, {
+      askId,
+      by: `${reader} (Nil's words read as Revise and post)`,
+    });
+  }
+  records.put(itemId, {
+    ...record,
+    status: "applied",
+    closedAt: now().toISOString(),
+    note: `${as}: his words read by ${reader}`,
+  });
+  return store.item(itemId);
+};
+
+/**
  * One sync of the review asks: read the closed ones and apply them, then
  * withdraw the asks that no longer match their item, then open one for each
  * item in review that has none. Any doubt (the office does not answer, a
