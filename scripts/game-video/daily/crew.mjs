@@ -285,10 +285,10 @@
  *                                  or when it cannot read them. Slots
  *                                  post approved items on their own; a retry
  *                                  uses no slot
- *   post --item ID --by-api instagram
+ *   post --item ID --by-api <platform>
  *                                  (Growth) the fallback of a platform the
  *                                  slot left to a person (PLATFORMS_BY_HAND
- *                                  in review-post.mjs: the Instagram Reel):
+ *                                  in review-post.mjs):
  *                                  the person could not post it, so it
  *                                  posts by the API now, also on a posted
  *                                  item. Only once: after it, the platform

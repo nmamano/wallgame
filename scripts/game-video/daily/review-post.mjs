@@ -16,8 +16,8 @@
  *   most once per 48 h) leaves the set at slot time, with its reason in
  *   posting.notApplicable: no failure and no retry (Wall Game Director and
  *   Wall Game Growth, 2026-10-29, 2026-10-31, 2026-11-03 and 2026-11-14).
- *   So does a platform a person posts by hand (PLATFORMS_BY_HAND: the
- *   Instagram Reel since 2026-12-10, Wall Game PM).
+ *   So does a platform a person posts by hand (PLATFORMS_BY_HAND; none
+ *   since 2026-12-16).
  * - A retry is by hand (Growth): it posts only the platforms of the set that
  *   did not post. With byApi it also posts platforms the slot left to a
  *   person (the fallback when the person cannot post them): they join the
@@ -68,16 +68,10 @@ const NOT_APPLICABLE = {
  * @type {PlatformByHand[]}
  */
 export const PLATFORMS_BY_HAND = [
-  // Wall Game PM, 2026-12-10, after the route A/B (the hand Reel had 1,195
-  // views at 1 h, the API Reels about 150): Growth posts every Reel by hand
-  // on instagram.com in Nil's Chrome. The Story needs no Reel media id, so
-  // it stays on the API. Delete this entry to post Reels by the API again.
-  {
-    platform: "instagram",
-    items: "every",
-    by: "Wall Game Growth",
-    why: "the Reel goes up on instagram.com",
-  },
+  // Empty since 2026-12-16 (Wall Game PM): the Instagram Reel, posted by hand
+  // from 2026-12-10, posts by the API again. The second hand Reel read low
+  // too (141 views at 65 min), so the hand route does not explain the low
+  // reach, and posting in a browser risks the account.
 ];
 
 /** The start of the reason of a platform left to a person at the slot. */
@@ -590,7 +584,8 @@ export const createItemPoster = ({
         platforms: saved.posting.platforms,
         notApplicable: saved.posting.notApplicable ?? null,
         posts: saved.posts,
-        videoPath: saved.render.video.path,
+        // Read at app start: an odd item must not stop the app (VR1).
+        videoPath: saved.render?.video?.path,
       };
     });
 
