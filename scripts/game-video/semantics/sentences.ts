@@ -1097,7 +1097,9 @@ export const storySkeleton = (
   const lastLoserMove = moves
     .filter((_, ply) => facts.plies[ply].mover !== winner)
     .at(-1);
+  // A walk-in's last loser move is the walk onto the cat, not a race (VR1 N1).
   const loserRaced =
+    e.kind !== "walk-in" &&
     photoFinish(e) &&
     lastLoserMove !== undefined &&
     !/[>^]/.test(lastLoserMove);

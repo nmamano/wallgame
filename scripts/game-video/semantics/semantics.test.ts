@@ -38,6 +38,7 @@ import {
   pickMarkLine,
   marksOut,
   endingWords,
+  storySkeleton,
   cornerEnding,
   sameEnding,
   type RecentEnding,
@@ -2351,6 +2352,27 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
       sealWalls: { loser: 2, winner: 0 },
       loserRaced: false,
     });
+  });
+
+  test("a walk-in never races: its last loser move is the walk onto the cat (6eLdTxTn, FL5LGP6a, lab-2026-12-14-19, d3iXESa1; VR1 N1)", () => {
+    // No stored walk-in is a photo finish (2026-12-17: walks 7-30), so the
+    // test sets the loser's walk to 2 to reach the guard.
+    for (const id of [
+      "6eLdTxTn",
+      "FL5LGP6a",
+      "lab-2026-12-14-19",
+      "d3iXESa1",
+    ]) {
+      const { game, engine } = JSON.parse(
+        readFileSync(new URL(`fixtures/${id}.json`, import.meta.url), "utf8"),
+      ) as { game: SemanticGame; engine: EngineData | null };
+      const facts = gameFacts(game, engine, null, null);
+      const ending = pickMarks(facts, labelGame(facts)).ending;
+      expect(ending.kind).toBe("walk-in");
+      expect(
+        storySkeleton(facts, { ...ending, loserWalk: 2 })?.loserRaced,
+      ).toBe(false);
+    }
   });
 
   test("no capture, no skeleton (a resignation)", () => {
