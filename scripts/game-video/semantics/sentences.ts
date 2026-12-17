@@ -1048,6 +1048,72 @@ export const gameEnding = (facts: GameFacts, labels: GameLabels): Ending => {
 export const photoFinish = (e: Ending): boolean =>
   e.loserWalk !== null && e.loserWalk <= THREAT_WALK;
 
+/**
+ * Cycle 16: the story skeleton of a capture, for the Director's C84 family
+ * read (2026-12-15/16). INFO, no rule: the families are the Director's call.
+ */
+export interface StorySkeleton {
+  /**
+   * The walls on the four sides of the caught mouse's cell at the end, by
+   * who built them. The own-wall family (lab-2026-12-10-10: the loser's
+   * wall and the winner's one wall; lab-2026-12-16-13: the loser's two).
+   */
+  sealWalls: { loser: number; winner: number };
+  /**
+   * A photo finish where the loser's last move places no wall: it races its
+   * cat and the winner's cat eats first (lab-2026-12-09-10, Z7LqQ38t,
+   * lab-2026-12-16-05). Measured 2026-12-17 on the 55 PASS games of
+   * 12-10..12-16: at a photo finish such a move is always the engine's loss.
+   */
+  loserRaced: boolean;
+}
+
+/** The skeleton of a capture; null for any other ending. */
+export const storySkeleton = (
+  facts: GameFacts,
+  e: Ending,
+): StorySkeleton | null => {
+  const winner = facts.winner;
+  if (winner === null || e.cell === null || e.kind === "goal") return null;
+  const col = e.cell[0];
+  const row = Number(e.cell.slice(1));
+  const left = String.fromCharCode(col.charCodeAt(0) - 1);
+  // ">x" is the wall right of x and "^x" the wall above it.
+  const sides = new Set([
+    `>${col}${row}`,
+    `>${left}${row}`,
+    `^${col}${row}`,
+    `^${col}${row - 1}`,
+  ]);
+  const sealWalls = { loser: 0, winner: 0 };
+  const moves = facts.game.moves;
+  moves.forEach((move, ply) => {
+    for (const action of move.split(".")) {
+      if (!sides.has(action)) continue;
+      if (facts.plies[ply].mover === winner) sealWalls.winner++;
+      else sealWalls.loser++;
+    }
+  });
+  const lastLoserMove = moves
+    .filter((_, ply) => facts.plies[ply].mover !== winner)
+    .at(-1);
+  const loserRaced =
+    photoFinish(e) &&
+    lastLoserMove !== undefined &&
+    !/[>^]/.test(lastLoserMove);
+  return { sealWalls, loserRaced };
+};
+
+/** The skeleton in words for the pick marks line. */
+export const skeletonWords = (s: StorySkeleton): string => {
+  const { loser, winner } = s.sealWalls;
+  const walls =
+    loser + winner > 0
+      ? `; walls on the caught mouse's cell: the loser's ${loser}, the winner's ${winner}`
+      : "";
+  return `${walls}${s.loserRaced ? "; the loser races at the end (no wall)" : ""}`;
+};
+
 /** The ending in words for the pick marks line. */
 export const endingWords = (e: Ending): string => {
   const at = e.cell === null ? "" : ` at ${e.cell}`;
@@ -1158,6 +1224,8 @@ export interface PickMarks {
    * scan had no list of recent items (--recent-items).
    */
   repeats: { gameId: string; itemId: string }[] | null;
+  /** Cycle 16: the story skeleton of a capture (storySkeleton). INFO. */
+  skeleton: StorySkeleton | null;
 }
 
 export const pickMarks = (
@@ -1218,6 +1286,7 @@ export const pickMarks = (
                 sameEnding(ending, facts.game, r.ending, r),
             )
             .map((r) => ({ gameId: r.gameId, itemId: r.itemId })),
+    skeleton: storySkeleton(facts, ending),
   };
 };
 
@@ -1274,7 +1343,7 @@ export const pickMarkLine = (m: PickMarks): string => {
       : m.puzzles.length === 0
         ? "none passes (C87)"
         : `ply ${m.puzzles.join(", ")} passes (C87)`;
-  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}${repeat}; puzzle: ${puzzle}`;
+  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}${repeat}${m.skeleton === null ? "" : skeletonWords(m.skeleton)}; puzzle: ${puzzle}`;
 };
 
 const seenCell = (x: PlySeen | undefined) =>

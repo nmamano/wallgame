@@ -1,0 +1,105 @@
+{
+  "note": "C84 race family (posted 2026-12-10): photo finish, the loser races its cat, start-catch. Cycle 16 skeleton fixture.",
+  "game": {
+    "gameId": "lab-2026-12-09-10",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": {
+          "cat": [4, 0],
+          "mouse": [5, 0]
+        },
+        "p2": {
+          "cat": [4, 7],
+          "mouse": [5, 7]
+        }
+      },
+      "walls": [
+        {
+          "cell": [3, 0],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [3, 3],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [3, 4],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [3, 7],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [7, 0],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [7, 2],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [7, 3],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [7, 5],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [7, 6],
+          "orientation": "vertical"
+        }
+      ]
+    },
+    "moves": [
+      ">g4.^h3",
+      "^g5.Ch5",
+      "Cc4",
+      "Cg4",
+      "Ce4",
+      "Cf3",
+      "Cg4",
+      "^f3.^g3",
+      ">d3.>d2",
+      "Ce4",
+      "Ce4",
+      "Cd3",
+      "Cf3",
+      ">f3.>f2",
+      ">b4.>c3",
+      "Cc4",
+      ">b5.^c3",
+      "^b5.Cd4",
+      "Ce2",
+      "Cd2",
+      "Cf1",
+      "Cb2",
+      "Cg2",
+      "Ca3"
+    ],
+    "seats": [
+      {
+        "playerOrder": 1,
+        "kind": "official bot",
+        "name": "Normal Bot",
+        "rating": null
+      },
+      {
+        "playerOrder": 2,
+        "kind": "official bot",
+        "name": "Normal Bot",
+        "rating": null
+      }
+    ],
+    "result": {
+      "winner": 2,
+      "reason": "capture"
+    },
+    "source": "lab"
+  },
+  "engine": null
+}

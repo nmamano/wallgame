@@ -1,0 +1,128 @@
+{
+  "note": "C84 own-wall family (posted 2026-12-13): the loser's own wall and the winner's one wall seal the mouse. Cycle 16 skeleton fixture.",
+  "game": {
+    "gameId": "lab-2026-12-10-10",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": {
+          "cat": [0, 0],
+          "mouse": [5, 0]
+        },
+        "p2": {
+          "cat": [0, 7],
+          "mouse": [5, 7]
+        }
+      },
+      "walls": [
+        {
+          "cell": [3, 3],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [3, 4],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [4, 1],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [4, 2],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [4, 5],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [4, 6],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [6, 1],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [6, 5],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [7, 1],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [7, 5],
+          "orientation": "vertical"
+        }
+      ]
+    },
+    "moves": [
+      ">e5.^a3",
+      ">b4.>c5",
+      ">a3.>f4",
+      "Ch6",
+      "Cc8",
+      "^h4.Cg6",
+      "Cc7.>f6",
+      "Cf7",
+      ">e7.Cc6",
+      "Ce6",
+      ">d6.^e6",
+      ">f8.>f7",
+      "Cb5",
+      "Cf7",
+      "Ca4",
+      "Ce8",
+      "Cb3",
+      ">d3.>g3",
+      "Cd3",
+      "Cd7",
+      ">c7.^d6",
+      "Cc8",
+      "Ce2",
+      "^e2.^f2",
+      "Cd3",
+      ">c3.^d3",
+      "Cc2",
+      "Cc7.>d4",
+      "Cc4",
+      "Cc5",
+      ">b6.>b5",
+      "Cc7",
+      "Cd5",
+      "Cb6",
+      "Ce4",
+      "Ca5",
+      "Cf3",
+      "Cb4",
+      ">a2.^h2",
+      "Cb2",
+      "Cg4",
+      "Ca1",
+      "Ch3"
+    ],
+    "seats": [
+      {
+        "playerOrder": 1,
+        "kind": "official bot",
+        "name": "Normal Bot",
+        "rating": null
+      },
+      {
+        "playerOrder": 2,
+        "kind": "official bot",
+        "name": "Normal Bot",
+        "rating": null
+      }
+    ],
+    "result": {
+      "winner": 1,
+      "reason": "capture"
+    },
+    "source": "lab"
+  },
+  "engine": null
+}

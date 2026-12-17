@@ -1847,9 +1847,10 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
       puzzles: null,
       ending: { kind: "run-trap", cell: "h5", loserWalk: 2 },
       repeats: null,
+      skeleton: { sealWalls: { loser: 0, winner: 1 }, loserRaced: true },
     });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C100); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); puzzle: not searched (--forced)",
+      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C100); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); walls on the caught mouse's cell: the loser's 0, the winner's 1; the loser races at the end (no wall); puzzle: not searched (--forced)",
     );
   });
 
@@ -1877,10 +1878,10 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
     expect(marksOf("EDP5pYum").puzzles).toEqual([38]);
     expect(marksOf("KqbeyXIF").puzzles).toEqual([]);
     expect(pickMarkLine(marksOf("EDP5pYum"))).toBe(
-      "Pick marks: no rule fails; ending: start-catch at b3, photo finish (the loser's walk 1); puzzle: ply 38 passes (C87)",
+      "Pick marks: no rule fails; ending: start-catch at b3, photo finish (the loser's walk 1); the loser races at the end (no wall); puzzle: ply 38 passes (C87)",
     );
     expect(pickMarkLine(marksOf("KqbeyXIF"))).toBe(
-      "Pick marks: no rule fails; ending: run-trap at h3; puzzle: none passes (C87)",
+      "Pick marks: no rule fails; ending: run-trap at h3; walls on the caught mouse's cell: the loser's 1, the winner's 0; puzzle: none passes (C87)",
     );
   });
 
@@ -1979,7 +1980,7 @@ describe("C90: a cat that walks away from the mouse is a shown huh, and an INFO 
       puzzles: [23],
     });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: OUT: a free win ignored at 34 (C100); a cat walks away from the mouse at 34, 36: the story must name it (C90); ending: run-trap at d1; puzzle: ply 23 passes (C87)",
+      "Pick marks: OUT: a free win ignored at 34 (C100); a cat walks away from the mouse at 34, 36: the story must name it (C90); ending: run-trap at d1; walls on the caught mouse's cell: the loser's 0, the winner's 1; puzzle: ply 23 passes (C87)",
     );
     // C100 (Nil, 2026-12-13): the free win puts the game out; the walk-away
     // alone stays information.
@@ -2319,5 +2320,52 @@ describe("cycle 15: C99 reversed by C100, and the walk-in ending (VR1 N1 of cycl
     expect(pickMarkLine(m)).toContain(
       "OUT: the loser's mouse walks onto the cat at e4 with no trap (C28)",
     );
+  });
+});
+
+describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16)", () => {
+  const skeletonOf = (id: string) => {
+    const { game, engine } = JSON.parse(
+      readFileSync(new URL(`fixtures/${id}.json`, import.meta.url), "utf8"),
+    ) as { game: SemanticGame; engine: EngineData | null };
+    const facts = gameFacts(game, engine, null, null);
+    return pickMarks(facts, labelGame(facts)).skeleton;
+  };
+
+  test("the race family: lab-2026-12-09-10, a photo finish where the loser's last move (ply 22, Cg2) places no wall", () => {
+    expect(skeletonOf("lab-2026-12-09-10")).toEqual({
+      sealWalls: { loser: 0, winner: 0 },
+      loserRaced: true,
+    });
+  });
+
+  test("the own-wall family: lab-2026-12-10-10, the loser's wall and the winner's one wall on the mouse's cell", () => {
+    expect(skeletonOf("lab-2026-12-10-10")).toEqual({
+      sealWalls: { loser: 1, winner: 1 },
+      loserRaced: true,
+    });
+  });
+
+  test("the own-wall family: lab-2026-12-16-13, the loser's >g2 and ^g1 round its mouse at g2, no photo finish", () => {
+    expect(skeletonOf("lab-2026-12-16-13")).toEqual({
+      sealWalls: { loser: 2, winner: 0 },
+      loserRaced: false,
+    });
+  });
+
+  test("no capture, no skeleton (a resignation)", () => {
+    const { game } = JSON.parse(
+      readFileSync(
+        new URL("fixtures/lab-2026-12-16-13.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { game: SemanticGame };
+    const facts = gameFacts(
+      { ...game, result: { winner: 1, reason: "resignation" } } as SemanticGame,
+      null,
+      null,
+      null,
+    );
+    expect(pickMarks(facts, labelGame(facts)).skeleton).toBeNull();
   });
 });

@@ -1,0 +1,112 @@
+{
+  "note": "C84 own-wall family, the Director 2026-12-16 (storyboard): the loser's >g2 and ^g1 round its mouse at g2. Cycle 16 skeleton fixture.",
+  "game": {
+    "gameId": "lab-2026-12-16-13",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": {
+          "cat": [4, 0],
+          "mouse": [6, 0]
+        },
+        "p2": {
+          "cat": [4, 7],
+          "mouse": [6, 7]
+        }
+      },
+      "walls": [
+        {
+          "cell": [0, 1],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [0, 5],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [4, 2],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [4, 4],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [5, 0],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [5, 6],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [6, 1],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [6, 6],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [7, 3],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [7, 4],
+          "orientation": "horizontal"
+        }
+      ]
+    },
+    "moves": [
+      "Cc4",
+      "Ch2",
+      "Cd3",
+      "Cf2",
+      ">c2.>c1",
+      "Cd2",
+      ">c5.>c3",
+      ">e3.>e2",
+      "^d5.^e5",
+      ">a6.>d3",
+      "Cd5",
+      "Cd4",
+      "Cf5",
+      ">f5.^f4",
+      "Cg6",
+      "Ce5",
+      "Ch5",
+      "Cf6",
+      "Ch4.^f2",
+      "Mg2.>g2",
+      "Ch2",
+      "^g1.Ce6",
+      "Cg1",
+      "Cc6",
+      "Cf2",
+      "Cc4",
+      "Cg2"
+    ],
+    "seats": [
+      {
+        "playerOrder": 1,
+        "kind": "official bot",
+        "name": "Normal Bot",
+        "rating": null
+      },
+      {
+        "playerOrder": 2,
+        "kind": "official bot",
+        "name": "Normal Bot",
+        "rating": null
+      }
+    ],
+    "result": {
+      "winner": 1,
+      "reason": "capture"
+    },
+    "source": "lab"
+  },
+  "engine": null
+}
