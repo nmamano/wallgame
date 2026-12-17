@@ -2481,6 +2481,28 @@ describe("a platform pause", () => {
     expect(reason).toStartWith("paused until 2027-11-12T00:00:00Z: ");
   });
 
+  test("the shipped X pause makes X a dry run and leaves the others as they were", () => {
+    const live = { X_API_KEY: "k", X_API_SECRET: "s" };
+    const connected = new Set(["x"]);
+    const at = (iso: string) => ({
+      pauses: PLATFORM_PAUSES,
+      now: Date.parse(iso),
+    });
+    expect(postingModes(live, connected).x).toBe("live");
+    expect(postingModes(live, connected, at("2026-12-16T23:59:59Z")).x).toBe(
+      "live",
+    );
+    const inside = at("2026-12-17T23:00:00Z");
+    expect(postingModes(live, connected, inside)).toEqual({
+      ...postingModes(live, connected),
+      x: "dry-run",
+    });
+    const [reason] = modeReasons(live, connected, inside).x;
+    expect(reason).toBe(
+      "paused until 2027-12-17T00:00:00Z: Nil, 2026-12-17, ask eeac1bfb: X only for the biggest bangers; no top-up",
+    );
+  });
+
   test("each shipped pause names a platform and a window that parses", () => {
     for (const p of PLATFORM_PAUSES) {
       expect(PLATFORMS).toContain(p.platform);

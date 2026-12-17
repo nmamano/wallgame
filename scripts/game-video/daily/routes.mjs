@@ -344,6 +344,16 @@ export const PLATFORM_PAUSES = [
     until: "2027-11-12T00:00:00Z",
     why: "1 view in 45 Facebook Page Reels over 3 weeks (post stats, 2026-11-12); Growth paused it",
   },
+  // Wall Game Growth, 2026-12-17 (Nil on ask eeac1bfb: "stop posting there
+  // except the biggest bangers. when money runs out we're done"): X is off by
+  // default, so a slot leaves it out as a dry run, with no failure and no
+  // retry. Never top up the X API credits. The X keys and post-x.mjs stay.
+  {
+    platform: "x",
+    from: "2026-12-17T00:00:00Z",
+    until: "2027-12-17T00:00:00Z",
+    why: "Nil, 2026-12-17, ask eeac1bfb: X only for the biggest bangers; no top-up",
+  },
 ];
 
 /** The reasons of the pauses of platform `p` at time `now` (ms). */

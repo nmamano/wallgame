@@ -758,6 +758,9 @@ describe("/daily/connect through the app", () => {
         env,
         ids: IDS,
         live: () => transport,
+        // This test is about the connection, not the shipped X pause
+        // (routes.mjs PLATFORM_PAUSES, 2026-12-17): a connected X is live.
+        pauses: [],
       }),
     );
     const app = await serve(daily);
