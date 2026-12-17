@@ -166,6 +166,12 @@ export const isHeld = (item) =>
   !!item.hold &&
   item.hold.videoSha256 === item.approval?.videoSha256;
 
+/**
+ * The platforms whose pause one item may lift (store.unpause): X only, for
+ * the biggest bangers (Nil, 2026-12-17, ask eeac1bfb).
+ */
+export const UNPAUSABLE = ["x"];
+
 export const ONE_POST_STATES = ["approved", "posting", "posted", "post-failed"];
 
 /**
@@ -1915,6 +1921,38 @@ export const openStore = (dataDir) => {
           };
         },
         `held by ${who}: ${reason.slice(0, 300)}`,
+      );
+    },
+
+    /**
+     * Let one item post to a paused platform (routes.mjs PLATFORM_PAUSES):
+     * X is off by default since 2026-12-17, and Wall Game Growth opts in an
+     * item for the biggest bangers (Nil, ask eeac1bfb). Only before a slot
+     * takes the item: the slot fixes its platforms. `on` false removes it.
+     */
+    unpause(id, platform, by, on = true) {
+      if (!UNPAUSABLE.includes(platform)) {
+        refuse(`only ${UNPAUSABLE.join(", ")} can be opted in past its pause`);
+      }
+      const who = String(by ?? "").trim();
+      if (!who) refuse("name who opts the item in: --by");
+      return updateItem(
+        id,
+        ["draft", "finished", "approved"],
+        (item) => {
+          if (on) {
+            item.unpaused = {
+              ...item.unpaused,
+              [platform]: { by: who, at: new Date().toISOString() },
+            };
+            return;
+          }
+          if (!item.unpaused?.[platform])
+            refuse(`${id} is not opted in to ${platform}`);
+          delete item.unpaused[platform];
+          if (!Object.keys(item.unpaused).length) delete item.unpaused;
+        },
+        `${platform} ${on ? "opted in" : "opt-in removed"} by ${who}`,
       );
     },
 

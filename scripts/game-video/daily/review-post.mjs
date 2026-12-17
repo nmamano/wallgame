@@ -107,6 +107,24 @@ const notApplicableTo = (item, video, platforms, slot, waits, byHand) =>
   );
 
 /**
+ * The reason that ends `platform` for this item after a failed attempt, or
+ * null. X answers HTTP 402 (problem type credits-depleted, docs.x.com
+ * "Response codes and errors") when the API credits are gone. Nil, 2026-12-17
+ * (ask eeac1bfb): no top-up, "when money runs out we're done". So the item
+ * does not go post-failed for it: X leaves its set as not applicable, with
+ * no retry, and the other platforms decide the item's state.
+ * @param {string} platform
+ * @param {{ ok: boolean | null, uncertain?: boolean, error?: string }} result
+ */
+export const endedBy = (platform, result) =>
+  platform === "x" &&
+  result.ok === false &&
+  !result.uncertain &&
+  /: HTTP 402\b/.test(result.error ?? "")
+    ? `X API credits are gone (HTTP 402); no top-up, so X ends here (Nil, 2026-12-17): ${String(result.error).slice(0, 160)}`
+    : null;
+
+/**
  * The platforms with no reason (modeReasons), so live.
  * @param {Record<string, string[]>} reasons
  */
@@ -119,8 +137,10 @@ const liveOf = (reasons) =>
  *   approvedQueue: () => any[],
  *   updateItem: (id: string, expect: string[], mutate: (item: any) => void,
  *   what: string) => any }} deps.store
- * @param {() => Record<string, string[]>} deps.modeReasons why each platform
- *   cannot post live now (routes.mjs modeReasons); an empty list means live
+ * @param {(item?: any) => Record<string, string[]>} deps.modeReasons why
+ *   each platform cannot post live now (routes.mjs reasonsFor), for the
+ *   given item (its opt-ins past a pause) or for none; an empty list means
+ *   live
  * @param {(path: string) => Buffer} deps.readVideo
  * @param {(platform: string, ctx: { item: any, video: Buffer,
  *   beforeCommit: () => void, confirmedNotPosted: boolean }) => Promise<any>}
@@ -296,13 +316,23 @@ export const createItemPoster = ({
         result.uncertain = false;
         result.error = "posted as a dry run: the platform is not live";
       }
+      const ended = endedBy(platform, result);
       const saved = store.updateItem(
         id,
         ["posting"],
         (i) => {
           i.posts[platform] = result;
+          if (ended) {
+            i.posting.platforms = i.posting.platforms.filter(
+              (p) => p !== platform,
+            );
+            i.posting.notApplicable = {
+              ...i.posting.notApplicable,
+              [platform]: ended,
+            };
+          }
         },
-        `${platform} ${result.ok ? "posted" : `failed: ${result.error}`}`,
+        `${platform} ${result.ok ? "posted" : ended ? "ended: X API credits are gone" : `failed: ${result.error}`}`,
       );
       if (result.ok) logPost(saved, platform, result);
     }
@@ -310,9 +340,12 @@ export const createItemPoster = ({
       id,
       ["posting"],
       (i) => {
-        i.state = i.posting.platforms.every((p) => i.posts[p]?.ok === true)
-          ? "posted"
-          : "post-failed";
+        // An empty set (X alone, its credits gone) posted nothing.
+        i.state =
+          i.posting.platforms.length &&
+          i.posting.platforms.every((p) => i.posts[p]?.ok === true)
+            ? "posted"
+            : "post-failed";
       },
       "posting ended",
     );
@@ -323,6 +356,8 @@ export const createItemPoster = ({
       posts: done.posts,
       // The approved file, for a platform a person posts by hand.
       videoPath: done.render.video.path,
+      // The platforms the item was opted in past their pause (store.unpaused).
+      unpaused: done.unpaused ?? null,
     };
   };
 
@@ -344,18 +379,35 @@ export const createItemPoster = ({
    *   a slot by hand
    */
   const postNext = async ({ slotAt, firedBy }) => {
-    const platforms = liveOf(modeReasons());
-    if (!platforms.length) return { kind: "no-live" };
+    // No platform is live, also not for an item opted in past a pause:
+    // nothing is touched.
+    if (
+      !liveOf(modeReasons()).length &&
+      !store.approvedQueue().some((i) => liveOf(modeReasons(i)).length)
+    ) {
+      return { kind: "no-live" };
+    }
     const refused = [];
     const passed = [];
     // TikTok's read of the latest draft and the gaps' read of the post log,
     // once, when an item may be taken.
-    let waits = null;
+    // Each read once per slot, and only for a platform that is live for
+    // an item of the queue (an opted-in item can make X live for itself).
+    const waits = {};
     for (const queued of store.approvedQueue()) {
-      waits ??= {
-        tiktok: platforms.includes("tiktok") ? await tiktokHeld() : null,
-        ...gapHeld(platforms, slotAt),
-      };
+      // The item's own live set: an item opted in past a pause
+      // (item.unpaused) adds that platform.
+      const platforms = liveOf(modeReasons(queued));
+      if (platforms.includes("tiktok") && !("tiktok" in waits)) {
+        waits.tiktok = await tiktokHeld();
+      }
+      Object.assign(
+        waits,
+        gapHeld(
+          platforms.filter((p) => !(p in waits)),
+          slotAt,
+        ),
+      );
       let video = null;
       try {
         video = readVideo(queued.render.video.path);
@@ -505,7 +557,7 @@ export const createItemPoster = ({
     const todo = platforms.filter((p) => item.posts[p]?.ok !== true);
     // Each refused platform with its reasons: a missing Connect and a
     // pause need different actions (VR1 on 27eac3cc).
-    const reasons = modeReasons();
+    const reasons = modeReasons(item);
     const live = liveOf(reasons);
     const notLive = todo.filter((p) => !live.includes(p));
     if (notLive.length) {

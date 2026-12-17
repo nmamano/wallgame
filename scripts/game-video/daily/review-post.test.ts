@@ -12,6 +12,7 @@ import {
   BY_HAND,
   PLATFORMS_BY_HAND,
   createItemPoster,
+  endedBy,
 } from "./review-post.mjs";
 
 const VIDEO = Buffer.from("the approved mp4");
@@ -507,6 +508,45 @@ describe("post(itemId)", () => {
     expect(w2.logged).toEqual([]);
   });
 
+  test("X's credits gone (HTTP 402) end X for the item: the others decide its state, no retry", async () => {
+    const w = world(["x", "bluesky"]);
+    const error =
+      'x initialize: HTTP 402 {"title":"Payment Required","type":"https://api.x.com/2/problems/credits-depleted","status":402}';
+    w.replies.x = () => ({
+      ok: false,
+      uncertain: false,
+      mode: "live",
+      at: "t",
+      error,
+    });
+    const r = await w.post(SLOT);
+    expect(r.kind).toBe("posted");
+    expect(r.platforms).toEqual(["bluesky"]);
+    expect(r.notApplicable?.x).toBe(
+      `X API credits are gone (HTTP 402); no top-up, so X ends here (Nil, 2026-12-17): ${error.slice(0, 160)}`,
+    );
+    expect(w.logged).toEqual(["bluesky"]);
+    // The failed attempt stays on the item as evidence.
+    expect(w.get().posts.x).toMatchObject({ ok: false, error });
+    expect(w.get().events).toContain("x ended: X API credits are gone");
+  });
+
+  test("only a clear X 402 ends X: an uncertain one, another status or another platform does not", () => {
+    const fail = (error: string, uncertain = false) => ({
+      ok: false,
+      uncertain,
+      error,
+    });
+    expect(endedBy("x", fail("x tweet: HTTP 402 {}"))).toStartWith(
+      "X API credits are gone",
+    );
+    expect(endedBy("x", fail("x tweet: HTTP 402 {}", true))).toBeNull();
+    expect(endedBy("x", fail("x initialize: HTTP 403 {}"))).toBeNull();
+    expect(endedBy("x", fail("x initialize: HTTP 4021 {}"))).toBeNull();
+    expect(endedBy("bluesky", fail("bluesky post: HTTP 402 {}"))).toBeNull();
+    expect(endedBy("x", { ok: true })).toBeNull();
+  });
+
   test("a retry posts only the slot's failed platforms, never a newer live one", async () => {
     const w = world(["x", "bluesky"]);
     w.replies.x = () => ({
@@ -514,7 +554,7 @@ describe("post(itemId)", () => {
       uncertain: false,
       mode: "live",
       at: "t",
-      error: "x: HTTP 402",
+      error: "x: HTTP 403",
     });
     expect((await w.post(SLOT)).kind).toBe("post-failed");
     w.setLive(["x", "bluesky", "threads"]);

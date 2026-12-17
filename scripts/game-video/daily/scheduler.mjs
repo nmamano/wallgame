@@ -344,6 +344,10 @@ export const createScheduler = ({
       queueMessage([
         `${head}: ${result.kind === "posted" ? "POSTED" : "POST FAILED"} ${id}.`,
         ...result.platforms.map((p) => resultLine(p, result.posts[p])),
+        ...Object.entries(result.unpaused ?? {}).map(
+          ([p, o]) =>
+            `- ${p}: opted in past its pause by ${o.by} (${o.at.slice(0, 16).replace("T", " ")} UTC).`,
+        ),
         ...notApplicableLines(skipped, id, result.videoPath),
         ...(refusedLines.length
           ? ["Passed over before it:", ...refusedLines]

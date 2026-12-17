@@ -5096,6 +5096,133 @@ describe("the approved queue in the app (review-post.mjs, scheduler.mjs)", () =>
     expect(itemOf(openStore(dir), id).state).toBe("approved");
   });
 
+  test("X paused: a slot leaves X out; an item opted in (x-on) posts X live; X's credits gone (402) end X, not the item", async () => {
+    const X_PAUSE = {
+      platform: "x",
+      from: "2026-01-01T00:00:00Z",
+      until: "2099-01-01T00:00:00Z",
+      why: "X only for the biggest bangers",
+    };
+    // X is the only platform with its keys and its Connect token.
+    const app = (dir: string, credits = true) => {
+      openTokenStore(join(openStore(dir).dirs.root, "tokens")).write("x", {
+        accessToken: "AT",
+        accessTokenSecret: "ATS",
+        account: { id: "1", name: "@wallgameio" },
+        connectedAt: "2026-12-17T00:00:00Z",
+        connectedBy: "Nil",
+        scopes: [],
+      });
+      const sent: string[] = [];
+      const daily = stopLater(
+        createDaily({
+          dataDir: dir,
+          env: {
+            PATH: process.env.PATH!,
+            TMPDIR: TEST_TMP.root,
+            X_API_KEY: "k",
+            X_API_SECRET: "s",
+          },
+          backupWindow: null,
+          pauses: [X_PAUSE],
+          live: () =>
+            dryRunTransport((req: { url: string }) =>
+              credits
+                ? xDryRunReply(req)
+                : {
+                    status: 402,
+                    json: {
+                      title: "Payment Required",
+                      type: "https://api.x.com/2/problems/credits-depleted",
+                      status: 402,
+                    },
+                  },
+            ),
+          send: (_to: string, text: string) => {
+            sent.push(text);
+            return Promise.resolve();
+          },
+        }),
+      );
+      return { daily, sent };
+    };
+    const fire = async (dir: string, daily: ReturnType<typeof createDaily>) => {
+      await waitFirstTick(openStore(dir).dirs.root);
+      const r = (await daily.scheduler.fireNow({ by: "Wall Game Growth" })) as {
+        ok: boolean;
+        reason?: string;
+        lastSlot?: { outcome: string };
+      };
+      expect(r.reason).toBeUndefined();
+      return { outcome: r.lastSlot?.outcome };
+    };
+
+    // A video file on disk: the slot reads and hashes it.
+    const bytes = Buffer.from("a short x video");
+    const videoPath = join(tempDir(), "x.mp4");
+    writeFileSync(videoPath, bytes);
+    const video: Video = {
+      path: videoPath,
+      bytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+    const ready = (dir: string) => {
+      const id = finishItem(openStore(dir), video);
+      approveItem(openStore(dir), id);
+      return id;
+    };
+
+    // No opt-in: X is paused, nothing else is live, the item stays approved.
+    const off = tempDir();
+    const offId = ready(off);
+    const a = app(off);
+    expect((await fire(off, a.daily)).outcome).toBe("no-live");
+    expect(itemOf(openStore(off), offId).state).toBe("approved");
+
+    // Opted in: the same pause, and X posts live for this item only.
+    const on = tempDir();
+    const onId = ready(on);
+    const b = app(on);
+    expect(() => {
+      b.daily.store.unpause(onId, "bluesky", "Wall Game Growth");
+    }).toThrow("only x can be opted in past its pause");
+    expect(() => {
+      b.daily.store.unpause(onId, "x", " ");
+    }).toThrow("--by");
+    b.daily.store.unpause(onId, "x", "Wall Game Growth");
+    expect((await fire(on, b.daily)).outcome).toBe("posted");
+    const posted = itemOf(openStore(on), onId) as Item & {
+      posts: Record<string, { ok: boolean; mode: string }>;
+      posting: { platforms: string[] };
+    };
+    expect(posted.state).toBe("posted");
+    expect(posted.posting.platforms).toEqual(["x"]);
+    expect(posted.posts.x).toMatchObject({ ok: true, mode: "live" });
+    expect(b.sent.join("\n")).toContain(
+      "- x: opted in past its pause by Wall Game Growth (",
+    );
+    // A taken item cannot be opted out any more.
+    expect(() => {
+      b.daily.store.unpause(onId, "x", "Wall Game Growth", false);
+    }).toThrow("is posted");
+
+    // Opted in, and X answers 402 credits-depleted: X ends, the item does not
+    // go post-failed for it. X was its only platform here, so it posted
+    // nothing: post-failed, with X as not applicable and nothing to retry.
+    const gone = tempDir();
+    const goneId = ready(gone);
+    const c = app(gone, false);
+    c.daily.store.unpause(goneId, "x", "Wall Game Growth");
+    await fire(gone, c.daily);
+    const ended = itemOf(openStore(gone), goneId) as Item & {
+      posting: { platforms: string[]; notApplicable: Record<string, string> };
+    };
+    expect(ended.posting.platforms).toEqual([]);
+    expect(ended.posting.notApplicable.x).toStartWith(
+      "X API credits are gone (HTTP 402); no top-up, so X ends here (Nil, 2026-12-17): ",
+    );
+  });
+
   test("crew slot: --now and --by, before it calls the app", () => {
     // No app answers at this address: the refusals come first.
     const none = "http://127.0.0.1:9";

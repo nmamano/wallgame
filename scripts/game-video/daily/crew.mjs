@@ -269,6 +269,14 @@
  *                                  approval kept (a render fault found after
  *                                  approval); a new approved render is not
  *                                  held. hold --item ID --release lifts it
+ *   x-on --item ID --by "Wall Game Growth"
+ *                                  (Growth only) X is paused by default
+ *                                  (Nil, 2026-12-17): let this item post to
+ *                                  X at its slot anyway, a biggest banger.
+ *                                  The 48 h X gap and the copy check still
+ *                                  hold. Before a slot takes the item
+ *                                  (draft, finished or approved). x-off
+ *                                  --item ID --by NAME removes it
  *   approve-fixed --item ID --ask ASK [--by NAME]
  *                                  Nil's revise on ASK said the fixed render
  *                                  needs no second look ("if you just fix
@@ -484,6 +492,8 @@ export const COMMAND_FLAGS = {
   tiktok: "by lost!",
   slot: "by now!",
   hold: "item why by release!",
+  "x-on": "item by",
+  "x-off": "item by",
   "approve-fixed": "item ask by",
   drop: "item why",
   storyboard: "item edl",
@@ -727,6 +737,10 @@ const itemLines = (k, progress = null) => {
     "",
     `ITEM ${k.id}: ${k.state}${k.reviewState ? ` (${k.reviewState})` : ""}, ${k.stage ?? ""}`,
     ...(isHeld(k) ? [holdLine(k)] : []),
+    ...Object.entries(k.unpaused ?? {}).map(
+      ([p, o]) =>
+        `OPTED IN to ${p} past its pause by ${o.by} (${o.at.slice(0, 16).replace("T", " ")} UTC)`,
+    ),
     `game ${g.gameId}: ${g.seats.map((x) => x.name).join(" vs ")}, ${g.movesCount} plies`,
     resultLine(g),
     ...g.facts,
@@ -1421,6 +1435,27 @@ const commands = {
     const why = flag("why") ?? die('hold needs --why "<reason>" or --release');
     await app("POST", "/api/daily/hold", { item: id, why, by });
     console.log(`${id} held, approval kept: ${why}`);
+  },
+
+  async "x-on"() {
+    const id = itemFlag();
+    const by = flag("by") ?? die('x-on needs --by "<your agent name>"');
+    await app("POST", "/api/daily/unpause", { item: id, platform: "x", by });
+    console.log(
+      `${id}: opted in to X; it posts to X at its slot if X is due (48 h gap)`,
+    );
+  },
+
+  async "x-off"() {
+    const id = itemFlag();
+    const by = flag("by") ?? die('x-off needs --by "<your agent name>"');
+    await app("POST", "/api/daily/unpause", {
+      item: id,
+      platform: "x",
+      by,
+      off: true,
+    });
+    console.log(`${id}: X opt-in removed; X stays paused for it`);
   },
 
   async "approve-fixed"() {

@@ -525,8 +525,18 @@ export const createDaily = ({
   const tokens = openTokenStore(join(dirs.root, "tokens"));
   const connectedNow = () =>
     new Set(CONNECT_PLATFORMS.filter((p) => tokens.connected(p)));
-  const reasonsNow = () =>
-    modeReasons(env, connectedNow(), { pauses, now: Date.now() });
+  /**
+   * Why each platform cannot post live now; for `item`, without the pauses
+   * it is opted in past (item.unpaused, store.unpause: X for the biggest
+   * bangers). Its other reasons (keys, a connection) still hold.
+   * @param {{ unpaused?: Record<string, unknown> } | null} [item]
+   */
+  const reasonsFor = (item = null) =>
+    modeReasons(env, connectedNow(), {
+      pauses: pauses.filter((pause) => !item?.unpaused?.[pause.platform]),
+      now: Date.now(),
+    });
+  const reasonsNow = () => reasonsFor(null);
   const modesNow = () => modesOf(reasonsNow());
   const states = connectStates();
 
@@ -1487,7 +1497,8 @@ export const createDaily = ({
       confirmedNotPosted: confirmedNotPosted === true,
     });
     if (problem) throw new StepRefused(problem);
-    const modes = modesNow();
+    // The item's own modes: an opted-in X posts live inside its pause.
+    const modes = modesOf(reasonsFor(item));
     const live = modes[platform] === "live";
     const transport = live
       ? makeLiveTransport()
@@ -1744,7 +1755,7 @@ export const createDaily = ({
   // runs as THE post (asThePost); the timer waits a tick while one runs.
   const itemPoster = createItemPoster({
     store,
-    modeReasons: reasonsNow,
+    modeReasons: reasonsFor,
     readVideo: (path) => readFileSync(path),
     postPlatform,
     logPost,
@@ -2560,6 +2571,21 @@ export const createDaily = ({
      * {item, why, by?} keeps an approved item from posting, its approval
      * kept; {item, release: true, by?} lifts the hold (store.hold).
      */
+    /**
+     * {item, platform, by, off?}: opt one item in past the pause of
+     * `platform` (store.unpause; X for the biggest bangers, Wall Game Growth
+     * only), or remove that opt-in with off: true.
+     */
+    "POST /api/daily/unpause": async (req, res) => {
+      const body = await readJson(req);
+      const id = itemOf(body.item).id;
+      json(
+        res,
+        200,
+        store.unpause(id, body.platform, body.by, body.off !== true),
+      );
+    },
+
     "POST /api/daily/hold": async (req, res) => {
       const body = await readJson(req);
       const id = itemOf(body.item).id;
