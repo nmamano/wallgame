@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   copyHeldReason,
@@ -64,7 +64,12 @@ interface Item {
       durationSeconds: number;
     };
     sources: { file: string; sha256: string; text: string };
-    screen: { path: string; sha256: string; durationSeconds: number };
+    screen: {
+      path: string;
+      file: string;
+      sha256: string;
+      durationSeconds: number;
+    };
     scriptReview: { at: string; scriptSha256: string };
   } | null;
   reviews: { action: string; notes: string; at: string }[];
@@ -432,11 +437,17 @@ describe("the screen plays a fresh render, never a stored item video (Nil, 2026-
     const id = scripted(store);
     const it = store.attachSpecial(id, { video, sources, screen }) as Item;
     expect(it.state).toBe("finished");
+    const copy = it.render!.video.path.replace(/\.mp4$/, "-screen.mp4");
     expect(it.render!.screen).toEqual({
-      path: screen,
+      path: copy,
+      file: screen,
       sha256: sha(readFileSync(screen)),
       durationSeconds: 2,
     });
+    // The app keeps its own copy next to the video (VR1 217 N1).
+    expect(sha(readFileSync(copy))).toBe(sha(readFileSync(screen)));
+    rmSync(screen);
+    expect(existsSync(copy)).toBe(true);
   });
 });
 
@@ -807,7 +818,7 @@ describe("the vet prompt of a special item takes its checks from the script", ()
     );
     expect(text).toContain("- SOURCES: /s/sources.txt");
     expect(text).toContain(
-      `- SCREEN: ${screen} (sha256 ${sha(readFileSync(screen))}, 2 s): the game video the special's screen plays, hashed by the app at the attach (C102).`,
+      `- SCREEN: ${it.render!.screen.path} (sha256 ${sha(readFileSync(screen))}, 2 s): the game video the special's screen plays, hashed by the app at the attach (C102).`,
     );
     expect(text).toContain(
       "  - the screen's four corners hold on the building in every frame",

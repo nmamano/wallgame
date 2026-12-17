@@ -1224,7 +1224,22 @@ export const openStore = (dataDir) => {
               `special --video: ffprobe gives ${video} no length, so nothing is kept`,
             );
           }
+          // The screen's game video is copied next to the special's video,
+          // so a later vet can still compare the TV with it when the
+          // working file has moved or gone (VR1 217 N1).
+          const screenPath = path.replace(/\.mp4$/, "-screen.mp4");
+          const screenScratch = `${screenPath}.${process.pid}.tmp`;
+          copyFileSync(screen, screenScratch);
+          const screenCopied = fileSha256(screenScratch);
+          if (screenCopied !== screenSha) {
+            rmSync(scratch, { force: true });
+            rmSync(screenScratch, { force: true });
+            refuse(
+              `special --screen: the copy of ${screen} has the sha256 ${screenCopied}, not the file's ${screenSha}; the file changed during the copy, so nothing is kept`,
+            );
+          }
           renameSync(scratch, path);
+          renameSync(screenScratch, screenPath);
           item.state = "finished";
           // The fields a render has, so every reader of a video (the vet,
           // the review, the post and its log row) reads it as one; what a
@@ -1250,9 +1265,11 @@ export const openStore = (dataDir) => {
               sha256: createHash("sha256").update(sourcesText).digest("hex"),
               text: sourcesText,
             },
-            // The game video on the screen, hashed by the app (C102).
+            // The game video on the screen, hashed by the app (C102): `path`
+            // the app's copy, `file` the file it was given.
             screen: {
-              path: screen,
+              path: screenPath,
+              file: screen,
               sha256: screenSha,
               durationSeconds: Number(screenFacts?.duration?.toFixed?.(2)),
             },
