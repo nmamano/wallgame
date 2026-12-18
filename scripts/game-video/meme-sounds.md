@@ -652,3 +652,42 @@ max, -0.5 dBTP; sword-1 (the cut) -4.8 LUFS, +2.3 dBTP; punch-1 -16.2
 LUFS, -0.6 dBTP. memeGain holds each at the -10 dBTP ceiling, so punch-1
 plays at about -25.6 LUFS, as bonk-1. The Director Rewriter's phone check
 (the drop of a 200 Hz high-pass) is 4.8, 0.0 and 9.3 dB.
+
+## phew-1, a relieved "phew" on a save (2026-12-18)
+
+Director Rewriter, meme cycle 16 (meme list 5a1e9fe in the director repo;
+Video Script Reviewer GO 2026-12-18): a second kind of sound for the
+laugh-2 / giggle-1 line, a `save`, on the saved mouse, with the `laugh`
+mark (it shows the speaker). Not with a show-off gs clip (C56 b). New
+family phew, a voice: every clip of the family has a word ("Whew!"), so
+the family is in VOICE_FAMILIES. The page shows "Creative Commons 0" and
+says: "A man exhaling with a "Phew!" as if he is relieved." and "Used in
+an animated teacher training video, for a train conductor character who
+is able to stop the train before hitting some cows on the track." It does
+not say who performed it, so the source is weaker than an uploader's own
+voice; the claim risk stays LOW.
+
+| Key    | Freesound title | Length | Uploader | Why it is safe                                                                 | Claim risk | Source page                                         |
+| ------ | --------------- | ------ | -------- | ------------------------------------------------------------------------------ | ---------- | --------------------------------------------------- |
+| phew-1 | Phews.wav       | 0.8 s  | esperar  | CC0 (2012-12-17); 14 relieved "Phew!"s for a training video; performer unnamed | LOW        | https://freesound.org/people/esperar/sounds/171943/ |
+
+phew-1 is our cut of the second phew, from the HQ preview the Director
+Rewriter fetched (12.5 s, mono, 44.1 kHz, sha256
+134269dbb08e9ea14cb457c19ad7b8a30570926fd8c8a893028a2afc9a056741). The
+cut's sha256 is ab325388c40d1031588f45341c13568793943b05148405291627efd17518d873.
+
+| Key    | Made from        | Length | Command (ffmpeg, from the downloaded preview)                                                                                      |
+| ------ | ---------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| phew-1 | Freesound 171943 | 0.8 s  | `-af "atrim=1.62:2.36,asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st=0.64:d=0.1" -c:a libmp3lame -b:a 128k -ar 44100 -ac 1` |
+
+Agents cannot hear, so this is measured, not heard (2026-12-18). Words
+(faster-whisper base.en, Director Rewriter): "Whew!" on the cut, and 14 x
+"Whew!" on the whole upload, no other word. The level per 20 ms of the
+upload: under -58 dB from 1.40 to 1.66 s, the breath from 1.70 s, its peak
+-17 dB at 1.82 s, under -45 dB from 2.20 s, -55 dB past 2.36 s (OUR_CUTS:
+silence). On the cut, under -45 dB to 0.07 s (silencedetect, so LEAD_INS
+0.07). Measured with make-sound-reel.mjs --measure: -19.7 LUFS momentary
+max, -7.3 dBTP, so memeGain holds it at the -10 dBTP ceiling (2.7 dB
+lower) and it plays at about -22.4 LUFS. Phone check (Director Rewriter,
+on the cut before encoding): -23.3 dB full band, -23.4 above 200 Hz, -25.2
+above 1 kHz.

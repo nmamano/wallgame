@@ -190,6 +190,11 @@ export const MEME_SOUNDS = {
   // 2026-12-06): an "innocent" whistle the uploader recorded, CC0 on
   // freesound.org (meme-sounds.md), the upload as is, measured 2026-12-06.
   "whistle-2": { lufs: -19.5, truePeak: -9.5 },
+  // A save, on the saved mouse, the laugh-2 / giggle-1 line (Director
+  // Rewriter, meme cycle 16, 2026-12-18): a relieved "phew" from an
+  // unnamed performer, CC0 on freesound.org (meme-sounds.md), our cut
+  // 1.62-2.36 s of the upload, measured 2026-12-18.
+  "phew-1": { lufs: -19.7, truePeak: -7.3 },
 };
 
 /**
@@ -250,6 +255,7 @@ export const MEME_FAMILIES = {
   nono: "oh no no no no: a voice that sees the disaster coming",
   haha: "a short mocking laugh: the other side profits, or a cat that trolls on a walk-away",
   giggle: "a relieved giggle: after the save",
+  phew: "relief after a save: that was close",
   crowdlaugh: "an audience laughs at it: a self-trap or a punished blunder",
   evillaugh: "the villain's plan worked: the trap closes",
   gasp: "a sudden gasp: a threat out of a quiet move",
@@ -310,6 +316,7 @@ export const VOICE_FAMILIES = [
   "giggle",
   "evillaugh",
   "nooo",
+  "phew",
 ];
 export const VOICE_KEYS = ["win-1", "scared-1", "shotgun-4", "uhoh-3"];
 
@@ -381,6 +388,8 @@ export const MEME_SOURCE_NOTES = {
     "low claim risk: the uploader's own machete recording, a sword drawn, CC0",
   "punch-1":
     "low claim risk: the uploader's own glove whip layered on a kick drum, CC0; the kick's source is not named",
+  "phew-1":
+    'low claim risk, weaker source: a man\'s "Phew!" made for a training video, CC0; the page does not name the performer',
 };
 
 /**
@@ -465,6 +474,7 @@ export const OUR_CUTS = {
   },
   "uhoh-3": { end: "silence", measured: "-50 dB past 0.58 s" },
   "nooo-1": { end: "silence", measured: "-62 dB past 1.12 s" },
+  "phew-1": { end: "silence", measured: "-55 dB past 2.36 s" },
 };
 
 /**
@@ -513,6 +523,7 @@ export const LEAD_INS = {
   "letsgo-1": 0.35,
   "ooh-2": 0.38,
   "ooh-3": 0.06,
+  "phew-1": 0.07,
   "pointing-1": 0.13,
   "pointing-2": 0.13,
   "reveal-1": 0.2,
