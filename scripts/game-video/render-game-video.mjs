@@ -191,6 +191,7 @@ import {
 } from "../../shared/domain/variant-rules.ts";
 import {
   MEME_SOUNDS,
+  isNarrationClash,
   isVoice,
   leadInOf,
   levelGain,
@@ -9470,8 +9471,9 @@ const renderStyle = async (styleName) => {
     timeline[starts.findLastIndex((t) => t <= second + 1e-9)]?.ply ?? null;
   /*
     The narrator (narration.mjs, C103): each line on its beat, and the
-    faults that stop it. A voice is a meme sound with words (isVoice) or an
-    overlay clip's own sound (ducksOthers), from its first sound to its
+    faults that stop it. A voice is a meme sound with a human voice
+    (isNarrationClash: words, or a gasp, scream or cry) or an overlay
+    clip's own sound (ducksOthers), from its first sound to its
     last over SOUND_FLOOR_DB.
   */
   const narrationVideo = {
@@ -9507,7 +9509,7 @@ const renderStyle = async (styleName) => {
   }
   if (narrationLines.length > 0) {
     const voices = cues
-      .filter((c) => c.ducksOthers || (c.meme && isVoice(c.meme)))
+      .filter((c) => c.ducksOthers || (c.meme && isNarrationClash(c.meme)))
       .map((c) => ({
         name: c.name,
         start: c.at + (c.meme ? leadInOf(c.meme) / c.rate : 0),

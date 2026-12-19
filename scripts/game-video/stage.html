@@ -659,6 +659,14 @@
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
         pointer-events: none;
       }
+      /*
+        On the ending's white bar (#frameBar.whitebar) the grey tag was grey
+        on white (4Q5C and HLRQ vets, 2026-12-19): there it turns dark.
+      */
+      body:has(#frameBar.whitebar:not(.hidden)) #aiVoice {
+        color: #334155;
+        text-shadow: none;
+      }
       #ggCard #credit {
         left: auto;
         right: 5%;

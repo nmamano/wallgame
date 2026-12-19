@@ -299,7 +299,9 @@ export const MEME_FAMILIES = {
  * (strings), gulp-1 (a throat's gulp, no word), and the VS sounds
  * gong-1, sword-1 and punch-1 (a gong, a blade, a punch: no word). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
  * uhoh-1's sting). Not known (no source line says, and agents cannot hear): scared-3 ("Shocked sound") and pointing
- * (a part of a Spider-Man theme song).
+ * (a part of a Spider-Man theme song). nono ("Oh no no no no") is a voice: it was
+ * missing here until 2026-12-19 (the HLRQ vet). The narrator also keeps off the
+ * voices with no word: VOCAL_FAMILIES, VOCAL_KEYS below.
  */
 export const VOICE_FAMILIES = [
   "seeya",
@@ -316,6 +318,7 @@ export const VOICE_FAMILIES = [
   "giggle",
   "evillaugh",
   "nooo",
+  "nono",
   "phew",
 ];
 export const VOICE_KEYS = ["win-1", "scared-1", "shotgun-4", "uhoh-3"];
@@ -323,6 +326,22 @@ export const VOICE_KEYS = ["win-1", "scared-1", "shotgun-4", "uhoh-3"];
 /** Whether the sound `key` is a voice (VOICE_FAMILIES, VOICE_KEYS). */
 export const isVoice = (key) =>
   VOICE_KEYS.includes(key) || VOICE_FAMILIES.includes(memeFamily(key));
+
+/**
+ * The sounds of a human voice with no words: a gasp, a scream, a shocked
+ * cry. The narrator must not talk over them either (C103; Wall Game
+ * Director, 2026-12-19: the HLRQ vet heard n4 start under nono-1, and
+ * scared-3 and gasp-2 count). Not for the speaker rule (voice-no-speaker),
+ * which stays with the sounds with words (isVoice).
+ */
+export const VOCAL_FAMILIES = ["gasp", "scream"];
+export const VOCAL_KEYS = ["scared-2", "scared-3"];
+
+/** Whether the sound `key` is a voice the narrator must not talk over. */
+export const isNarrationClash = (key) =>
+  isVoice(key) ||
+  VOCAL_KEYS.includes(key) ||
+  VOCAL_FAMILIES.includes(memeFamily(key));
 
 /**
  * What a listener should weigh besides the sound: the clips that

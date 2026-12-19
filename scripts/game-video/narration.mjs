@@ -281,8 +281,9 @@ const s = (x) => x.toFixed(2);
  * The faults of the placed lines (edl.mjs LINT_KINDS; each stops a render):
  *   narration-missing  the line's speech file is not there;
  *   narration-voice    the line plays while a voice plays (C103): a meme
- *                      sound with words (meme-sounds.mjs isVoice) or an
- *                      overlay clip's own sound;
+ *                      sound with a human voice (meme-sounds.mjs
+ *                      isNarrationClash: words, or a gasp, scream or cry)
+ *                      or an overlay clip's own sound;
  *   narration-beat     the line runs past its beat, or starts before 0;
  *   narration-end      the line runs into the video's last fade;
  *   narration-overlap  two lines at once.

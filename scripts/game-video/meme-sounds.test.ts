@@ -11,6 +11,9 @@ import {
   SOUND_HITS,
   VOICE_FAMILIES,
   VOICE_KEYS,
+  VOCAL_FAMILIES,
+  VOCAL_KEYS,
+  isNarrationClash,
   isVoice,
 } from "./meme-sounds.mjs";
 
@@ -52,6 +55,21 @@ describe("meme sounds", () => {
     expect(isVoice("scared-2")).toBe(false); // a scream
     expect(isVoice("ooh-1")).toBe(false); // a crowd off screen
     expect(isVoice("ambulance-1")).toBe(true);
+    expect(isVoice("nono-1")).toBe(true); // "Oh no no no no" (HLRQ vet, 2026-12-19)
+  });
+
+  test("the narrator keeps off every human voice, with words or not (C103)", () => {
+    expect(VOCAL_FAMILIES.filter((f) => !(f in MEME_FAMILIES))).toEqual([]);
+    expect(VOCAL_KEYS.filter((k) => !(k in MEME_SOUNDS))).toEqual([]);
+    for (const key of ["nono-1", "gasp-2", "scared-3", "scared-2", "laugh-2"]) {
+      expect([key, isNarrationClash(key)]).toEqual([key, true]);
+    }
+    // A crowd, a sting and a gulp have no voice to clash with.
+    for (const key of ["ooh-1", "sting-1", "gulp-1", "violin-1"]) {
+      expect([key, isNarrationClash(key)]).toEqual([key, false]);
+    }
+    // A gasp needs no speaker on screen: it has no words.
+    expect(isVoice("gasp-2")).toBe(false);
   });
 
   test("each of our cuts ends in silence or at its upload's end, or is a known fade-out", () => {
