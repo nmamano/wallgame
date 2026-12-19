@@ -73,6 +73,7 @@ import {
   fixedApprovalProblem,
   gameOnly,
   hasAiLabel,
+  isNarrated,
 } from "./store.mjs";
 import { resultProblems } from "./script.mjs";
 import {
@@ -1508,8 +1509,9 @@ export const createDaily = ({
     // narrated item has an AI voice (hasAiLabel): the altered-content label
     // where the platform's field means altered or synthetic content, not
     // AI-only (Wall Game PM, 2026-11-26). So YouTube, Instagram (Reel and
-    // Story), Facebook and Threads get it; X's made_with_ai is not sent,
-    // and TikTok and Bluesky have no field.
+    // Story), Facebook and Threads get it. X's made_with_ai claims AI, so
+    // only a narrated item sends it (Wall Game PM, 2026-12-18); TikTok and
+    // Bluesky have no field.
     const altered = hasAiLabel(item);
     const at = new Date().toISOString();
     // Set once the final, public request is about to go out.
@@ -1549,6 +1551,8 @@ export const createDaily = ({
         return postToX({
           video,
           text: texts.x,
+          // An AI voice is AI-generated media; a special's footage is not.
+          madeWithAi: isNarrated(item),
           transport,
           sign: creds ? (req) => oauth1Header(req, creds) : dryRunSigner,
           sleep,

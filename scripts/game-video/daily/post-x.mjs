@@ -8,7 +8,7 @@
  *   POST /2/media/upload/{id}/append       multipart: segment_index, media
  *   POST /2/media/upload/{id}/finalize
  *   GET  /2/media/upload?command=STATUS&media_id={id}   while processing
- *   POST /2/tweets                         {text, media: {media_ids: [id]}}
+ *   POST /2/tweets                         {text, media: {media_ids: [id]}, made_with_ai?}
  *
  * AUTH IS OAUTH 1.0A USER CONTEXT. The upload endpoints accept it ("UserToken",
  * scheme OAuth) as well as OAuth 2.0 user tokens. The app's consumer key pair,
@@ -136,12 +136,18 @@ export const xDryRunReply = (req) => {
  * Upload `video` (a Buffer) and post it with `text`.
  * Returns {postId, url, mediaId}. Throws PostFailed with the failing step.
  *
+ * `madeWithAi`: the video holds AI-generated media (a narrated item's AI
+ * voice). Then the post sends made_with_ai, X's "Disclose that the tweet
+ * contains AI-generated media" (docs.x.com create-post, read 2026-12-18).
+ * Else the field is not sent.
+ *
  * `beforeCommit` runs just before POST /2/tweets, the one request that makes
  * something public. Everything before it can be repeated without effect.
  */
 export const postToX = async ({
   video,
   text,
+  madeWithAi,
   transport,
   sign,
   sleep,
@@ -213,7 +219,11 @@ export const postToX = async ({
     method: "POST",
     url: `${X_API}/2/tweets`,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text, media: { media_ids: [mediaId] } }),
+    body: JSON.stringify({
+      text,
+      media: { media_ids: [mediaId] },
+      ...(madeWithAi ? { made_with_ai: true } : {}),
+    }),
   });
   const postId = post.json?.data?.id;
   if (!postId) throw new PostFailed("x post: no post id", post);

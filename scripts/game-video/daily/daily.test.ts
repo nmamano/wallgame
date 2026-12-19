@@ -1435,7 +1435,7 @@ describe("postPlatform posts an approved item in the platform's mode", () => {
     });
   });
 
-  test("a narrated game video carries the AI content label where the platform has one, not on X (the full flow has the unnarrated side)", async () => {
+  test("a narrated game video carries the AI content label on every platform that has one, X too (the full flow has the unnarrated side)", async () => {
     const { dir, store, id, video } = approvedOnDisk();
     // The render result's narration, as finishRender keeps it.
     store.updateItem(
@@ -1481,7 +1481,10 @@ describe("postPlatform posts an approved item in the platform's mode", () => {
       ]);
     }
     expect(bodyWith("threads", "is_made_with_ai")?.is_made_with_ai).toBe(true);
-    for (const p of ["x", "tiktok", "bluesky"]) {
+    // An AI voice is AI-generated media, so X's field is true here (Wall
+    // Game PM, 2026-12-18); a special does not send it (special.test.ts).
+    expect(bodyWith("x", "made_with_ai")?.made_with_ai).toBe(true);
+    for (const p of ["tiktok", "bluesky"]) {
       const sent = JSON.stringify(plans[p].map((r) => r.body));
       expect([p, /made_with_ai|is_ai_generated|synthetic/i.test(sent)]).toEqual(
         [p, false],
