@@ -21,7 +21,8 @@ export const USAGE =
   "       [--log FILE] [--work DIR] [--ffmpeg PATH]\n" +
   "       [--browser chromium|chrome] [--encoder x264|nvenc] [--workers N]\n" +
   "       [--from-cache] [--cache DIR] [--plies FROM..TO] [--lint [--capture]] [--draft]\n" +
-  "       [--lab-dir DIR]   (a lab game's files, default ~/nil/wallgame-lab)";
+  "       [--lab-dir DIR]   (a lab game's files, default ~/nil/wallgame-lab)\n" +
+  "       [--narration-dir DIR]   (the speech of the list's narration, narration/narrate.mjs)";
 
 /**
  * Every flag the renderer takes: "value" (--name VALUE) or "switch". The
@@ -48,6 +49,7 @@ export const FLAGS = {
   lint: "switch",
   log: "value",
   music: "value",
+  "narration-dir": "value",
   "no-music": "switch",
   out: "value",
   plies: "value",

@@ -866,6 +866,8 @@ export const createDaily = ({
       grid: gridOf(result.layout?.grid),
       // How long each step took (render-4090.mjs), for the director.
       timings: result.timings ?? null,
+      // The narrator's lines (narration.mjs); null with none.
+      narration: result.narration ?? null,
       quality: {
         loudness: loudnessVerdict(result.loudness),
         safeArea: safeAreaVerdict(result.layout, FRAME),

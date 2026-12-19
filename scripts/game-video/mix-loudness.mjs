@@ -74,13 +74,18 @@ export const withDucks = (cues, secondsOf) => {
 };
 
 /**
- * A volume expression of time that is 1 outside the spans and DUCK_DB down
- * inside them, with a linear ramp of DUCK_RAMP_SECONDS each way.
+ * A volume expression of time that is 1 outside the spans and `db` down
+ * inside them (default DUCK_DB), with a linear ramp of `rampSeconds` each
+ * way, inside the span.
  * @param {[number, number][]} spans
  */
-export const duckExpression = (spans) => {
-  const down = 1 - 10 ** (DUCK_DB / 20);
-  const r = DUCK_RAMP_SECONDS;
+export const duckExpression = (
+  spans,
+  db = DUCK_DB,
+  rampSeconds = DUCK_RAMP_SECONDS,
+) => {
+  const down = 1 - 10 ** (db / 20);
+  const r = rampSeconds;
   const ramp = (x) => `min(1,max(0,${x}))`;
   return spans
     .map(
@@ -110,12 +115,23 @@ export const soundSeconds = (ffmpeg, file) => {
  * fade, then bed to the end. With bed 0 it is a plain fade. The parts add
  * up, so where one fades out as the next fades in, that is the crossfade.
  * One part gives the same graph as before there were cues.
- * @param {{ cues: Cue[], totalSeconds: number, music: Music[] }} mix
+ *
+ * `narration` (narration.mjs, C103): the narrator's lines, each a cue with
+ * no meme, mixed after the rest; the rest (cues and music) plays `db` down
+ * over the `duck` spans (duckExpression), so the voice is heard over it.
+ * With no lines the graph is the same as without narration.
+ * @param {{ cues: Cue[], totalSeconds: number, music: Music[],
+ *           narration?: { lines: Cue[], duck: [number, number][],
+ *                         db: number, ramp: number } }} mix
  */
-export const mixGraph = ({ cues, totalSeconds, music }) => {
+export const mixGraph = ({ cues, totalSeconds, music, narration }) => {
   if (cues.length === 0 && music.length === 0) {
     throw new Error("nothing to mix");
   }
+  const narrated = (narration?.lines.length ?? 0) > 0;
+  // The label of the cues and music together: [mix], or the bed the
+  // narration goes over.
+  const MIX = narrated ? "[bed]" : "[mix]";
   const end = totalSeconds.toFixed(3);
   const inputs = cues.flatMap((e) => ["-i", e.file]);
   const chains = cues.map(
@@ -135,12 +151,12 @@ export const mixGraph = ({ cues, totalSeconds, music }) => {
     chains.push(
       cues.map((_, i) => `[a${i}]`).join("") +
         `amix=inputs=${cues.length}:normalize=0:dropout_transition=0,` +
-        `apad,atrim=0:${end}${music.length > 0 ? "[fx]" : "[mix]"}`,
+        `apad,atrim=0:${end}${music.length > 0 ? "[fx]" : MIX}`,
     );
   }
-  if (music.length === 0) return { inputs, chains };
+  if (music.length === 0) return withNarration({ inputs, chains });
   // The music bus: one part goes straight to it, several are mixed first.
-  const toMix = cues.length > 0 ? "[mus]" : `,apad,atrim=0:${end}[mix]`;
+  const toMix = cues.length > 0 ? "[mus]" : `,apad,atrim=0:${end}${MIX}`;
   const one = music.length === 1;
   music.forEach((part, k) => {
     const musicSeconds = totalSeconds - part.start;
@@ -165,13 +181,40 @@ export const mixGraph = ({ cues, totalSeconds, music }) => {
     chains.push(
       music.map((_, k) => `[m${k}]`).join("") +
         `amix=inputs=${music.length}:normalize=0:dropout_transition=0` +
-        (cues.length > 0 ? "[mus]" : `,apad,atrim=0:${end}[mix]`),
+        (cues.length > 0 ? "[mus]" : `,apad,atrim=0:${end}${MIX}`),
     );
   }
   if (cues.length > 0) {
-    chains.push(`[fx][mus]amix=inputs=2:normalize=0:dropout_transition=0[mix]`);
+    chains.push(
+      `[fx][mus]amix=inputs=2:normalize=0:dropout_transition=0${MIX}`,
+    );
   }
-  return { inputs, chains };
+  return withNarration({ inputs, chains });
+
+  /**
+   * The graph with the narrator's lines over the ducked bed, if any.
+   * @param {{ inputs: string[], chains: string[] }} graph
+   */
+  function withNarration(graph) {
+    if (!narrated || !narration) return graph;
+    const first = graph.inputs.length / 2;
+    graph.inputs.push(...narration.lines.flatMap((l) => ["-i", l.file]));
+    graph.chains.push(
+      `[bed]volume='${duckExpression(narration.duck, narration.db, narration.ramp)}':eval=frame[ducked]`,
+    );
+    narration.lines.forEach((l, k) => {
+      graph.chains.push(
+        `[${first + k}:a]${FORMAT},adelay=${Math.round(Math.max(0, l.at) * 1000)}:all=1,volume=${l.gain}[n${k}]`,
+      );
+    });
+    graph.chains.push(
+      "[ducked]" +
+        narration.lines.map((_, k) => `[n${k}]`).join("") +
+        `amix=inputs=${narration.lines.length + 1}:normalize=0:dropout_transition=0,` +
+        `atrim=0:${end}[mix]`,
+    );
+    return graph;
+  }
 };
 
 /**

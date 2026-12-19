@@ -1471,6 +1471,11 @@ export const openStore = (dataDir) => {
           item.render.grid = outcome.grid ?? null;
           // How long each step took; null from an adapter without it.
           item.render.timings = outcome.timings ?? null;
+          // The narrator's lines as they played (narration.mjs
+          // narrationRecord): { model, license, voice, lines: [{ ply,
+          // text, start, end }] }, or null for a video with no narration.
+          // The posters set each platform's AI flag from it (C103).
+          item.render.narration = outcome.narration ?? null;
         },
         `render ${jobId} ${outcome.error ? "failed" : "done"}`,
       );

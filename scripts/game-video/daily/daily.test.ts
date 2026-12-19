@@ -292,6 +292,7 @@ interface Item {
     timeline: { events: object[] } | null;
     grid?: object | null;
     timings?: object | null;
+    narration?: object | null;
   } | null;
   check: { ok: boolean } | null;
   // Absent on an item from before vets.
@@ -983,18 +984,33 @@ describe("an item's production", () => {
     store.finishRender(id, "job-1", { error: "boom" });
     expect(now()).toBe("render-failed");
     store.startRender(id, "job-2", { force: true });
+    // The narrator's record (narration.mjs), which the posters read.
+    const narration = {
+      model: "Kokoro-82M",
+      license: "Apache-2.0",
+      voice: "af_heart",
+      lines: [{ ply: "vs", text: "one job.", start: 0.25, end: 1.4 }],
+    };
     store.finishRender(id, "job-2", {
       video: VIDEO,
       sheet: SHEET,
       music: PLAYED,
       quality: MEASURED,
+      narration,
     });
     expect(now()).toBe("rendered");
+    expect(itemOf(store, id).render?.narration).toEqual(narration);
     store.recordCheck(id, { sheetSha256: "ss", stills: [ZOOM_OK] });
     expect(now()).toBe("checked");
     // Production is over; the item waits for Growth's block.
     expect(itemOf(store, id).state).toBe("finished");
     expect(reviewState(itemOf(store, id))).toBe("waiting-copy");
+  });
+
+  test("a render with no narration stores null, for the posters' AI flags", () => {
+    const store = openStore(tempDir());
+    const id = finishItem(store);
+    expect(itemOf(store, id).render?.narration).toBeNull();
   });
 
   test("a new list sends a finished item back to draft, out of review", () => {

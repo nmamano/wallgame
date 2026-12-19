@@ -216,6 +216,16 @@ import {
   musicGain,
 } from "./music-tracks.mjs";
 import { verifyEncodedVideo } from "./verify-encoded-video.mjs";
+import {
+  NARRATION_DUCK_DB,
+  NARRATION_DUCK_RAMP,
+  NARRATION_GAIN_DB,
+  beatOf,
+  narrationDucks,
+  narrationFaults,
+  narrationRecord,
+  placeNarration,
+} from "./narration.mjs";
 import { shownNames } from "./name-mask.mjs";
 import { siteMove } from "./site-move.mjs";
 import { stampSpot } from "./stamp-spot.mjs";
@@ -370,6 +380,14 @@ const EDL = (() => {
 const EDL_SHA256 = EDL_BYTES
   ? createHash("sha256").update(EDL_BYTES).digest("hex")
   : null;
+/**
+ * The narrator's lines (narration.mjs, C103) and the folder of their
+ * speech files, which the office box made before the job
+ * (narration/narrate.mjs). A narrated video shows the "AI voice" tag.
+ */
+const NARRATION = EDL?.narration ?? [];
+const NARRATION_DIR =
+  NARRATION.length > 0 ? (cliArg("narration-dir") ?? null) : null;
 const fromEdl = {
   game: EDL?.gameId,
   style: EDL ? "daily" : undefined,
@@ -3061,7 +3079,7 @@ const audibleEndSeconds = (sound) => {
   return (last + 1) / 8000 / (sound.rate ?? 1);
 };
 
-const buildAudio = ({ cues, totalSeconds, music, work }) => {
+const buildAudio = ({ cues, totalSeconds, music, work, narration }) => {
   const present = mixCues(cues);
   const absent = cues.filter((e) => !existsSync(e.file));
   // A daily video plays exactly its list: a sound left out is a wrong
@@ -3076,7 +3094,7 @@ const buildAudio = ({ cues, totalSeconds, music, work }) => {
   }
   if (present.length === 0)
     return { audioPath: null, loudness: null, mixed: [] };
-  const graph = mixGraph({ cues: present, totalSeconds, music });
+  const graph = mixGraph({ cues: present, totalSeconds, music, narration });
   const { inputs, chains } = graph;
   // The whole mix fades over its last END_FADE_SECONDS, so no sound stops
   // at full level at the loop's seam.
@@ -3096,6 +3114,7 @@ const buildAudio = ({ cues, totalSeconds, music, work }) => {
         totalSeconds,
         music,
         cues: present,
+        ...(narration ? { narration } : {}),
       },
       null,
       1,
@@ -4901,6 +4920,12 @@ const renderStyle = async (styleName) => {
       a font still loads is wrong, so no frame is taken before the fonts are in.
     */
     await page.evaluate(() => document.fonts.ready);
+    // The "AI voice" tag of a narrated video, on every image (C103).
+    if (NARRATION.length > 0) {
+      await page.evaluate(() =>
+        document.getElementById("aiVoice").classList.remove("hidden"),
+      );
+    }
     /** The daily look's board, sized by the stage to what the safe area leaves. */
     const board = wallz
       ? await page.evaluate((a) => window.__fitWallz(a), {
@@ -9444,6 +9469,84 @@ const renderStyle = async (styleName) => {
   const plyAt = (second) =>
     timeline[starts.findLastIndex((t) => t <= second + 1e-9)]?.ply ?? null;
   /*
+    The narrator (narration.mjs, C103): each line on its beat, and the
+    faults that stop it. A voice is a meme sound with words (isVoice) or an
+    overlay clip's own sound (ducksOthers), from its first sound to its
+    last over SOUND_FLOOR_DB.
+  */
+  const narrationVideo = {
+    frames: timeline.map((f, i) => ({
+      kind: f.kind,
+      ply: f.ply,
+      start: starts[i],
+      seconds: f.seconds,
+    })),
+    landings: moveTimes,
+    vsHitAt,
+    videoSeconds,
+  };
+  const speechFile = (key) => join(NARRATION_DIR ?? "", `${key}.wav`);
+  const narrationLines = placeNarration(
+    NARRATION,
+    (line) => beatOf(line, narrationVideo),
+    (key) =>
+      NARRATION_DIR && existsSync(speechFile(key))
+        ? soundSeconds(FFMPEG, speechFile(key))
+        : null,
+  );
+  if (!PLY_WINDOW) {
+    NARRATION.forEach((line, i) => {
+      if (narrationLines.some((l) => l.index === i)) return;
+      fault(
+        "narration-beat",
+        typeof line.ply === "number" ? line.ply : null,
+        `narration line ${i + 1} ("${line.text}") is on ${JSON.stringify(line.ply)}, which this video does not play`,
+        0,
+      );
+    });
+  }
+  if (narrationLines.length > 0) {
+    const voices = cues
+      .filter((c) => c.ducksOthers || (c.meme && isVoice(c.meme)))
+      .map((c) => ({
+        name: c.name,
+        start: c.at + (c.meme ? leadInOf(c.meme) / c.rate : 0),
+        end:
+          c.at +
+          audibleEndSeconds({ file: c.file, gain: c.gain, rate: c.rate }),
+      }));
+    for (const f of narrationFaults({
+      placed: narrationLines,
+      voices,
+      endsAt: videoSeconds - END_FADE_SECONDS,
+      // The VS card is before any ply; the puzzle's hold shows its ply.
+      lintPly: (line) =>
+        typeof line.ply === "number"
+          ? line.ply
+          : line.ply === "vs"
+            ? null
+            : plyAt(line.start),
+    })) {
+      fault(f.kind, f.ply, f.message, Number(f.at.toFixed(2)));
+    }
+  }
+  /** The narration's part of the mix (mix-loudness.mjs mixGraph). */
+  const narrationMix =
+    narrationLines.length > 0 && narrationLines.every((l) => !l.missing)
+      ? {
+          lines: narrationLines.map((l) => ({
+            file: speechFile(l.key),
+            gain: 10 ** (NARRATION_GAIN_DB / 20),
+            at: l.start,
+            rate: 1,
+            meme: null,
+          })),
+          duck: narrationDucks(narrationLines),
+          db: NARRATION_DUCK_DB,
+          ramp: NARRATION_DUCK_RAMP,
+        }
+      : undefined;
+  /*
     A still board right before the ending: the plain position held as the
     last thing before it (Wall Game Director, 2026-10-29: a still, silent
     board after the climax).
@@ -9697,6 +9800,8 @@ const renderStyle = async (styleName) => {
           without a render (Video Editor (daily app), 2026-10-29).
         */
         timeline: timelineOf(cues, composedMusic),
+        // Each narration line as it would play (narration.mjs).
+        narration: narrationRecord(narrationLines),
       },
       timings: {
         load: LOAD_SECONDS,
@@ -9859,6 +9964,7 @@ const renderStyle = async (styleName) => {
         totalSeconds,
         music,
         work,
+        narration: narrationMix,
       }));
       for (const m of loudness?.memes ?? []) {
         log(
@@ -10031,6 +10137,13 @@ const renderStyle = async (styleName) => {
     fromCache: Boolean(cached),
     /** The plies a --plies preview played, or null for a full render. */
     preview: PLY_WINDOW,
+    /*
+      The narrator's lines as they played (narration.mjs narrationRecord):
+      the item's render.narration, which the posters read to set each
+      platform's AI flag. Null in a video with no narration.
+    */
+    narration:
+      audioPath && narrationMix ? narrationRecord(narrationLines) : null,
     timeline: timelineOf(mixed, audioPath ? music : []),
     sound: wallz
       ? `vs=${sounds[style.vsSound].name},finish=${sounds.finish.name}`

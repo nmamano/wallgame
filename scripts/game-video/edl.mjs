@@ -144,6 +144,22 @@
  *            swing flashes (Wall Game Director, 2026-10-31: the "!!" and
  *            "??" show their swing). A preview for Nil comes before any
  *            posted video uses it.
+ *   narration
+ *            optional: the AI narrator's lines (narration.mjs; C103, Nil,
+ *            2026-12-18: "Voice A (the female one) on new videos"), 1 to 6
+ *            of { ply, text, until?, offset?, speed? }. `ply` is a 0-based
+ *            ply, "vs" or "puzzle": the line's beat starts as that move
+ *            lands (at the VS hit; as the puzzle's hold starts), and the
+ *            speech starts `offset` seconds (default 0, -1 to 5) after it.
+ *            A ply's beat ends at the next ply's first image (after
+ *            `until`, a later ply, when the line covers a run of moves;
+ *            on "vs", `until` lets the line run over the first moves).
+ *            `speed` (0.8-1.4, default 1) speaks faster or slower. The
+ *            lint stops a line that plays over a voice (a meme sound with
+ *            words or an overlay clip's sound), runs past its beat or
+ *            into the last fade, or plays over another line. A narrated
+ *            video shows the "AI voice" tag for its whole length, and the
+ *            rest of the mix plays 14 dB lower under each line.
  *   pace     optional: seconds per move over a range of plies (inclusive);
  *            the plies outside every range use DEFAULT_SECONDS_PER_MOVE.
  *            A range with "fastForward": true (audit item 5) runs a quiet
@@ -359,6 +375,7 @@ import {
   DEATH_CARDS,
 } from "./overlays.mjs";
 import { gameLinkIn, isLabGame } from "./lab-game.mjs";
+import { narrationProblems } from "./narration.mjs";
 
 export const EDL_VERSION = 1;
 
@@ -632,6 +649,12 @@ export const LINT_KINDS = {
   "gg-card-moved": "note",
   "gg-card-waits": "note",
   "puzzle-frame": "note",
+  // narration.mjs narrationFaults (C103).
+  "narration-missing": "stops",
+  "narration-voice": "stops",
+  "narration-beat": "stops",
+  "narration-end": "stops",
+  "narration-overlap": "stops",
 };
 /**
  * The stopping kinds that are a fault of the game's capture, not of the
@@ -877,6 +900,7 @@ export const validateEdl = (raw) => {
       "bro",
       "skins",
       "evalStrip",
+      "narration",
       "pace",
       "events",
     ],
@@ -1118,6 +1142,17 @@ export const validateEdl = (raw) => {
         );
       }
     }
+  }
+
+  for (const problem of narrationProblems(raw.narration, isPly)) {
+    fail(problem);
+  }
+  if (
+    Array.isArray(raw.narration) &&
+    raw.narration.some((l) => l?.ply === "puzzle") &&
+    !raw.puzzle
+  ) {
+    fail('a narration line on "puzzle" needs a puzzle ending');
   }
 
   /*
@@ -1881,6 +1916,17 @@ export const validateEdl = (raw) => {
         : {}),
       ...(raw.finishAt !== undefined ? { finishAt: raw.finishAt } : {}),
       ...(evalStrip !== null ? { evalStrip } : {}),
+      ...(raw.narration !== undefined
+        ? {
+            narration: raw.narration.map((l) => ({
+              ply: l.ply,
+              text: l.text,
+              ...(l.until !== undefined ? { until: l.until } : {}),
+              ...(l.offset !== undefined ? { offset: l.offset } : {}),
+              ...(l.speed !== undefined ? { speed: l.speed } : {}),
+            })),
+          }
+        : {}),
       pace: pace.map((s) => ({ ...s, fastForward: s.fastForward ?? false })),
       events: filled,
     },

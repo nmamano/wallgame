@@ -138,6 +138,7 @@ import { dirname, join } from "node:path";
 import { BUDGET, desktopName, memoryFor } from "./desktop-budget.mjs";
 import { PAWN_ART_PROBE } from "../capture-cache.mjs";
 import { skinsKey } from "../edl.mjs";
+import { makeSpeech } from "../narration/narrate.mjs";
 
 /** Relative to the 4090 user's home. Each job gets its own folder here. */
 export const REMOTE_JOBS = "nil/wallgame-video-jobs";
@@ -463,14 +464,53 @@ const main = async () => {
     fail(message);
   };
 
+  /*
+    The narrator's speech (narration.mjs, C103) is made here, on the office
+    box, and goes with the job in its folder: the 4090 runs no TTS. A line
+    made before is not made again (narrate.mjs keeps it by its key).
+  */
+  const narration = JSON.parse(readFileSync(edlPath, "utf8")).narration ?? [];
+  const narrationDir = `${dir}/narration`;
+  let speech = [];
+  if (narration.length > 0) {
+    console.log("[render] making the narration's speech");
+    try {
+      speech = Object.values(await makeSpeech(narration));
+    } catch (err) {
+      fail(`could not make the narration's speech: ${err.message ?? err}`);
+    }
+  }
+
   console.log("[render] sending the job to the 4090");
   const sent = await run(
     "ssh",
-    [...options, host, `mkdir -p ${dir} && cat > ${dir}/edl.json`],
+    [
+      ...options,
+      host,
+      `mkdir -p ${dir}${speech.length > 0 ? ` ${narrationDir}` : ""} && cat > ${dir}/edl.json`,
+    ],
     edlPath,
   );
   if (sent.code !== 0) {
     await failCleaned(`could not send the job: ${tail(sent.stderr)}`);
+  }
+  if (speech.length > 0) {
+    let copied = null;
+    for (let attempt = 1; attempt <= COPY_ATTEMPTS; attempt++) {
+      copied = await run("scp", [
+        ...options,
+        "-q",
+        ...speech,
+        `${host}:${narrationDir}/`,
+      ]);
+      if (copied.code === 0) break;
+      await sleep(RETRY_MS);
+    }
+    if (copied?.code !== 0) {
+      await failCleaned(
+        `could not send the narration's speech: ${tail(copied?.stderr ?? "")}`,
+      );
+    }
   }
   step("send");
 
@@ -494,6 +534,7 @@ const main = async () => {
     String(workers),
     "--cache",
     cache,
+    ...(speech.length > 0 ? ["--narration-dir", narrationDir] : []),
     ...(span ? ["--from-cache", "--plies", plies] : []),
     ...(fullFromCache ? ["--from-cache"] : []),
     ...(lint

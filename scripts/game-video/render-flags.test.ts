@@ -151,11 +151,18 @@ describe("the lint (--lint)", () => {
     // fault("kind", ...) and frameZoom's report("kind", ...) on every path,
     // so read the source, not a run.
     const source = readFileSync(RENDERER, "utf8");
-    const used = new Set(
-      [...source.matchAll(/\b(?:fault|report)\(\s*"([a-z-]+)"/g)].map(
+    // narration.mjs narrationFaults names its kinds with add("kind", ...),
+    // and the renderer reports each with fault(f.kind, ...).
+    const narration = readFileSync(
+      join(import.meta.dir, "narration.mjs"),
+      "utf8",
+    );
+    const used = new Set([
+      ...[...source.matchAll(/\b(?:fault|report)\(\s*"([a-z-]+)"/g)].map(
         (m) => m[1],
       ),
-    );
+      ...[...narration.matchAll(/\badd\(\s*"([a-z-]+)"/g)].map((m) => m[1]),
+    ]);
     expect(used.size).toBeGreaterThan(5);
     expect([...used].filter((k) => !(k in LINT_KINDS))).toEqual([]);
     expect(Object.keys(LINT_KINDS).filter((k) => !used.has(k))).toEqual([]);
