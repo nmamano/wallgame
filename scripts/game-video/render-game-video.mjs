@@ -9519,6 +9519,7 @@ const renderStyle = async (styleName) => {
       placed: narrationLines,
       voices,
       endsAt: videoSeconds - END_FADE_SECONDS,
+      preview: Boolean(PLY_WINDOW),
       // The VS card is before any ply; the puzzle's hold shows its ply.
       lintPly: (line) =>
         typeof line.ply === "number"

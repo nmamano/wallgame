@@ -286,12 +286,23 @@ const s = (x) => x.toFixed(2);
  *   narration-beat     the line runs past its beat, or starts before 0;
  *   narration-end      the line runs into the video's last fade;
  *   narration-overlap  two lines at once.
+ * In a preview (`preview`, a --plies window), a line that runs past the
+ * window's end is cut there, as every sound is: it gets no beat or end
+ * fault, which only the whole video can show (4Q5C, 2026-12-19: a 0..3
+ * draft stopped on the VS line).
  * @param {{ placed: ReturnType<typeof placeNarration>,
  *           voices: { name: string, start: number, end: number }[],
- *           endsAt: number, lintPly: (line: { ply: number | string }) => number | null }} p
+ *           endsAt: number, lintPly: (line: { ply: number | string }) => number | null,
+ *           preview?: boolean }} p
  *   endsAt: the second the video's last fade starts.
  */
-export const narrationFaults = ({ placed, voices, endsAt, lintPly }) => {
+export const narrationFaults = ({
+  placed,
+  voices,
+  endsAt,
+  lintPly,
+  preview = false,
+}) => {
   /** @type {{ kind: string, ply: number | null, message: string, at: number }[]} */
   const out = [];
   const add = (kind, line, message, at = line.start) =>
@@ -315,16 +326,17 @@ export const narrationFaults = ({ placed, voices, endsAt, lintPly }) => {
         );
       }
     }
+    const cut = preview && line.end > endsAt + 1e-9;
     if (line.start < 0) {
       add("narration-beat", line, `${said} starts before the video does`, 0);
-    } else if (line.end > line.beat.end + 1e-9) {
+    } else if (!cut && line.end > line.beat.end + 1e-9) {
       add(
         "narration-beat",
         line,
         `${said} runs past its beat (${s(line.beat.start)}-${s(line.beat.end)} s) by ${s(line.end - line.beat.end)} s; \`until\` lets a line on a ply or "vs" run over later moves`,
       );
     }
-    if (line.end > endsAt + 1e-9) {
+    if (!cut && line.end > endsAt + 1e-9) {
       add(
         "narration-end",
         line,

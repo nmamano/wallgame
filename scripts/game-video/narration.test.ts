@@ -265,6 +265,33 @@ describe("placeNarration and narrationFaults", () => {
     ]);
   });
 
+  test("a preview cuts a line at its end, with no beat or end fault", () => {
+    // A 0..1 preview: the video ends at 6.3 s, in the VS line's beat.
+    const short = { ...video, videoSeconds: 6.3 };
+    const vs = [{ ply: "vs" as const, text: "one job.", until: 1 }];
+    const placed = placeNarration(
+      vs,
+      (l) => beatOf(l, { ...short, frames: frames.slice(0, 3) }),
+      () => 6.5,
+    );
+    const args = { placed, voices: [], endsAt: 6, lintPly };
+    expect(
+      narrationFaults({ ...args, preview: true }).map((f) => f.kind),
+    ).toEqual([]);
+    expect(narrationFaults(args).map((f) => f.kind)).toEqual([
+      "narration-beat",
+      "narration-end",
+    ]);
+    // A voice under the line still stops a preview.
+    expect(
+      narrationFaults({
+        ...args,
+        voices: [{ name: "phew-1", start: 2, end: 2.7 }],
+        preview: true,
+      }).map((f) => f.kind),
+    ).toEqual(["narration-voice"]);
+  });
+
   test("two lines at once", () => {
     const two = [
       { ply: 1, text: "two walls." },
