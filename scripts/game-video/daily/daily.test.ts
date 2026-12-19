@@ -33,6 +33,7 @@ import {
   blockedMusic,
   currentScriptReview,
   currentVet,
+  isNarrated,
   renderScriptReview,
   scriptAfterRender,
   scriptText,
@@ -1432,6 +1433,70 @@ describe("postPlatform posts an approved item in the platform's mode", () => {
       ok: true,
       postId: "DRY-RUN-POST-ID",
     });
+  });
+
+  test("a narrated game video carries the AI content label where the platform has one, not on X (the full flow has the unnarrated side)", async () => {
+    const { dir, store, id, video } = approvedOnDisk();
+    // The render result's narration, as finishRender keeps it.
+    store.updateItem(
+      id,
+      ["approved"],
+      (it: { render: Record<string, unknown> }) => {
+        it.render.narration = {
+          model: "kokoro",
+          voice: "af_heart",
+          lines: [{ ply: 3, text: "he did not see it", start: 1, end: 2.5 }],
+        };
+      },
+      "narrated",
+    );
+    const daily = stopLater(createDaily({ dataDir: dir, env: {} }));
+    const plans: Record<string, { body: unknown }[]> = {};
+    await daily.asThePost(async () => {
+      for (const platform of PLATFORMS) {
+        const r = (await daily.postPlatform(platform, {
+          item: itemOf(store, id),
+          video,
+          beforeCommit: () => undefined,
+        })) as { ok: boolean; error?: string; requestsFile: string };
+        expect([platform, r.ok, r.error]).toEqual([platform, true, undefined]);
+        plans[platform] = JSON.parse(readFileSync(r.requestsFile, "utf8")) as {
+          body: unknown;
+        }[];
+      }
+    });
+    const bodyWith = (platform: string, field: string) =>
+      plans[platform]
+        .map((r) => r.body as Record<string, unknown> | null)
+        // A form body (a token request) is a string.
+        .find((b) => typeof b === "object" && b !== null && field in b);
+    expect(
+      (bodyWith("youtube", "status")?.status as Record<string, unknown>)
+        .containsSyntheticMedia,
+    ).toBe(true);
+    for (const p of ["instagram", "instagram-story", "facebook"]) {
+      expect([p, bodyWith(p, "is_ai_generated")?.is_ai_generated]).toEqual([
+        p,
+        true,
+      ]);
+    }
+    expect(bodyWith("threads", "is_made_with_ai")?.is_made_with_ai).toBe(true);
+    for (const p of ["x", "tiktok", "bluesky"]) {
+      const sent = JSON.stringify(plans[p].map((r) => r.body));
+      expect([p, /made_with_ai|is_ai_generated|synthetic/i.test(sent)]).toEqual(
+        [p, false],
+      );
+    }
+    // A render with no voice (null), an item rendered before narration
+    // (absent), no lines and no render are not narrated.
+    for (const render of [
+      { narration: null },
+      {},
+      { narration: { lines: [] } },
+      null,
+    ]) {
+      expect([render, isNarrated({ render })]).toEqual([render, false]);
+    }
   });
 
   test("the last guard before a public post: Nil's video and block, every line, no second post", async () => {

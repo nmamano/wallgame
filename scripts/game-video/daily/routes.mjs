@@ -72,7 +72,7 @@ import {
   scriptText,
   fixedApprovalProblem,
   gameOnly,
-  isSpecial,
+  hasAiLabel,
 } from "./store.mjs";
 import { resultProblems } from "./script.mjs";
 import {
@@ -1504,12 +1504,13 @@ export const createDaily = ({
       ? makeLiveTransport()
       : dryRunTransport(dryRunReplies[platform]);
     const texts = postTexts(item.copy.block);
-    // A special item shows a real place with altered footage: the
-    // altered-content label where the platform's field means altered
-    // content, not AI-only (Wall Game PM, 2026-11-26); the reveal in the
-    // post text covers X, TikTok and Bluesky. So YouTube, Instagram (Reel
-    // and Story), Facebook and Threads get it; X's made_with_ai is not sent.
-    const altered = isSpecial(item);
+    // A special item shows a real place with altered footage, and a
+    // narrated item has an AI voice (hasAiLabel): the altered-content label
+    // where the platform's field means altered or synthetic content, not
+    // AI-only (Wall Game PM, 2026-11-26). So YouTube, Instagram (Reel and
+    // Story), Facebook and Threads get it; X's made_with_ai is not sent,
+    // and TikTok and Bluesky have no field.
+    const altered = hasAiLabel(item);
     const at = new Date().toISOString();
     // Set once the final, public request is about to go out.
     let committing = false;

@@ -97,6 +97,23 @@ export const ITEM_KINDS = ["game", "special"];
 /** Whether the item is a special item (ITEM_KINDS). */
 export const isSpecial = (item) => item.kind === "special";
 
+/**
+ * Whether the item's video has an AI voice: its render result has at least
+ * one narration line. finishRender keeps the result's narration as
+ * `render.narration`: null for a render with no voice, absent on items
+ * rendered before narration. So it describes the rendered video, not the
+ * script.
+ */
+export const isNarrated = (item) =>
+  Boolean(item.render?.narration?.lines?.length);
+
+/**
+ * Whether the item's posts carry the platform's altered or AI content
+ * label: a special shows altered footage of a real place (Wall Game PM,
+ * 2026-11-26), and a narrated video has an AI voice (Nil, ask 2cff0f2e).
+ */
+export const hasAiLabel = (item) => isSpecial(item) || isNarrated(item);
+
 /** An item id: v-<UTC day it was picked>-<label or number>. */
 export const ITEM_ID = /^v-\d{4}-\d{2}-\d{2}-[A-Za-z0-9]+$/;
 export const itemId = (day, label) => `v-${day}-${label}`;
