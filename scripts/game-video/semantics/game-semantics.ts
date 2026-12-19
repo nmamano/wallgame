@@ -49,7 +49,7 @@
  * checks each against the move's facts.
  *
  * --recent-items ITEMS_DIR (the app's daily/items) gives the pick marks the
- * endings of the video items of the last 5 days (recentEndings, C84): a game
+ * endings of the video items of the last REPEAT_DAYS days (recentEndings, C84): a game
  * whose ending looks the same (sentences.ts sameEnding) gets "REPEAT of ...".
  *
  * Writes DIR/<game>.semantics.json (everything) and DIR/<game>.md (the short

@@ -1132,10 +1132,11 @@ export const endingWords = (e: Ending): string => {
 };
 
 /**
- * C84: a twin is a video posted, approved or in review in the last 5 days.
- * The REPEAT mark compares endings over the same window.
+ * C84: a twin is a video posted, approved or in review in the last 3 days
+ * (C104, Nil 2026-12-19: "3 days"; it was 5). The REPEAT mark compares
+ * endings over the same window.
  */
-export const REPEAT_DAYS = 5;
+export const REPEAT_DAYS = 3;
 
 /** The ending of a video item of the last REPEAT_DAYS days. */
 export interface RecentEnding {

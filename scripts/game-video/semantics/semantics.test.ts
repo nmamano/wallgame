@@ -2213,7 +2213,7 @@ describe("cycle 14: REPEAT names a recent video with the same-looking ending (Wa
   });
 });
 
-describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)", () => {
+describe("cycle 14: recentEndings keeps the video items of the last 3 days (C84, C104)", () => {
   const { game } = loadFixture("lab-2026-12-06-15");
   const now = Date.parse("2026-12-11T11:35:00Z");
   const item = (
@@ -2235,7 +2235,7 @@ describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)
     }),
   });
 
-  test("in review and approved items count at any age, posted ones for 5 days from the first post; a draft or discarded item never (VR1 B1, N2)", () => {
+  test("in review and approved items count at any age, posted ones for 3 days from the first post (C104); a draft or discarded item never (VR1 B1, N2)", () => {
     const r = recentEndings(
       [
         item("in-review", "finished"),
@@ -2243,8 +2243,8 @@ describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)
         item("old-review", "finished", undefined, "2026-12-05T11:00:00Z"),
         item("draft", "draft"),
         item("dropped", "discarded"),
+        item("posted-2d", "posted", "2026-12-09T12:00:00Z"),
         item("posted-4d", "posted", "2026-12-07T12:00:00Z"),
-        item("posted-6d", "posted", "2026-12-05T11:00:00Z"),
       ],
       now,
     );
@@ -2252,7 +2252,7 @@ describe("cycle 14: recentEndings keeps the video items of the last 5 days (C84)
       "in-review",
       "approved",
       "old-review",
-      "posted-4d",
+      "posted-2d",
     ]);
     expect(r[0]).toMatchObject({
       ending: { kind: "start-trap", cell: "a1", loserWalk: 2 },
