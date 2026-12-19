@@ -13,6 +13,7 @@
  * item through store.updateItem, as the review page will.
  */
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { narrationRecord, placeNarration } from "../narration.mjs";
 import { createServer } from "node:net";
 import { createServer as createHttpServer } from "node:http";
 import {
@@ -1000,6 +1001,7 @@ describe("an item's production", () => {
     });
     expect(now()).toBe("rendered");
     expect(itemOf(store, id).render?.narration).toEqual(narration);
+    expect(isNarrated(itemOf(store, id))).toBe(true);
     store.recordCheck(id, { sheetSha256: "ss", stills: [ZOOM_OK] });
     expect(now()).toBe("checked");
     // Production is over; the item waits for Growth's block.
@@ -1011,6 +1013,7 @@ describe("an item's production", () => {
     const store = openStore(tempDir());
     const id = finishItem(store);
     expect(itemOf(store, id).render?.narration).toBeNull();
+    expect(isNarrated(itemOf(store, id))).toBe(false);
   });
 
   test("a new list sends a finished item back to draft, out of review", () => {
@@ -1453,16 +1456,20 @@ describe("postPlatform posts an approved item in the platform's mode", () => {
 
   test("a narrated game video carries the AI content label on every platform that has one, X too (the full flow has the unnarrated side)", async () => {
     const { dir, store, id, video } = approvedOnDisk();
-    // The render result's narration, as finishRender keeps it.
+    // The render result's narration (the renderer's own narrationRecord),
+    // as finishRender keeps it (the narrated render test below drives a
+    // render result into render.narration).
     store.updateItem(
       id,
       ["approved"],
       (it: { render: Record<string, unknown> }) => {
-        it.render.narration = {
-          model: "kokoro",
-          voice: "af_heart",
-          lines: [{ ply: 3, text: "he did not see it", start: 1, end: 2.5 }],
-        };
+        it.render.narration = narrationRecord(
+          placeNarration(
+            [{ ply: 3, text: "he did not see it" }],
+            () => ({ start: 1, end: 4 }),
+            () => 1.5,
+          ),
+        );
       },
       "narrated",
     );
@@ -2816,6 +2823,10 @@ console.log("RESULT " + JSON.stringify({ mp4: at("out"), bytes: bytes.length,
   loudness: { memes: [{ key: "shotgun-2", at: 0.9, loudestAt: 0.9,
     memeLufs: -24, bedLufs: -33.7, overLU: 9.7, truePeakDbtp: -14.3 }] },
   silence: { floorDbfs: -45, gaps: [], over: [] },
+  // As the renderer (narration.mjs narrationRecord): null with no lines.
+  narration: edl.narration ? { model: "Kokoro-82M", license: "Apache-2.0",
+    voice: "af_heart", lines: edl.narration.map((l, i) =>
+      ({ ply: l.ply, text: l.text, start: 2 * i, end: 2 * i + 1.5 })) } : null,
   sheet: { png: at("out") + "-sheet.png", sha256: hash(png), stills },
   timeline: {
     moves: edl.events.map((e) => ({ ply: e.ply, at: 10 })),
@@ -3154,6 +3165,40 @@ test("a render reads the game's capture when the 4090 has one: no view", async (
   expect(it.render?.error).toBe(
     "the render step gave a quick look (RESULT.draft), not the item's video",
   );
+}, 30_000);
+
+test("a narrated render's lines reach the item (render.narration), which marks it narrated for the AI labels; an unnarrated one is not", async () => {
+  const dir = tempDir();
+  const stub = join(dir, "stub-render.cjs");
+  writeFileSync(stub, STUB_RENDER);
+  const base = await serve(dir, stub);
+  const id = (await call(base, "/api/daily/pick", { report: REPORT })).body.id;
+  const lines = [
+    { ply: "vs", text: "the bot's cat has one job." },
+    { ply: 3, text: "one step away.", speed: 1.15 },
+  ];
+  expect((await directOver(base, id, { narration: lines })).status).toBe(200);
+  let { it } = await renderAndWait(base, id);
+  expect(stage(it)).toBe("rendered");
+  // The record the renderer gave, kept by finishRender as it came.
+  expect(it.render?.narration).toEqual({
+    model: "Kokoro-82M",
+    license: "Apache-2.0",
+    voice: "af_heart",
+    lines: [
+      { ply: "vs", text: "the bot's cat has one job.", start: 0, end: 1.5 },
+      { ply: 3, text: "one step away.", start: 2, end: 3.5 },
+    ],
+  });
+  expect(isNarrated(it)).toBe(true);
+  // A new list with no narration renders a video with none: null.
+  expect((await directOver(base, id, { caption: "no voice" })).status).toBe(
+    200,
+  );
+  ({ it } = await renderAndWait(base, id));
+  expect(stage(it)).toBe("rendered");
+  expect(it.render?.narration).toBeNull();
+  expect(isNarrated(it)).toBe(false);
 }, 30_000);
 
 test("a list that needs the pawn art is stored; its render captures live only while the capture has none", async () => {
