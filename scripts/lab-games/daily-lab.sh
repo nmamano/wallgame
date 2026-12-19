@@ -57,7 +57,10 @@ config=/home/nilo/nil/wallgame/official-custom-bot-client/transformer.prod.confi
 # v Superhuman. 54 games: 25 + 25 of the two Normal pairings, 2 + 2 of the
 # Superhuman ones. The 4090 played 24 games in 47 s on 12-16; the ranking
 # costs about 70 s and 3 model calls per game (GSW, 2026-12-16).
-pairings=dw-easy:dw-easy:25:6x6,dw-easy:dw-easy:25:random,dw-transformer:dw-transformer:2:random,dw-transformer:dw-easy:2
+# Wall Game PM, 2026-12-19, after 3 days of 54 games (GSW): PASS was 10/75
+# Normal v Normal 6x6 against 17/75 Normal v Normal Random Start 8x8, so the
+# split is 15 + 35; the 2 + 2 Superhuman games stay as measurement games.
+pairings=dw-easy:dw-easy:15:6x6,dw-easy:dw-easy:35:random,dw-transformer:dw-transformer:2:random,dw-transformer:dw-easy:2
 
 mkdir -p "$root"
 part=""
