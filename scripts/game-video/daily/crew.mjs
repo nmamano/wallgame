@@ -379,6 +379,7 @@ import { copyLines } from "./copy.mjs";
 import { quoteLines } from "./quote.mjs";
 import { noStoryLine } from "./post-instagram.mjs";
 import { lintReport, lintStops } from "./lint.mjs";
+import { errorText } from "./transport.mjs";
 import { flagFaults, parseFlagLine } from "./flags.mjs";
 import * as tools from "./tools.mjs";
 import {
@@ -591,6 +592,24 @@ const app = async (method, path, body) => {
 };
 
 /**
+ * A GET of a wait loop (a lint, a render, a preview). The job runs in the
+ * app, so a dropped connection is not the job's fault: a long capture lint
+ * died on "fetch failed" (ECONNRESET) while the app went on and finished it
+ * (4Q5C, 2026-12-19). Read again, 2 s apart, up to 5 faults in a row.
+ */
+const appRead = async (path) => {
+  for (let fault = 1; ; fault += 1) {
+    try {
+      return await app("GET", path);
+    } catch (err) {
+      if (fault === 5) throw err;
+      console.error(`GET ${path}: ${errorText(err)}; reading again`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+};
+
+/**
  * Lint `edl` (or the item's stored list when it is undefined): queue it in
  * the app, wait, print the report and give the record. A list the app
  * refuses outright (not a list, another game) dies with why.
@@ -640,8 +659,7 @@ const lintRecord = async (
   const { lintId } = posted.json;
   let said = null;
   for (;;) {
-    const rec = await app(
-      "GET",
+    const rec = await appRead(
       `/api/daily/lint?id=${encodeURIComponent(lintId)}`,
     );
     if (rec.state === "failed" || rec.state === "done") return rec;
@@ -1238,7 +1256,7 @@ const commands = {
     // the director up to a poll's wait (Wall Game Director, 2026-10-29).
     for (;;) {
       await new Promise((r) => setTimeout(r, 1000));
-      const k = await itemNamed(id);
+      const k = await appRead(`/api/daily/item?id=${encodeURIComponent(id)}`);
       if (k.render?.jobId !== jobId || k.render.finishedAt) {
         return console.log(await itemSummary(id));
       }
@@ -1288,8 +1306,7 @@ const commands = {
       let said = null;
       for (;;) {
         await new Promise((r) => setTimeout(r, 1000));
-        const p = await app(
-          "GET",
+        const p = await appRead(
           `/api/daily/preview?id=${encodeURIComponent(previewId)}`,
         );
         const name = path ? ` (${basename(path)})` : "";

@@ -5968,3 +5968,38 @@ describe("Nil's revision asks show only what changed (Nil, 2026-11-01, C54)", ()
     expect(stored.edl.changed).toEqual({ what });
   });
 });
+
+test("crew lint reads the lint again when a poll's connection drops (4Q5C, 2026-12-19)", async () => {
+  // A stand-in app: it queues the lint, cuts the first read's connection
+  // (the ECONNRESET of a long capture lint), then gives the done record.
+  let reads = 0;
+  const server = createHttpServer((req, res) => {
+    if (req.method === "POST") {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ lintId: "L1" }));
+    }
+    reads += 1;
+    if (reads === 1) return req.socket.destroy();
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({ lintId: "L1", state: "done", gameId: "g", errors: [] }),
+    );
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const { port } = server.address() as { port: number };
+  try {
+    const ran = await crewNear(
+      `http://127.0.0.1:${port}`,
+      "lint",
+      "--item",
+      "x",
+    );
+    expect(ran.err).toContain("/api/daily/lint?id=L1: fetch failed");
+    expect(ran.err).toContain("reading again");
+    expect(ran.out).toContain("lint: nothing stops the list");
+    expect(ran.code).toBe(0);
+    expect(reads).toBe(2);
+  } finally {
+    server.close();
+  }
+});
