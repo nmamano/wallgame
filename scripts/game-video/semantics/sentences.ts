@@ -1052,11 +1052,29 @@ export const photoFinish = (e: Ending): boolean =>
  * Cycle 16: the story skeleton of a capture, for the Director's C84 family
  * read (2026-12-15/16). INFO, no rule: the families are the Director's call.
  */
+/**
+ * Cycle 17: the C84 story families the code can name (the Director,
+ * 2026-12-17/18). Measured 2026-12-20 against the Director's by-eye calls
+ * on 24 held or picked games of 12-16..12-19: race 11 of 12 called, none
+ * extra; save-then-hunt 4 of 4 called, 1 extra (_8bwMUXL, called a
+ * fortress); own-wall is the Director's own rule and fires on most traps.
+ * The TIG line ("saves, then the cat gets in anyway") is not named: no
+ * count of saves and threats matched the calls (1 of 5).
+ */
+export type StoryFamily = "race" | "own-wall" | "save-then-hunt";
+
+/** Save-then-hunt: the save starts at this walk or less (kMg: 1 -> 11). */
+export const SAVE_HUNT_FROM = 3;
+/** Save-then-hunt: the save adds this much walk or more. */
+export const SAVE_HUNT_RISE = 6;
+
 export interface StorySkeleton {
   /**
-   * The walls on the four sides of the caught mouse's cell at the end, by
-   * who built them. The own-wall family (lab-2026-12-10-10: the loser's
-   * wall and the winner's one wall; lab-2026-12-16-13: the loser's two).
+   * The walls on the four sides of the caught mouse's cell, by who built
+   * them. The own-wall family (lab-2026-12-10-10: the loser's wall and the
+   * winner's one wall; lab-2026-12-16-13: the loser's two). For a walk-in
+   * after a held trap, the cell where the mouse stood when the trap closed
+   * (the Director, 2026-12-17, lab-2026-12-17-31: a3, not the cat's a4).
    */
   sealWalls: { loser: number; winner: number };
   /**
@@ -1066,17 +1084,43 @@ export interface StorySkeleton {
    * 12-10..12-16: at a photo finish such a move is always the engine's loss.
    */
   loserRaced: boolean;
+  /**
+   * The C84 families, INFO for the Director's twin check:
+   * - race: loserRaced, whatever the capture kind (lab-2026-12-17-09, a
+   *   trap, was called race on 2026-12-18);
+   * - own-wall: a trap ending (or a walk-in after a held trap) where the
+   *   loser's walls on the cell are 1 or more and at least the winner's
+   *   (the Director, 2026-12-17);
+   * - save-then-hunt: no photo finish, and the winner once saved its own
+   *   mouse from SAVE_HUNT_FROM or less by SAVE_HUNT_RISE or more with a
+   *   save or a punish (kMgQlvpa 11: 1 -> 11; 6rF9uQVH 12: 2 -> 14).
+   */
+  families: StoryFamily[];
 }
 
 /** The skeleton of a capture; null for any other ending. */
 export const storySkeleton = (
   facts: GameFacts,
+  labels: GameLabels,
   e: Ending,
 ): StorySkeleton | null => {
   const winner = facts.winner;
   if (winner === null || e.cell === null || e.kind === "goal") return null;
-  const col = e.cell[0];
-  const row = Number(e.cell.slice(1));
+  const heldWalkIn = e.kind === "walk-in" && e.heldTrap === true;
+  // A walk-in after a held trap: the mouse's cell when the trap closed.
+  const closes = labels.plies.filter(
+    (l) => l.mover === winner && l.tags.includes("no-escape"),
+  );
+  const close = closes[closes.length - 1];
+  const stood =
+    heldWalkIn && close !== undefined
+      ? facts.plies[close.ply].hunts.find(
+          (h) => h.target.type === "mouse" && h.target.player !== winner,
+        )?.targetTo
+      : undefined;
+  const cell = stood ?? e.cell;
+  const col = cell[0];
+  const row = Number(cell.slice(1));
   const left = String.fromCharCode(col.charCodeAt(0) - 1);
   // ">x" is the wall right of x and "^x" the wall above it.
   const sides = new Set([
@@ -1103,7 +1147,26 @@ export const storySkeleton = (
     photoFinish(e) &&
     lastLoserMove !== undefined &&
     !/[>^]/.test(lastLoserMove);
-  return { sealWalls, loserRaced };
+  const trapEnding =
+    e.kind === "run-trap" || e.kind === "start-trap" || heldWalkIn;
+  const bigSave = labels.plies.some(
+    (l) =>
+      l.mover === winner &&
+      (l.label === "save" || l.label === "punish") &&
+      l.focus.target.player === winner &&
+      l.focus.before <= SAVE_HUNT_FROM &&
+      l.focus.after - l.focus.before >= SAVE_HUNT_RISE,
+  );
+  const families: StoryFamily[] = [
+    ...(loserRaced ? (["race"] as const) : []),
+    ...(trapEnding &&
+    sealWalls.loser >= 1 &&
+    sealWalls.loser >= sealWalls.winner
+      ? (["own-wall"] as const)
+      : []),
+    ...(!photoFinish(e) && bigSave ? (["save-then-hunt"] as const) : []),
+  ];
+  return { sealWalls, loserRaced, families };
 };
 
 /** The skeleton in words for the pick marks line. */
@@ -1113,7 +1176,9 @@ export const skeletonWords = (s: StorySkeleton): string => {
     loser + winner > 0
       ? `; walls on the caught mouse's cell: the loser's ${loser}, the winner's ${winner}`
       : "";
-  return `${walls}${s.loserRaced ? "; the loser races at the end (no wall)" : ""}`;
+  const families =
+    s.families.length > 0 ? `; C84 family: ${s.families.join(", ")}` : "";
+  return `${walls}${s.loserRaced ? "; the loser races at the end (no wall)" : ""}${families}`;
 };
 
 /** The ending in words for the pick marks line. */
@@ -1289,7 +1354,7 @@ export const pickMarks = (
                 sameEnding(ending, facts.game, r.ending, r),
             )
             .map((r) => ({ gameId: r.gameId, itemId: r.itemId })),
-    skeleton: storySkeleton(facts, ending),
+    skeleton: storySkeleton(facts, labels, ending),
   };
 };
 

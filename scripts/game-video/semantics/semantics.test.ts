@@ -1848,10 +1848,14 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
       puzzles: null,
       ending: { kind: "run-trap", cell: "h5", loserWalk: 2 },
       repeats: null,
-      skeleton: { sealWalls: { loser: 0, winner: 1 }, loserRaced: true },
+      skeleton: {
+        sealWalls: { loser: 0, winner: 1 },
+        loserRaced: true,
+        families: ["race"],
+      },
     });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C100); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); walls on the caught mouse's cell: the loser's 0, the winner's 1; the loser races at the end (no wall); puzzle: not searched (--forced)",
+      "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C100); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); walls on the caught mouse's cell: the loser's 0, the winner's 1; the loser races at the end (no wall); C84 family: race; puzzle: not searched (--forced)",
     );
   });
 
@@ -1879,10 +1883,10 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
     expect(marksOf("EDP5pYum").puzzles).toEqual([38]);
     expect(marksOf("KqbeyXIF").puzzles).toEqual([]);
     expect(pickMarkLine(marksOf("EDP5pYum"))).toBe(
-      "Pick marks: no rule fails; ending: start-catch at b3, photo finish (the loser's walk 1); the loser races at the end (no wall); puzzle: ply 38 passes (C87)",
+      "Pick marks: no rule fails; ending: start-catch at b3, photo finish (the loser's walk 1); the loser races at the end (no wall); C84 family: race; puzzle: ply 38 passes (C87)",
     );
     expect(pickMarkLine(marksOf("KqbeyXIF"))).toBe(
-      "Pick marks: no rule fails; ending: run-trap at h3; walls on the caught mouse's cell: the loser's 1, the winner's 0; puzzle: none passes (C87)",
+      "Pick marks: no rule fails; ending: run-trap at h3; walls on the caught mouse's cell: the loser's 1, the winner's 0; C84 family: own-wall; puzzle: none passes (C87)",
     );
   });
 
@@ -1981,7 +1985,7 @@ describe("C90: a cat that walks away from the mouse is a shown huh, and an INFO 
       puzzles: [23],
     });
     expect(pickMarkLine(m)).toBe(
-      "Pick marks: OUT: a free win ignored at 34 (C100); a cat walks away from the mouse at 34, 36: the story must name it (C90); ending: run-trap at d1; walls on the caught mouse's cell: the loser's 0, the winner's 1; puzzle: ply 23 passes (C87)",
+      "Pick marks: OUT: a free win ignored at 34 (C100); a cat walks away from the mouse at 34, 36: the story must name it (C90); ending: run-trap at d1; walls on the caught mouse's cell: the loser's 0, the winner's 1; C84 family: save-then-hunt; puzzle: ply 23 passes (C87)",
     );
     // C100 (Nil, 2026-12-13): the free win puts the game out; the walk-away
     // alone stays information.
@@ -2337,6 +2341,7 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
     expect(skeletonOf("lab-2026-12-09-10")).toEqual({
       sealWalls: { loser: 0, winner: 0 },
       loserRaced: true,
+      families: ["race"],
     });
   });
 
@@ -2344,6 +2349,7 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
     expect(skeletonOf("lab-2026-12-10-10")).toEqual({
       sealWalls: { loser: 1, winner: 1 },
       loserRaced: true,
+      families: ["race", "own-wall"],
     });
   });
 
@@ -2351,6 +2357,7 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
     expect(skeletonOf("lab-2026-12-16-13")).toEqual({
       sealWalls: { loser: 2, winner: 0 },
       loserRaced: false,
+      families: ["own-wall"],
     });
   });
 
@@ -2370,9 +2377,33 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
       const ending = pickMarks(facts, labelGame(facts)).ending;
       expect(ending.kind).toBe("walk-in");
       expect(
-        storySkeleton(facts, { ...ending, loserWalk: 2 })?.loserRaced,
+        storySkeleton(facts, labelGame(facts), { ...ending, loserWalk: 2 })
+          ?.loserRaced,
       ).toBe(false);
     }
+  });
+
+  test("cycle 17: save-then-hunt, the kMg shape: kMgQlvpa 11 (1 -> 11) and 6rF9uQVH 12 (2 -> 14), then the saver's cat wins (the Director, 2026-12-18)", () => {
+    expect(skeletonOf("kMgQlvpa")?.families).toEqual(["save-then-hunt"]);
+    expect(skeletonOf("6rF9uQVH")?.families).toEqual([
+      "own-wall",
+      "save-then-hunt",
+    ]);
+  });
+
+  test("cycle 17: a walk-in after a held trap counts its walls on the cell where the mouse stood when the trap closed (lab-2026-12-17-31: a3, red's ^a2), and is a trap ending for own-wall", () => {
+    expect(skeletonOf("lab-2026-12-17-31")).toEqual({
+      sealWalls: { loser: 1, winner: 0 },
+      loserRaced: false,
+      families: ["own-wall"],
+    });
+  });
+
+  test("cycle 17: race is a photo finish where the loser races, on a trap ending too (lab-2026-12-17-09, the Director 2026-12-18)", () => {
+    expect(skeletonOf("lab-2026-12-17-09")?.families).toEqual([
+      "race",
+      "own-wall",
+    ]);
   });
 
   test("no capture, no skeleton (a resignation)", () => {
