@@ -384,7 +384,8 @@ const EDL_SHA256 = EDL_BYTES
 /**
  * The narrator's lines (narration.mjs, C103) and the folder of their
  * speech files, which the office box made before the job
- * (narration/narrate.mjs). A narrated video shows the "AI voice" tag.
+ * (narration/narrate.mjs). No tag in the picture says "AI voice" (Nil,
+ * 2026-12-20, C105): the posts carry the platforms' AI labels instead.
  */
 const NARRATION = EDL?.narration ?? [];
 const NARRATION_DIR =
@@ -4921,12 +4922,6 @@ const renderStyle = async (styleName) => {
       a font still loads is wrong, so no frame is taken before the fonts are in.
     */
     await page.evaluate(() => document.fonts.ready);
-    // The "AI voice" tag of a narrated video, on every image (C103).
-    if (NARRATION.length > 0) {
-      await page.evaluate(() =>
-        document.getElementById("aiVoice").classList.remove("hidden"),
-      );
-    }
     /** The daily look's board, sized by the stage to what the safe area leaves. */
     const board = wallz
       ? await page.evaluate((a) => window.__fitWallz(a), {

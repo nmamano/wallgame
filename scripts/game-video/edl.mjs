@@ -157,9 +157,10 @@
  *            `speed` (0.8-1.4, default 1) speaks faster or slower. The
  *            lint stops a line that plays over a voice (a meme sound with
  *            words or an overlay clip's sound), runs past its beat or
- *            into the last fade, or plays over another line. A narrated
- *            video shows the "AI voice" tag for its whole length, and the
- *            rest of the mix plays 14 dB lower under each line.
+ *            into the last fade, or plays over another line. The rest
+ *            of the mix plays 14 dB lower under each line. The picture
+ *            has no "AI voice" tag (Nil, 2026-12-20, C105): the posts
+ *            carry the platforms' AI labels (render.narration).
  *   pace     optional: seconds per move over a range of plies (inclusive);
  *            the plies outside every range use DEFAULT_SECONDS_PER_MOVE.
  *            A range with "fastForward": true (audit item 5) runs a quiet

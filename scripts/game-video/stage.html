@@ -639,34 +639,6 @@
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
         visibility: hidden;
       }
-      /*
-        The "AI voice" tag of a narrated video (narration.mjs, C103), on
-        every image: the credit's look, top-left between the apps' top bar
-        and the caption (x 40, y 104 of the 1080x1920 frame, as in the
-        samples Nil approved, 2026-12-18), over no pawn, wall or counter.
-      */
-      #aiVoice {
-        position: absolute;
-        left: calc(100vw * 40 / 1080);
-        top: calc(100vh * 104 / 1920);
-        z-index: 60;
-        white-space: pre;
-        font-family: "TikTok Sans", "DejaVu Sans", sans-serif;
-        font-weight: 700;
-        font-size: calc(var(--board) * 0.026);
-        line-height: 1.2;
-        color: #94a3b8;
-        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-        pointer-events: none;
-      }
-      /*
-        On the ending's white bar (#frameBar.whitebar) the grey tag was grey
-        on white (4Q5C and HLRQ vets, 2026-12-19): there it turns dark.
-      */
-      body:has(#frameBar.whitebar:not(.hidden)) #aiVoice {
-        color: #334155;
-        text-shadow: none;
-      }
       #ggCard #credit {
         left: auto;
         right: 5%;
@@ -1580,7 +1552,6 @@
         for it - the filename carries it now.
       -->
       <div id="brand" class="hidden">wallgame.io</div>
-      <div id="aiVoice" class="hidden">AI voice</div>
     </div>
 
     <script>
