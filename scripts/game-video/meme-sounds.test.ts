@@ -15,6 +15,10 @@ import {
   VOCAL_KEYS,
   isNarrationClash,
   isVoice,
+  memeGain,
+  memeGainIn,
+  memeLevel,
+  NARRATED_VOICE_LUFS,
 } from "./meme-sounds.mjs";
 
 describe("meme sounds", () => {
@@ -70,6 +74,25 @@ describe("meme sounds", () => {
     }
     // A gasp needs no speaker on screen: it has no words.
     expect(isVoice("gasp-2")).toBe(false);
+  });
+
+  test("a narrated video keeps each voice meme under the narrator, and every other sound as it is (C106)", () => {
+    const db = (key: keyof typeof MEME_SOUNDS) =>
+      memeLevel(key) +
+      20 * Math.log10(memeGainIn(key, { narrated: true }) / memeGain(key));
+    for (const key of Object.keys(
+      MEME_SOUNDS,
+    ) as (keyof typeof MEME_SOUNDS)[]) {
+      expect(memeGainIn(key, { narrated: false })).toBe(memeGain(key));
+      if (isVoice(key)) {
+        expect(db(key)).toBeLessThanOrEqual(NARRATED_VOICE_LUFS + 1e-9);
+      } else {
+        expect(memeGainIn(key, { narrated: true })).toBe(memeGain(key));
+      }
+    }
+    // getout-1 (4Q5C) and laugh-2 (HLRQ), the two Nil heard as too loud.
+    expect(db("getout-1")).toBeCloseTo(NARRATED_VOICE_LUFS, 9);
+    expect(db("laugh-2")).toBeCloseTo(NARRATED_VOICE_LUFS, 9);
   });
 
   test("each of our cuts ends in silence or at its upload's end, or is a known fade-out", () => {

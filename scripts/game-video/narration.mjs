@@ -19,6 +19,7 @@
  * where the rest of the mix makes way for the voice (narrationDucks).
  */
 import { createHash } from "node:crypto";
+import { parsePawn } from "./overlays.mjs";
 
 /** The model files, by sha256 (as downloaded and checked on 2026-12-17). */
 export const NARRATION_MODEL = {
@@ -121,7 +122,11 @@ export const ttsJob = (lines) => {
 /**
  * The problems of an edit list's `narration` (edl.mjs validateEdl), one
  * line each: absent is no narration; otherwise 1 to NARRATION_MAX_LINES
- * lines, each { ply, text, until?, offset?, speed? }.
+ * lines, each { ply, text, until?, offset?, speed?, pawn? }. `pawn` ("red
+ * mouse": a seat and a piece) is the pawn the line names: while the line
+ * plays, a ring in that seat's colour marks it (Nil, 2026-12-21, C106: "when
+ * the narration talks about a given pawn, like "bro's mouse" it would be
+ * good if the video highlighted it").
  * @param {unknown} raw
  * @param {(x: unknown) => boolean} isPly
  */
@@ -140,11 +145,13 @@ export const narrationProblems = (raw, isPly) => {
   raw.forEach((line, i) => {
     const where = `narration[${i}]`;
     if (!line || typeof line !== "object" || Array.isArray(line)) {
-      out.push(`${where} must be { ply, text, until?, offset?, speed? }`);
+      out.push(
+        `${where} must be { ply, text, until?, offset?, speed?, pawn? }`,
+      );
       return;
     }
     for (const key of Object.keys(line)) {
-      if (!["ply", "text", "until", "offset", "speed"].includes(key)) {
+      if (!["ply", "text", "until", "offset", "speed", "pawn"].includes(key)) {
         out.push(`${where}: unknown field "${key}"`);
       }
     }
@@ -180,6 +187,11 @@ export const narrationProblems = (raw, isPly) => {
           `${where}.offset must be seconds from ${NARRATION_OFFSET.min} to ${NARRATION_OFFSET.max}`,
         );
       }
+    }
+    if (line.pawn !== undefined && parsePawn(line.pawn) === null) {
+      out.push(
+        `${where}.pawn must be a seat and a piece, as "red mouse" or "blue cat"`,
+      );
     }
     if (line.speed !== undefined) {
       if (

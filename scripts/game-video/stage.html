@@ -393,6 +393,20 @@
         border-radius: 24%;
         border-style: solid;
       }
+      /*
+        The ring on the pawn a narration line names (edl.mjs narration
+        `pawn`; Nil, 2026-12-21, C106): the bar's ring look, in the seat's
+        colour, for as long as the line plays.
+      */
+      #pointer {
+        position: absolute;
+      }
+      #pointerRing {
+        position: absolute;
+        inset: -6%;
+        border-radius: 24%;
+        border-style: solid;
+      }
       #cellBurst {
         position: absolute;
         left: -150%;
@@ -1457,6 +1471,9 @@
             <div id="puzzleAsk" class="hidden">
               <div id="puzzleAskText"></div>
             </div>
+            <div id="pointer" class="hidden">
+              <div id="pointerRing"></div>
+            </div>
             <div id="cellFx" class="hidden">
               <div id="cellRing"></div>
               <svg id="cellBurst" viewBox="-200 -200 400 400"></svg>
@@ -2468,6 +2485,35 @@
        */
       /** The dark edge round a ring's band: the badges' navy. */
       const RING_EDGE = "#10182c";
+      /**
+       * p = { cell: {x, y} the cell centre in the board image (0..1), size:
+       *       one cell's width (0..1), color } or null: the narration's ring
+       *       on the pawn a line names, drawn as the bar's ring is.
+       */
+      const paintPointer = (p) => {
+        const el = $("pointer");
+        show(el, !!p);
+        if (!p) return;
+        const W = $("boardWrap").clientWidth;
+        const px = p.size * W;
+        el.style.left = (p.cell.x - p.size / 2) * W + "px";
+        el.style.top = (p.cell.y - p.size / 2) * W + "px";
+        el.style.width = px + "px";
+        el.style.height = px + "px";
+        const ring = $("pointerRing");
+        const edge = px * 0.03 + "px " + RING_EDGE;
+        ring.style.borderWidth = px * 0.08 + "px";
+        ring.style.borderColor = p.color;
+        ring.style.boxShadow =
+          "0 0 0 " +
+          edge +
+          ", inset 0 0 0 " +
+          edge +
+          ", 0 0 " +
+          px * 0.25 +
+          "px " +
+          p.color;
+      };
       const paintCellFx = (c) => {
         const fx = $("cellFx");
         show(fx, !!c);
@@ -4574,6 +4620,7 @@
           paintMidStamp(s.midStamp);
           paintEnding(s.ending);
           paintCellFx(s.cellFx);
+          paintPointer(s.pointer ?? null);
           paintResignFlags(
             s.overlay?.flags
               ? { ...s.overlay.flags, t: s.overlay.t, alpha: s.overlay.alpha }

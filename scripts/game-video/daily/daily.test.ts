@@ -99,7 +99,7 @@ import {
   createDaily,
   lastSlotOfPost,
 } from "./routes.mjs";
-import { parseResult } from "./render-4090.mjs";
+import { parseResult, REMOTE_STARTED } from "./render-4090.mjs";
 import { MUSIC_TRACKS } from "../music-tracks.mjs";
 import {
   loudnessVerdict,
@@ -2783,6 +2783,10 @@ if (process.argv.includes("--lint")) {
 const raw = readFileSync(at("edl"));
 const edl = JSON.parse(raw);
 const fromCache = process.argv.includes("--from-cache");
+if (existsSync(__dirname + "/fail-before-start")) {
+  console.error("could not make the narration's speech: tts.py failed (ETIMEDOUT)");
+  process.exit(1);
+}
 if (fromCache && !existsSync(captured(edl.gameId))) {
   console.error("the 4090 render failed (exit 4): ERROR no capture cache");
   process.exit(1);
@@ -3165,6 +3169,25 @@ test("a render reads the game's capture when the 4090 has one: no view", async (
   expect(it.render?.error).toBe(
     "the render step gave a quick look (RESULT.draft), not the item's video",
   );
+}, 30_000);
+
+test("a live render that stops before the 4090 starts it opened no page: its view is taken back", async () => {
+  const dir = tempDir();
+  const stub = join(dir, "stub-render.cjs");
+  writeFileSync(stub, STUB_RENDER);
+  const base = await serve(dir, stub);
+  const id = (await call(base, "/api/daily/pick", { report: REPORT })).body.id;
+  expect((await directOver(base, id)).status).toBe(200);
+  writeFileSync(join(dir, "fail-before-start"), "");
+  let { it } = await renderAndWait(base, id);
+  expect(stage(it)).toBe("render-failed");
+  expect(it.render?.fromCache).toBe(false);
+  expect(viewsToday(dir)).toEqual({ TESTGAME1: 0 });
+  // So the next live render needs no force.
+  unlinkSync(join(dir, "fail-before-start"));
+  ({ it } = await renderAndWait(base, id));
+  expect(stage(it)).toBe("rendered");
+  expect(viewsToday(dir)).toEqual({ TESTGAME1: 1 });
 }, 30_000);
 
 test("a narrated render's lines reach the item (render.narration), which marks it narrated for the AI labels; an unnarrated one is not", async () => {
@@ -4179,6 +4202,16 @@ if (process.argv.includes("--has-capture")) {
   process.exit(0);
 }
 if (process.argv.includes("--lint")) {
+  // A job that fails before the 4090 starts it (the speech), or after.
+  if (existsSync(__dirname + "/fail-before-start")) {
+    console.error("could not make the narration's speech: tts.py failed (ETIMEDOUT)");
+    process.exit(1);
+  }
+  if (existsSync(__dirname + "/fail-after-start")) {
+    console.log("${REMOTE_STARTED} (job-1)");
+    console.error("the 4090 render failed (exit 1): page.goto timed out");
+    process.exit(1);
+  }
   // The renderer's lint: lint.json next to the stub when a test writes one.
   writeFileSync(__dirname + "/last-lint-args", process.argv.slice(2).join(" "));
   const file = __dirname + "/lint.json";
@@ -4616,6 +4649,48 @@ test("a capture-only job: one counted view, the full lint, no video (Wall Game P
   expect(lost.err).toContain(
     "captured the game live (one view, counted) but did not save the capture",
   );
+  unlinkSync(join(dir, "no-save"));
+  expect(viewsToday(dir)).toEqual({ TESTGAME1: 2 });
+
+  // A job that stops before the 4090 starts it opened no page: its view is
+  // taken back (6rF9, 2026-12-20: a speech time-out counted a view).
+  writeFileSync(join(dir, "fail-before-start"), "");
+  const unstarted = crew(
+    base,
+    "lint",
+    "--item",
+    id,
+    "--edl",
+    good,
+    "--capture",
+    "--force",
+  );
+  expect(unstarted.code).toBe(1);
+  expect(unstarted.err).toContain(
+    "no view: the job stopped before the 4090 started it, so its count is taken back",
+  );
+  expect(viewsToday(dir)).toEqual({ TESTGAME1: 2 });
+  expect((await fetchItem(base, id)).events.at(-1)?.what).toMatch(
+    /^no view for the lint .*: it stopped before the 4090 started it, so its count is taken back$/,
+  );
+  unlinkSync(join(dir, "fail-before-start"));
+  // One that fails after the 4090 started it may have opened the page: it
+  // stays counted.
+  writeFileSync(join(dir, "fail-after-start"), "");
+  const started = crew(
+    base,
+    "lint",
+    "--item",
+    id,
+    "--edl",
+    good,
+    "--capture",
+    "--force",
+  );
+  expect(started.code).toBe(1);
+  expect(started.err).not.toContain("no view");
+  expect(viewsToday(dir)).toEqual({ TESTGAME1: 3 });
+  unlinkSync(join(dir, "fail-after-start"));
 
   // With the capture there, --capture is a plain lint: no live capture.
   unlinkSync(join(dir, "no-capture"));

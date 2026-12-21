@@ -373,6 +373,7 @@ import {
   resultLine,
 } from "./candidate.mjs";
 import { validateEdl } from "../edl.mjs";
+import { makeSpeech, TTS_PYTHON } from "../narration/narrate.mjs";
 import { ship } from "./ship.mjs";
 import { stripPlan, writeStrips } from "./strips.mjs";
 import { copyLines } from "./copy.mjs";
@@ -632,6 +633,35 @@ const lintOf = async (item, edl, claimRiskOk, live = {}) => {
 };
 
 /**
+ * The narration's speech of `edl` (or of item `item`'s stored list), made
+ * here before the app's job asks for it. The app's service runs with 512 MB
+ * and one CPU, where the TTS model swaps until its 300 s time-out (6rF9 and
+ * lab1821, 2026-12-20/21: 12 s by hand, ETIMEDOUT in the app); crew runs in
+ * the agent's shell, with no such cap. The files go to the shared speech
+ * cache (narrate.mjs), so the job finds them made. A box without the TTS
+ * venv, or another app (--app: a test's), skips this; a failure here only
+ * warns, and the job tries again.
+ * @param {string} item
+ * @param {{ narration?: { text: string, speed?: number }[] } | null | undefined} edl
+ */
+const speakFirst = async (item, edl) => {
+  if (flag("app") || !existsSync(TTS_PYTHON)) return;
+  const narration =
+    (
+      edl ??
+      (await appRead(`/api/daily/item?id=${encodeURIComponent(item)}`)).edl?.doc
+    )?.narration ?? [];
+  if (narration.length === 0) return;
+  try {
+    await makeSpeech(narration);
+  } catch (err) {
+    console.error(
+      `the narration's speech: ${err.message ?? err}; the job makes it in the app instead`,
+    );
+  }
+};
+
+/**
  * Queue a lint of `edl` (or the item's stored list) and wait for its end:
  * the record, done or failed. `say` gets each wait reason once. A list the
  * app refuses outright dies with why. `capture` (and `force`) ask for the
@@ -644,6 +674,7 @@ const lintRecord = async (
   say,
   { capture = false, force = false } = {},
 ) => {
+  await speakFirst(item, edl);
   const posted = await appTry("POST", "/api/daily/lint", {
     item,
     ...(edl !== undefined && { edl }),
@@ -1245,6 +1276,7 @@ const commands = {
 
   async render() {
     const id = itemFlag();
+    await speakFirst(id, undefined);
     const { jobId } = await app("POST", "/api/daily/render", {
       item: id,
       force: has("force"),
@@ -1288,6 +1320,7 @@ const commands = {
     let failed = 0;
     for (const { path, edl } of lists) {
       const name = path ? ` (${basename(path)})` : "";
+      await speakFirst(item, edl ?? undefined);
       const { ok, status, json } = await appTry("POST", "/api/daily/preview", {
         item,
         ...(plies !== undefined && { plies }),

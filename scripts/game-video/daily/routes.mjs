@@ -74,7 +74,9 @@ import {
   gameOnly,
   hasAiLabel,
   isNarrated,
+  utcDay,
 } from "./store.mjs";
+import { REMOTE_STARTED } from "./render-4090.mjs";
 import { resultProblems } from "./script.mjs";
 import {
   candidateFromReport,
@@ -659,15 +661,21 @@ export const createDaily = ({
   /**
    * Run the 4090 adapter (render-4090.mjs) for one job of the queue, the
    * app's only child, so a stopping app can stop it. Resolves {result}, the
-   * adapter's RESULT line, or {error}.
+   * adapter's RESULT line, or {error}; with each, `started`: whether the
+   * 4090 started the job (REMOTE_STARTED), so whether it can have opened the
+   * game's page. A RESULT means it started.
    */
   const runAdapter = (jobId, args) =>
     new Promise((done) => {
       let child = null;
+      let stdout = "";
       const end = (outcome) => {
         progress.delete(jobId);
         children.delete(child);
-        done(outcome);
+        const started =
+          "result" in outcome ||
+          stdout.split("\n").some((l) => l.startsWith(REMOTE_STARTED));
+        done({ ...outcome, started });
       };
 
       child = spawn(process.execPath, [renderer, ...args], {
@@ -675,7 +683,6 @@ export const createDaily = ({
         detached: true,
       });
       children.add(child);
-      let stdout = "";
       let stderr = "";
       let expired = false;
       // SIGTERM first: render-4090.mjs then stops the render on the 4090.
@@ -752,7 +759,7 @@ export const createDaily = ({
     };
 
     const fromCache = item.render.fromCache;
-    const { result, error } = await runAdapter(jobId, [
+    const { result, error, started } = await runAdapter(jobId, [
       "--edl",
       edlPath,
       "--job-id",
@@ -763,7 +770,7 @@ export const createDaily = ({
       String(workers),
       ...(fromCache ? ["--from-cache"] : []),
     ]);
-    if (error) return finish({ error });
+    if (error) return finish({ error, started });
     // A quick look (renderer --draft) is never an item's video: it is not
     // checked frame by frame, and its 15 fps can miss what the render stops.
     if (result.draft === true) {
@@ -991,7 +998,7 @@ export const createDaily = ({
       const edlPath = join(work, "edl.json");
       writeFileSync(edlPath, rec.edlText);
       const live = rec.capture === "live";
-      const { result, error } = await runAdapter(jobId, [
+      const { result, error, started } = await runAdapter(jobId, [
         "--lint",
         ...(live ? ["--capture"] : []),
         "--edl",
@@ -1001,7 +1008,14 @@ export const createDaily = ({
         "--workers",
         String(workers),
       ]);
-      if (error) {
+      if (error && live && !started) {
+        // No page was opened: the view counted at the queue is taken back.
+        store.refundCaptureView(rec.itemId, jobId, rec.viewDay);
+        Object.assign(rec, {
+          state: "failed",
+          error: `${error}; no view: the job stopped before the 4090 started it, so its count is taken back`,
+        });
+      } else if (error) {
         Object.assign(rec, { state: "failed", error });
       } else if (!Array.isArray(result.lint?.faults)) {
         Object.assign(rec, {
@@ -2770,7 +2784,8 @@ export const createDaily = ({
      * record. A game with no capture yet gets only the app's checks
      * (skipped says so), unless `capture`: the capture-only job (Wall Game
      * PM, 2026-11-17) counts one view (store.countCaptureView, `force` as a
-     * render's), then the 4090 captures the game live, saves the capture
+     * render's; taken back when the job stops before the 4090 starts it,
+     * store.refundCaptureView), then the 4090 captures the game live, saves the capture
      * and lints from it, with no shoot, so nothing enters review. With the
      * capture there already, `capture` is a plain lint (no view). The
      * record's `capture` says which: "live", "cached" or null (not asked).
@@ -2792,6 +2807,9 @@ export const createDaily = ({
       const lintId = `${item.id}-${item.gameId}-l${Date.now().toString(36)}${lintCount}`;
       const text = listText(edl);
       const live = body.capture === true && !capture.cached;
+      // Counted now, so a second live capture queued before this one ends
+      // is refused; taken back if the job stops before the 4090 starts it.
+      const viewDay = live ? utcDay() : null;
       if (live) {
         store.countCaptureView(item.id, lintId, { force: body.force === true });
       }
@@ -2811,6 +2829,7 @@ export const createDaily = ({
         timings: null,
         error: null,
         edlText: text,
+        viewDay,
       });
       pruneLints();
       if (linted) {

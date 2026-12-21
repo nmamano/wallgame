@@ -590,10 +590,14 @@ export const MEME_TRUE_PEAK_CEILING = -10;
  * laugh-2 "can be a bit too loud to the point where it's annoying rather
  * than funny", "lower ... by like 15%": 1.5 dB (15% less amplitude).
  * A trim is by ear and is the only gain set by hand.
+ * Nil, 2026-12-21 (C106), on 4Q5C: '"get out" was a bit too loud' again
+ * at -1.5. Measured that day (ebur128, at the video's gain): its whole clip
+ * was -22.9 LUFS integrated, over the median of the 30 voice memes
+ * (isVoice: -23.6 LUFS); at -3.0 it is -24.4 LUFS, a little under them.
  * @type {Partial<Record<keyof typeof MEME_SOUNDS, number>>}
  */
 export const MEME_TRIMS_DB = {
-  "getout-1": -1.5,
+  "getout-1": -3.0,
   "laugh-2": -1.5,
 };
 
@@ -607,6 +611,29 @@ export const memeTrimDb = (key) =>
  */
 export const memeGain = (key) =>
   levelGain(MEME_SOUNDS[key]) * 10 ** (memeTrimDb(key) / 20);
+
+/**
+ * Where a voice meme (isVoice) sits in a narrated video: under the narrator
+ * (Nil, 2026-12-21, C106: '"get out" was a bit too loud' in 4Q5C and "the
+ * laugh effect is too loud" in HLRQ, both narrated). Measured that day
+ * (ebur128): the narrator's 25 lines, at NARRATION_GAIN_DB, have their
+ * loudest 400 ms at -24.8 LUFS (median; -27.9 to -22.9), and a voice meme
+ * at memeGain has its at MEME_TARGET_LUFS (-21) or a trim under it, so the
+ * memes were about 4 dB over the voice. In a narrated video a voice meme
+ * plays at most here, 1.2 dB under the narrator's median.
+ */
+export const NARRATED_VOICE_LUFS = -26;
+
+/**
+ * The linear gain of clip `key` in a video: memeGain, and in a narrated
+ * video a voice meme no louder than NARRATED_VOICE_LUFS.
+ * @type {(key: keyof typeof MEME_SOUNDS, video: { narrated: boolean }) => number}
+ */
+export const memeGainIn = (key, { narrated }) => {
+  const over =
+    narrated && isVoice(key) ? memeLevel(key) - NARRATED_VOICE_LUFS : 0;
+  return memeGain(key) * 10 ** (-Math.max(0, over) / 20);
+};
 
 /**
  * The gain that brings a sound of this loudest 400 ms and true peak to

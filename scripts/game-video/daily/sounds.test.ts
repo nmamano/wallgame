@@ -103,7 +103,7 @@ describe("the sound table", () => {
         9,
       );
     }
-    expect(memeTrimDb("getout-1")).toBe(-1.5);
+    expect(memeTrimDb("getout-1")).toBe(-3.0);
     expect(memeTrimDb("laugh-2")).toBe(-1.5);
     expect(memeTrimDb("evillaugh-2")).toBe(0);
   });

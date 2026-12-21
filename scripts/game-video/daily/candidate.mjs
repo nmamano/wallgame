@@ -86,7 +86,7 @@ export const musicText = (cues) =>
  */
 export const edlSummary = (edl) => [
   `ending ${edl.ending}, music ${!edl.music ? "random" : edl.music.length ? musicText(edl.music) : "none"}${edl.caption ? `, video caption "${edl.caption}"` : ", no video caption"}`,
-  `VS sound ${edl.vsSound}, finish sound ${edl.finishSound}`,
+  `VS sound ${edl.vsSound ?? "none (narrated)"}, finish sound ${edl.finishSound}`,
   ...(edl.skins
     ? [
         `skins: ${SKIN_SEATS.filter((seat) => edl.skins[seat])

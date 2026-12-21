@@ -6,6 +6,7 @@ import {
   DEFAULT_FREEZE_HOLD_SECONDS,
   DEFAULT_PATH_HOLD_SECONDS,
   DEFAULT_SLOT_SOUNDS,
+  EDL_LIMITS,
   edlSoundUses,
   DEFAULT_TRAP_TEXT,
   DEFAULT_ZOOM_SCALE,
@@ -227,6 +228,45 @@ describe("the moment kinds", () => {
         validateEdl({ ...base, events: [explain, other] }).errors,
       ).toContain(
         `ply 12 has an explain and ${said}; the explain is the ply's explanation, so use it alone`,
+      );
+    }
+  });
+
+  test("soundDelay starts an event's sound later: only with a sound, never on a knock, within its limits", () => {
+    const delayed = accept({
+      ...base,
+      events: [
+        { ply: 11, kind: "sound", sound: "tremolo-1", soundDelay: 0.85 },
+      ],
+    });
+    expect(delayed.events[0]).toMatchObject({ soundDelay: 0.85 });
+    // A list without one stores no field: the same bytes as before.
+    expect(
+      "soundDelay" in
+        accept({ ...base, events: [{ ply: 3, kind: "sound", sound: "oof-2" }] })
+          .events[0],
+    ).toBe(false);
+    const errors = (ev: object) =>
+      (validateEdl({ ...base, events: [ev] }).errors ?? []) as string[];
+    expect(errors({ ply: 3, kind: "race", soundDelay: 0.5 })).toContain(
+      "events[0]: soundDelay needs a sound",
+    );
+    expect(
+      errors({
+        ply: 3,
+        kind: "knock",
+        wall: ">f4",
+        sound: "knock-1",
+        soundDelay: 0.5,
+      }),
+    ).toContain(
+      "events[0]: a knock's sound keeps time with the cat's taps: no soundDelay",
+    );
+    for (const bad of [0, 3.5, "1"]) {
+      expect(
+        errors({ ply: 3, kind: "sound", sound: "oof-2", soundDelay: bad }),
+      ).toContain(
+        `events[0]: soundDelay must be ${EDL_LIMITS.soundDelaySeconds.join("..")} seconds`,
       );
     }
   });
@@ -740,6 +780,23 @@ describe("the VS and finish sounds", () => {
     expect(accept({ ...base, finishSound: "shotgun-2" })).toMatchObject({
       finishSound: "shotgun-2",
     });
+  });
+
+  test("a narrated list has no VS sound, and one that names a VS sound is refused (Nil, 2026-12-21, C106)", () => {
+    const narration = [{ ply: "vs", text: "each cat hunts the other mouse." }];
+    const narrated = accept({ ...base, narration });
+    expect("vsSound" in narrated).toBe(false);
+    expect(narrated.finishSound).toBe(DEFAULT_SLOT_SOUNDS.finishSound);
+    expect(edlSoundUses(narrated).map(([where]) => where)).toEqual([
+      "finishSound",
+    ]);
+    expect(
+      validateEdl({ ...base, narration, vsSound: "sword-1" }).errors,
+    ).toContain(
+      'vsSound "sword-1": a narrated video has no VS sound (Nil, 2026-12-21, C106: it clutters the first line); leave vsSound out',
+    );
+    // A list with no narration keeps its VS sound.
+    expect(accept(base).vsSound).toBe(DEFAULT_SLOT_SOUNDS.vsSound);
   });
 
   test("edlSoundUses names the slots, then each event with a sound", () => {

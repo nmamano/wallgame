@@ -98,11 +98,12 @@ describe("narrationProblems", () => {
         { ply: 5, text: "x", offset: 9 },
         { ply: 5, text: "x", speed: 2 },
         { ply: 5, text: "x", voice: "am_michael" },
+        { ply: 5, text: "x", pawn: "green mouse" },
       ],
       isPly,
     );
     expect(problems).toEqual([
-      "narration has 7 lines; at most 6 (SCRIPT.md item 7: 4-6)",
+      "narration has 8 lines; at most 6 (SCRIPT.md item 7: 4-6)",
       'narration[0].ply must be a 0-based ply, "vs" or "puzzle"',
       "narration[1].text must be one line of 1 to 100 characters",
       'narration[2].until must be a ply at or after the line\'s ply (a line on a ply or on "vs")',
@@ -110,6 +111,7 @@ describe("narrationProblems", () => {
       "narration[4].offset must be seconds from -1 to 5",
       "narration[5].speed must be from 0.8 to 1.4",
       'narration[6]: unknown field "voice"',
+      'narration[7].pawn must be a seat and a piece, as "red mouse" or "blue cat"',
     ]);
     expect(narrationProblems([], isPly)).toEqual([
       "narration must be a list of 1 or more lines, or absent",
@@ -122,11 +124,15 @@ describe("narrationProblems", () => {
       gameId: "eeFSMEmL",
       caption: "the bot was 97% winning 💀",
       ending: "replay",
-      narration: [{ ply: 3, text: "one step away.", speed: 1.15 }],
+      narration: [
+        { ply: 3, text: "one step away.", speed: 1.15 },
+        { ply: 4, text: "bro's mouse runs.", pawn: "blue mouse" },
+      ],
     };
     const ok = validateEdl(list);
     expect(ok.edl?.narration).toEqual([
       { ply: 3, text: "one step away.", speed: 1.15 },
+      { ply: 4, text: "bro's mouse runs.", pawn: "blue mouse" },
     ]);
     // The normalized copy passes again unchanged (the app writes it).
     expect(validateEdl(JSON.parse(JSON.stringify(ok.edl))).edl).toEqual(ok.edl);

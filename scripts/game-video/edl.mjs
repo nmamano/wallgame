@@ -82,7 +82,10 @@
  *   vsSound, finishSound
  *            optional: the meme sound as the opening's first name shows
  *            (the daily look; the VS mark's punch in the current look) and
- *            on the ending's impact. Absent means DEFAULT_SLOT_SOUNDS.
+ *            on the ending's impact. Absent means DEFAULT_SLOT_SOUNDS,
+ *            except in a narrated list: it has no VS sound, and a vsSound
+ *            in it is refused (Nil, 2026-12-21, C106: the VS sound
+ *            "felt clutered on top of the narration and cat path sounds").
  *   finishAt optional: "bar" starts the finish sound as the ending's bar
  *            opens (the ending's impact), even when a death card on the
  *            last move opened earlier (Wall Game Director, 2026-11-06: a
@@ -147,14 +150,16 @@
  *   narration
  *            optional: the AI narrator's lines (narration.mjs; C103, Nil,
  *            2026-12-18: "Voice A (the female one) on new videos"), 1 to 6
- *            of { ply, text, until?, offset?, speed? }. `ply` is a 0-based
+ *            of { ply, text, until?, offset?, speed?, pawn? }. `ply` is a 0-based
  *            ply, "vs" or "puzzle": the line's beat starts as that move
  *            lands (at the VS hit; as the puzzle's hold starts), and the
  *            speech starts `offset` seconds (default 0, -1 to 5) after it.
  *            A ply's beat ends at the next ply's first image (after
  *            `until`, a later ply, when the line covers a run of moves;
  *            on "vs", `until` lets the line run over the first moves).
- *            `speed` (0.8-1.4, default 1) speaks faster or slower. The
+ *            `speed` (0.8-1.4, default 1) speaks faster or slower.
+ *            `pawn` ("red mouse") rings the pawn the line names, in its
+ *            seat's colour, while the line plays (Nil, 2026-12-21, C106). The
  *            lint stops a line that plays over a voice (a meme sound with
  *            words or an overlay clip's sound), runs past its beat or
  *            into the last fade, or plays over another line. The rest
@@ -171,7 +176,11 @@
  *   events   optional; the events of one ply play in list order, after the
  *            move lands. Variety: a moment kind (all but zoom, path and
  *            sound) and an overlay asset may each be used at most twice. `sound` is optional on every kind but "sound" and
- *            lands as its event starts.
+ *            lands as its event starts. `soundDelay` (optional, seconds,
+ *            EDL_LIMITS.soundDelaySeconds; not on a knock) starts it that
+ *            much later, the event's picture unchanged (Wall Game Director,
+ *            2026-12-20: 6rF9's tremolo-1 to swell as the next move lands;
+ *            34's oof-2 0.5 s after chomp-1).
  *     zoom    the camera punches in to fit every cell and wall in `frame`
  *             (at most `scale`), holds for `holdSeconds`, and lets go.
  *             A window that would cut a pawn grows (down to 1.0) or
@@ -584,15 +593,17 @@ export const DEFAULT_SLOT_SOUNDS = {
   finishSound: "shotgun-2",
 };
 /**
- * Every meme sound a valid list plays, as [where, key]: its two slots
- * (DEFAULT_SLOT_SOUNDS fills them), then each event that names a sound.
+ * Every meme sound a valid list plays, as [where, key]: its slots
+ * (DEFAULT_SLOT_SOUNDS fills them; a narrated list has no vsSound), then
+ * each event that names a sound.
  * @param {{ events: { ply: number, sound?: string | null }[] } & Record<string, unknown>} edl
  * @returns {[string, string][]}
  */
 export const edlSoundUses = (edl) => [
-  ...Object.keys(DEFAULT_SLOT_SOUNDS).map(
-    (slot) => /** @type {[string, string]} */ ([slot, String(edl[slot])]),
-  ),
+  ...Object.keys(DEFAULT_SLOT_SOUNDS)
+    // A narrated list leaves vsSound empty (C106).
+    .filter((slot) => edl[slot] !== undefined)
+    .map((slot) => /** @type {[string, string]} */ ([slot, String(edl[slot])])),
   ...edl.events.flatMap((e) =>
     e.sound
       ? [/** @type {[string, string]} */ ([`ply ${e.ply}`, e.sound])]
@@ -656,6 +667,11 @@ export const LINT_KINDS = {
   "narration-beat": "stops",
   "narration-end": "stops",
   "narration-overlap": "stops",
+  // A narration line's pawn ring (narration[i].pawn, C106): the pawn under
+  // a card or the ending, gone from the board, or on a cell with another.
+  "pointer-hidden": "warns",
+  "pointer-gone": "warns",
+  "pointer-shared": "warns",
 };
 /**
  * The stopping kinds that are a fault of the game's capture, not of the
@@ -790,6 +806,8 @@ export const EDL_LIMITS = {
   freezeHoldSeconds: [0.4, 2],
   pathHoldSeconds: [0.3, 2],
   overlaySeconds: [0.6, 4],
+  /** An event's soundDelay: how late its sound starts. */
+  soundDelaySeconds: [0.05, 3],
   /** A fast-forward's overlay must be on screen this long to be read. */
   overlayFastSeconds: 1,
   events: 40,
@@ -1086,8 +1104,22 @@ export const validateEdl = (raw) => {
     }
   }
 
+  /** @type {{ vsSound?: string, finishSound?: string }} */
   const slots = {};
+  const narrated = Array.isArray(raw.narration) && raw.narration.length > 0;
   for (const [field, fallback] of Object.entries(DEFAULT_SLOT_SOUNDS)) {
+    // Nil, 2026-12-21 (C106, the 4Q5C approve): "the 'thud' effect at the
+    // beginning felt clutered on top of the narration and cat path sounds.
+    // maybe initial effect is not needed." A narrated video has no VS sound:
+    // the slot stays empty, and a list that names one is refused.
+    if (field === "vsSound" && narrated) {
+      if (raw.vsSound !== undefined) {
+        fail(
+          `vsSound ${JSON.stringify(raw.vsSound)}: a narrated video has no VS sound (Nil, 2026-12-21, C106: it clutters the first line); leave vsSound out`,
+        );
+      }
+      continue;
+    }
     slots[field] = raw[field] ?? fallback;
     if (!Object.hasOwn(MEME_SOUNDS, slots[field])) {
       fail(
@@ -1474,7 +1506,11 @@ export const validateEdl = (raw) => {
           `${where}: kind must be one of ${EVENT_KINDS.join(", ")}, got ${JSON.stringify(ev.kind)}`,
         );
       }
-      unknown(ev, ["ply", "kind", "sound", ...KIND_FIELDS[ev.kind]], where);
+      unknown(
+        ev,
+        ["ply", "kind", "sound", "soundDelay", ...KIND_FIELDS[ev.kind]],
+        where,
+      );
       if (!isPly(ev.ply)) fail(`${where}: ply must be a 0-based ply`);
       if (ev.kind === "sound" && ev.sound === undefined) {
         fail(`${where}: a sound event needs "sound"`);
@@ -1504,6 +1540,19 @@ export const validateEdl = (raw) => {
               `${where}: ${key} plays only on a knock event, with the cat's taps (C31/C32); a ${ev.kind} takes no knock`,
             );
           }
+        }
+      }
+      if (ev.soundDelay !== undefined) {
+        if (ev.sound === undefined) {
+          fail(`${where}: soundDelay needs a sound`);
+        } else if (ev.kind === "knock") {
+          fail(
+            `${where}: a knock's sound keeps time with the cat's taps: no soundDelay`,
+          );
+        } else if (!isNumberIn(ev.soundDelay, EDL_LIMITS.soundDelaySeconds)) {
+          fail(
+            `${where}: soundDelay must be ${EDL_LIMITS.soundDelaySeconds.join("..")} seconds`,
+          );
         }
       }
       const out = { ...ev };
@@ -1925,6 +1974,7 @@ export const validateEdl = (raw) => {
               ...(l.until !== undefined ? { until: l.until } : {}),
               ...(l.offset !== undefined ? { offset: l.offset } : {}),
               ...(l.speed !== undefined ? { speed: l.speed } : {}),
+              ...(l.pawn !== undefined ? { pawn: l.pawn } : {}),
             })),
           }
         : {}),

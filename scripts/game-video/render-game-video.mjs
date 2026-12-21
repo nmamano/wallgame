@@ -195,7 +195,7 @@ import {
   isVoice,
   leadInOf,
   levelGain,
-  memeGain,
+  memeGainIn,
   SOUND_HITS,
 } from "./meme-sounds.mjs";
 import {
@@ -2859,7 +2859,8 @@ const meme = (name) => {
   return {
     name,
     file: join(MEME_DIR, `${name}.mp3`),
-    gain: memeGain(name),
+    // A narrated video keeps its voice memes under the narrator (C106).
+    gain: memeGainIn(name, { narrated: NARRATION.length > 0 }),
   };
 };
 
@@ -2927,7 +2928,12 @@ const SOUNDS = {
  */
 const soundsFor = (styleName) => {
   const picked = EDL
-    ? { ...SOUNDS, vsMeme: meme(EDL.vsSound), finish: meme(EDL.finishSound) }
+    ? {
+        ...SOUNDS,
+        // A narrated list has no VS sound (edl.mjs, C106).
+        vsMeme: EDL.vsSound === undefined ? null : meme(EDL.vsSound),
+        finish: meme(EDL.finishSound),
+      }
     : { ...SOUNDS };
   for (const entry of String(arg("sounds", "")).split(",").filter(Boolean)) {
     const m = entry.match(/^(?:([a-z]+):)?(finish|vsMeme)=([\w-]+)$/);
@@ -5225,8 +5231,12 @@ const renderStyle = async (styleName) => {
       end: elapsed,
     });
   /** The cue of an EDL event's own sound, at `at`. */
+  // An event's soundDelay (edl.mjs) starts its sound that much later.
   const cueEvent = (sound, ev, at = elapsed) =>
-    cue(sound, "event", { at, event: EVENTS.indexOf(ev) });
+    cue(sound, "event", {
+      at: at + (ev.soundDelay ?? 0),
+      event: EVENTS.indexOf(ev),
+    });
   let shakeGeometryVerdict = "not run (no capture shake in this style)";
 
   /**
@@ -8831,9 +8841,12 @@ const renderStyle = async (styleName) => {
   if (wallz && PLAYS_OPENING) {
     vsHitAt = introStart + (names[0]?.from ?? 0);
     const vsSound = sounds[style.vsSound];
-    cue({ ...vsSound, gain: vsSound.gain * STING_STEP }, "vs", {
-      at: vsHitAt,
-    });
+    // None in a narrated video (C106): the first line starts here alone.
+    if (vsSound) {
+      cue({ ...vsSound, gain: vsSound.gain * STING_STEP }, "vs", {
+        at: vsHitAt,
+      });
+    }
   }
   for (const w of INTRO_PLAN) {
     cueWalkTicks(w.points, introStart + w.start);
@@ -9528,6 +9541,91 @@ const renderStyle = async (styleName) => {
       fault(f.kind, f.ply, f.message, Number(f.at.toFixed(2)));
     }
   }
+  /*
+    The pawn a line names (narration[i].pawn, C106: "when the narration talks
+    about a given pawn ... it would be good if the video highlighted it"): a
+    ring in its seat's colour on its cell, on each play image while the line
+    plays (pointerShots splits the images at the line's ends). The ring
+    follows the pawn from position to position. A WARN when a card or the
+    ending covers the board, when the pawn is not on the board, or when
+    another pawn stands on its cell.
+  */
+  /** @type {{ start: number, end: number, player: 1 | 2, piece: string, index: number }[]} */
+  const pointerLines = [];
+  for (const l of narrationLines) {
+    const pawn = parsePawn(NARRATION[l.index].pawn);
+    if (!pawn || l.missing) continue;
+    pointerLines.push({
+      start: l.start,
+      end: l.end,
+      player: SEAT_COLORS(replay)[1] === pawn.seat ? 1 : 2,
+      piece: pawn.piece,
+      index: l.index,
+    });
+  }
+  /** The pointer on image `i` for line `p`, or null, with why not. */
+  const pointerOn = (p, i) => {
+    const st = shots[i].state;
+    if (st.segment !== "play" || !boardIndexOf.has(st.board)) {
+      return { pointer: null, why: "hidden" };
+    }
+    if (st.ending || DEATH_CARDS.includes(st.overlay?.card)) {
+      return { pointer: null, why: "hidden" };
+    }
+    const pawns = REPLAYED.states[boardIndexOf.get(st.board)].pawns;
+    const cell = pawnCell(pawns, p.player, p.piece);
+    if (!cell) return { pointer: null, why: "gone" };
+    const shared = boardPawns(pawns).some(
+      (o) =>
+        !(o.playerId === p.player && o.type === p.piece) &&
+        o.cell[0] === cell[0] &&
+        o.cell[1] === cell[1],
+    );
+    return {
+      pointer: {
+        cell: cellAt(cell),
+        size: GRID.pitchX,
+        color: side(p.player).hex,
+      },
+      why: shared ? "shared" : null,
+    };
+  };
+  for (const p of pointerLines) {
+    const said = new Set();
+    timeline.forEach((f, i) => {
+      const end = starts[i] + f.seconds;
+      if (end <= p.start + 1e-9 || starts[i] >= p.end - 1e-9) return;
+      const { why } = pointerOn(p, i);
+      if (!why || said.has(why)) return;
+      said.add(why);
+      const name = NARRATION[p.index].pawn;
+      const ply = timeline[i].ply ?? null;
+      const at = Number(Math.max(starts[i], p.start).toFixed(2));
+      const line = `narration line ${p.index + 1} names the ${name}`;
+      if (why === "hidden") {
+        fault(
+          "pointer-hidden",
+          ply,
+          `${line}, but a card or the ending covers the board while it plays: no ring there`,
+          at,
+        );
+      } else if (why === "gone") {
+        fault(
+          "pointer-gone",
+          ply,
+          `${line}, which is not on the board here: no ring`,
+          at,
+        );
+      } else {
+        fault(
+          "pointer-shared",
+          ply,
+          `${line}, and another pawn stands on its cell: the ring frames both`,
+          at,
+        );
+      }
+    });
+  }
   /** The narration's part of the mix (mix-loudness.mjs mixGraph). */
   const narrationMix =
     narrationLines.length > 0 && narrationLines.every((l) => !l.missing)
@@ -9583,7 +9681,8 @@ const renderStyle = async (styleName) => {
     }
   }
   /*
-    No sound at all: a stretch where no cue is heard and no music plays. A
+    No sound at all: a stretch where no cue, no narration line and no music
+    is heard. A
     cue is heard from its first to its last sample above SOUND_FLOOR_DB at
     its gain and rate (decoded at 8 kHz, once a file); the music from its
     start to its end, or to the video's end when it holds a bed.
@@ -9666,6 +9765,12 @@ const renderStyle = async (styleName) => {
   }
   // The puzzle's hold is quiet on purpose (playPuzzle).
   if (puzzleQuiet) heard.push(puzzleQuiet);
+  // A narration line is heard from its start to its end: the voice fills a
+  // stretch with no cue (6rF9 and lab1821 lints, 2026-12-21: the lint
+  // warned of silences that the final mix's measure did not find).
+  for (const l of narrationLines) {
+    if (!l.missing) heard.push([l.start, l.end]);
+  }
   heard.sort((a, b) => a[0] - b[0]);
   // The opening: from the VS hit to the first move, when the video has both.
   const opening =
@@ -9836,6 +9941,65 @@ const renderStyle = async (styleName) => {
     throw new Error(
       `image ${unplaced} carries an overlay that was never placed: it was composed after placeOverlays()`,
     );
+  }
+  /*
+    The narration's pawn rings (pointerLines): an image a line starts or
+    ends in is cut there, on a frame, so the ring shows from the line's
+    first frame to its last; each piece in the line carries the ring. The
+    cut pieces are not plain positions (rest), so no worker starts on one.
+  */
+  if (pointerLines.length > 0) {
+    const frame = 1 / FPS;
+    const cutShots = [];
+    const cutTimeline = [];
+    let at = 0;
+    timeline.forEach((f, i) => {
+      const from = at;
+      const to = at + f.seconds;
+      at = to;
+      // The cut points inside this image, on the video's frames, each piece
+      // at least one frame (allocateFrameRanges rounds the running time).
+      const first = Math.round(from * FPS);
+      const last = Math.round(to * FPS);
+      const cuts = [
+        ...new Set(
+          pointerLines
+            .flatMap((p) => [p.start, p.end])
+            .map((t) => Math.round(t * FPS))
+            .filter((n) => n > first && n < last),
+        ),
+      ]
+        .sort((x, y) => x - y)
+        .map((n) => n * frame);
+      const edges = [from, ...cuts, to];
+      for (let k = 0; k + 1 < edges.length; k += 1) {
+        const mid = (edges[k] + edges[k + 1]) / 2;
+        const p = pointerLines.find((q) => q.start <= mid && mid < q.end);
+        const pointer = p ? pointerOn(p, i).pointer : null;
+        const file =
+          k === 0
+            ? shots[i].file
+            : shots[i].file.replace(/\.png$/, `-c${k}.png`);
+        cutShots.push({
+          state: pointer ? { ...shots[i].state, pointer } : shots[i].state,
+          file,
+          rest: pointer ? false : shots[i].rest && k === 0,
+        });
+        cutTimeline.push({
+          ...f,
+          // A ringed plain position is no longer the plain picture the
+          // encode check compares a move with (verify-encoded-video.mjs).
+          kind:
+            pointer && (f.kind === "move" || f.kind === "initial")
+              ? "pointer"
+              : f.kind,
+          file,
+          seconds: edges[k + 1] - edges[k],
+        });
+      }
+    });
+    shots.splice(0, shots.length, ...cutShots);
+    timeline.splice(0, timeline.length, ...cutTimeline);
   }
   const shotStart = Date.now();
   const composeSeconds = secondsSince(composeStarted);
@@ -10144,7 +10308,7 @@ const renderStyle = async (styleName) => {
       audioPath && narrationMix ? narrationRecord(narrationLines) : null,
     timeline: timelineOf(mixed, audioPath ? music : []),
     sound: wallz
-      ? `vs=${sounds[style.vsSound].name},finish=${sounds.finish.name}`
+      ? `vs=${sounds[style.vsSound]?.name ?? "none"},finish=${sounds.finish.name}`
       : `shake=${sounds.shake.name},win=${sounds.win.name}`,
     /*
       The daily app checks the played ending against its pick, and the EDL

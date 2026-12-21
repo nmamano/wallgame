@@ -634,6 +634,21 @@ export const openStore = (dataDir) => {
     const counts = JSON.parse(readFileSync(rendersFile, "utf8"));
     return counts[utcDay()]?.[gameId] ?? 0;
   };
+  /**
+   * Takes back a view that countView counted for a job that stopped before
+   * the 4090 started it (a speech, send or start fault): the game's page was
+   * never opened, so the site counted nothing (6rF9, 2026-12-20: a speech
+   * time-out counted a view that never happened). `day` is the UTC day the
+   * view was counted on.
+   */
+  const uncountView = (gameId, day) => {
+    if (isLabGame(gameId)) return;
+    const counts = JSON.parse(readFileSync(rendersFile, "utf8"));
+    const n = counts[day]?.[gameId] ?? 0;
+    if (n < 1) return;
+    counts[day] = { ...counts[day], [gameId]: n - 1 };
+    writeAtomic(rendersFile, JSON.stringify(counts, null, 2));
+  };
   const countView = (gameId) => {
     if (isLabGame(gameId)) return;
     const counts = JSON.parse(readFileSync(rendersFile, "utf8"));
@@ -1438,6 +1453,20 @@ export const openStore = (dataDir) => {
       );
     },
 
+    /**
+     * The view of a capture-only job, taken back: the job stopped before the
+     * 4090 started it, so it opened no page (uncountView). `day` is the UTC
+     * day countCaptureView counted it on.
+     */
+    refundCaptureView(id, lintId, day) {
+      return updateItem(
+        id,
+        ["draft"],
+        (item) => uncountView(item.gameId, day),
+        `no view for the lint ${lintId}: it stopped before the 4090 started it, so its count is taken back`,
+      );
+    },
+
     /** The render's result; only for the item's current render. */
     finishRender(id, jobId, outcome) {
       return updateItem(
@@ -1454,6 +1483,11 @@ export const openStore = (dataDir) => {
           // A render asked from the capture that loaded the replay page
           // after all (`viewed`): its view is counted here.
           if (outcome.viewed && item.render.fromCache) countView(item.gameId);
+          // A live render that stopped before the 4090 started it opened
+          // no page: the view startRender counted is taken back.
+          if (outcome.started === false && !item.render.fromCache) {
+            uncountView(item.gameId, utcDay(new Date(item.render.requestedAt)));
+          }
           if (outcome.error) {
             item.render.error = outcome.error;
             return;

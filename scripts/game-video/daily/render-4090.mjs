@@ -142,6 +142,12 @@ import { makeSpeech } from "../narration/narrate.mjs";
 
 /** Relative to the 4090 user's home. Each job gets its own folder here. */
 export const REMOTE_JOBS = "nil/wallgame-video-jobs";
+/**
+ * The line this prints on stdout as the 4090 starts the job. A job that
+ * fails before it (the speech, the send, desktop-run) opened no page of the
+ * game, so the app takes back the view it counted (store.mjs uncountView).
+ */
+export const REMOTE_STARTED = "[render] the job started on the 4090";
 /** The render kit on the 4090 (Worker 2's sync-render-kit.sh). */
 export const RENDER_KIT = "nil/wallgame-video";
 /**
@@ -565,6 +571,7 @@ const main = async () => {
       .then(() => cleanRemote())
       .then(() => process.exit(1));
   });
+  console.log(`${REMOTE_STARTED} (job-${unit})`);
 
   console.log(
     `[render] ${lint ? "linting" : "rendering"} on the 4090 (job-${unit}), ${needsCapture ? "from the game's capture: no view" : "with a live capture: one view of the game"}`,
