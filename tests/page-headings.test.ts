@@ -85,15 +85,19 @@ describe("a page's heading and its first-response <h1>", () => {
   /**
    * A puzzle page's first-response <h1> is the puzzle's name
    * (server/routes/structured-data.ts). Its states are exclusive, so each
-   * renders one: the name in the puzzle's header, the name hidden while a
-   * card stands in for the puzzle, or the "no longer available" heading when
-   * there is no puzzle (and so no hidden name).
+   * renders one: the name in the authored line's header, the shell's name
+   * (shown above the board before Play, hidden while a card stands in for
+   * the puzzle), or the "no longer available" heading when there is no
+   * puzzle (and so no name).
    */
   it("/puzzles/<n> renders the puzzle's name as its <h1> in every state that has a puzzle", () => {
     const text = source("routes/puzzles.$id.tsx");
     expect(text).toMatch(/<h1[^>]*>\s*\{puzzleName\}\s*<\/h1>/);
-    expect(text).toContain(
-      '{puzzle && <h1 className="sr-only">{puzzle.displayName}</h1>}',
+    expect(text).toMatch(
+      /\{puzzle && \(\s*<h1[^>]*>\s*\{puzzle\.displayName\}\s*<\/h1>\s*\)\}/,
+    );
+    expect(text).toMatch(
+      /headingShown\s*\?\s*"[^"]*text-2xl[^"]*"\s*:\s*"sr-only"/,
     );
     expect(text).toMatch(
       /<h1[^>]*>\s*This puzzle is no longer available\s*<\/h1>/,

@@ -1,13 +1,12 @@
 /**
  * How a finished game becomes its stored columns, with no database attached:
  * the clocks game_details keeps, each seat's outcome rank and stored
- * appearance, and a bot's configured looks as a seat appearance.
+ * appearance.
  *
  * Shared by the writer (persistence.ts, the bot game route) and the lab games
  * for the daily videos (board task 6ce83035), which build a game's stored rows
  * on the 4090 with no database and must store a game exactly as the site does.
  */
-import type { BotAppearance } from "../../shared/contracts/custom-bot-protocol";
 import type { StoredGameClocks } from "../../shared/contracts/game-clocks";
 import type { GameState } from "../../shared/domain/game-state";
 import type {
@@ -73,29 +72,4 @@ export const normalizeAppearance = (
       elephantSkin && elephantSkin.length > 0 ? elephantSkin : "default",
     homeSkin: homeSkin && homeSkin.length > 0 ? homeSkin : "default",
   };
-};
-
-export const mapBotAppearance = (
-  appearance: BotAppearance | undefined,
-): PlayerAppearance => {
-  if (!appearance) {
-    return {};
-  }
-
-  const result: PlayerAppearance = {};
-  const color = appearance.color?.trim();
-  const dogSkin = appearance.dogStyle?.trim();
-  const catSkin = appearance.catStyle?.trim();
-  const mouseSkin = appearance.mouseStyle?.trim();
-  const elephantSkin = appearance.elephantStyle?.trim();
-  const homeSkin = appearance.homeStyle?.trim();
-
-  if (color) result.pawnColor = color;
-  if (dogSkin) result.dogSkin = dogSkin;
-  if (catSkin) result.catSkin = catSkin;
-  if (mouseSkin) result.mouseSkin = mouseSkin;
-  if (elephantSkin) result.elephantSkin = elephantSkin;
-  if (homeSkin) result.homeSkin = homeSkin;
-
-  return result;
 };

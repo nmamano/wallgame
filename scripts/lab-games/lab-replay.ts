@@ -34,9 +34,9 @@ import {
 } from "../../server/db/replay-assembly";
 import {
   buildOutcomeRank,
-  mapBotAppearance,
   normalizeAppearance,
 } from "../../server/games/stored-rows";
+import { mapBotAppearance } from "../../shared/domain/bot-appearance";
 
 /** A lab game id: "lab-<UTC day>-<two-digit number>", never a site id. */
 export const LAB_GAME_ID = /^lab-\d{4}-\d{2}-\d{2}-\d{2,}$/;

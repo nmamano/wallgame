@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   useEffect,
   useMemo,
-  useReducer,
   useRef,
   useCallback,
   useState,
@@ -17,13 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { usePuzzleGame } from "@/hooks/use-puzzle-game";
 import { usePuzzleProgress } from "@/hooks/use-puzzle-progress";
 import { PUZZLES } from "../../../shared/domain/puzzles";
-import {
-  launchPuzzle,
-  savedPuzzlesQueryOptions,
-  userQueryOptions,
-} from "@/lib/api";
+import { savedPuzzlesQueryOptions, userQueryOptions } from "@/lib/api";
 import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
-import { saveGameHandshake } from "@/lib/game-session";
+import { hostAppearanceFrom, launchSavedPuzzle } from "@/lib/puzzle-launch";
+import { buildPositionPreview } from "@/lib/position-preview";
+import { GameState } from "../../../shared/domain/game-state";
+import { BOT_GAME_TIME_CONTROL } from "../../../shared/domain/game-utils";
+import { mapBotAppearance } from "../../../shared/domain/bot-appearance";
 import { useSettings } from "@/hooks/use-settings";
 import {
   usePuzzlePlayback,
@@ -34,11 +33,12 @@ import {
   resolveSavedPuzzle,
   savedPuzzleSlug,
 } from "../../../shared/domain/puzzle-links";
-import {
-  puzzleLaunchReducer,
-  initialPuzzleLaunchState,
-} from "@/lib/puzzle-launch-state";
-import type { WallPosition, PlayerId } from "../../../shared/domain/game-types";
+import type {
+  GameConfiguration,
+  PlayerAppearance,
+  WallPosition,
+  PlayerId,
+} from "../../../shared/domain/game-types";
 import type { PlayerColor } from "@/lib/player-colors";
 import { AudioControls } from "@/components/audio-controls";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
@@ -60,7 +60,8 @@ import {
  * still differs is whether an opponent exists for that exact position, so this
  * route resolves the puzzle and then branches ONCE:
  *
- *   - a bot can play it  -> mint a game and hand off to /game/$id
+ *   - a bot can play it  -> show the position and a Play button; the click
+ *                           mints a game and hands off to /game/$id
  *   - it has an authored line -> walk it here, on this page
  *   - neither -> say so
  *
@@ -70,6 +71,10 @@ import {
  * that, and this is the honest boundary for it: the choice is made BEFORE a
  * game starts. A bot that disappears mid-game cannot become the authored line,
  * because the position may already have left it.
+ *
+ * Opening the page starts nothing: only the Play click creates a game, so a
+ * crawler or a link preview never does, and a crawler that renders the page
+ * sees no redirect (board 19cf289c; Nil, ask c14a1595).
  */
 export const Route = createFileRoute("/puzzles/$id")({
   /**
@@ -97,14 +102,16 @@ function PuzzlePage() {
   const puzzlesQuery = useQuery(savedPuzzlesQueryOptions);
   const { markScriptedCompleted, retryScriptedCompletion } =
     usePuzzleProgress();
+  /** The puzzle whose Play click is creating a game, or null. */
+  const [launchingId, setLaunchingId] = useState<string | null>(null);
   /**
-   * Whether a launch may be started, and why not. Starting a game is a
-   * one-shot permission that only a player hands back — see the reducer.
+   * Why the last launch failed, for WHICH puzzle: "Next puzzle" can reuse
+   * this component, and the next puzzle must not inherit the message.
    */
-  const [launch, dispatchLaunch] = useReducer(
-    puzzleLaunchReducer,
-    initialPuzzleLaunchState,
-  );
+  const [launchError, setLaunchError] = useState<{
+    puzzleId: string;
+    message: string;
+  } | null>(null);
 
   // Memoised: the `?? []` fallback would otherwise be a fresh array on every
   // render, and both the playback hook and the "next puzzle" lookup key off it.
@@ -153,73 +160,68 @@ function PuzzlePage() {
     return next ? savedPuzzleSlug(next) : null;
   }, [puzzles, puzzle]);
 
-  // "Next" can reuse this component, so the permission has to be handed back
-  // when the puzzle changes — otherwise a page that already launched once
-  // would leave the next puzzle permanently unable to start.
-  useEffect(() => {
-    dispatchLaunch({ type: "puzzle-changed" });
-  }, [puzzleId]);
+  const error =
+    launchError && launchError.puzzleId === puzzleId
+      ? launchError.message
+      : null;
 
-  useEffect(() => {
-    // Deliberately the ONLY condition. The effect re-runs whenever anything
-    // query-derived changes, so "we already tried and it failed" has to live
-    // in state rather than in whether an error card happens to be rendered.
-    if (!launch.armed) return;
-    if (!puzzle || playback?.kind !== "bot") return;
-    dispatchLaunch({ type: "launch-started" });
+  /**
+   * The board the player will face, before the game starts: the puzzle's own
+   * position (for a human-as-P2 puzzle the bot's lead-in lands on exactly
+   * it), each seat in the look it gets in the game.
+   */
+  const preview = useMemo(() => {
+    if (!puzzle || playback?.kind !== "bot") return null;
+    const { config } = puzzle;
+    const state = new GameState(
+      {
+        variant: config.variant,
+        boardWidth: config.boardWidth,
+        boardHeight: config.boardHeight,
+        randomStart: false,
+        variantConfig: config.initialState,
+        timeControl: BOT_GAME_TIME_CONTROL,
+        rated: false,
+      } as GameConfiguration,
+      0,
+    );
+    const human = config.initialState.turn.playerId;
+    const hostLook = hostAppearanceFrom(settings);
+    const botLook = mapBotAppearance(playback.bot.appearance);
+    const looks: Record<PlayerId, PlayerAppearance> =
+      human === 1 ? { 1: hostLook, 2: botLook } : { 1: botLook, 2: hostLook };
+    const view = buildPositionPreview(state, looks);
+    return { ...view, humanColor: view.colors[human] };
+  }, [puzzle, playback, settings]);
 
-    void (async () => {
-      try {
-        const response = await launchPuzzle({
-          botId: playback.bot.id,
-          ref: { kind: "saved", puzzleId: puzzle.id },
-          hostDisplayName: settings.displayName,
-          hostAppearance: {
-            pawnColor: settings.pawnColor,
-            dogSkin: settings.dogPawn,
-            catSkin: settings.catPawn,
-            mouseSkin: settings.mousePawn,
-            elephantSkin: settings.elephantPawn,
-            homeSkin: settings.homePawn,
-          },
-        });
-        saveGameHandshake({
-          gameId: response.gameId,
-          token: response.token,
-          socketToken: response.socketToken,
-          role: response.role,
-          playerId: response.playerId,
-          shareUrl: response.shareUrl,
-          puzzle: {
-            ref: { kind: "saved", puzzleId: puzzle.id },
-            name: puzzle.displayName,
-          },
-        });
-        void navigate({ to: `/game/${response.gameId}`, replace: true });
-      } catch (cause) {
-        // Stays DISARMED. The bot may simply have gone away between the
-        // listing and the click, which the server answers as a refused launch
-        // rather than a broken game — but retrying is the player's call, and
-        // re-arming here would let the effect call the same bot again on the
-        // next render, unasked and invisibly.
-        dispatchLaunch({
-          type: "launch-failed",
-          message:
-            cause instanceof Error
-              ? cause.message
-              : "Unable to start this puzzle.",
-        });
-      }
-    })();
-  }, [launch.armed, puzzle, playback, settings, navigate]);
+  const play = async () => {
+    if (!puzzle || playback?.kind !== "bot" || launchingId !== null) return;
+    setLaunchingId(puzzle.id);
+    setLaunchError(null);
+    try {
+      const gameId = await launchSavedPuzzle({
+        puzzle,
+        bot: playback.bot,
+        settings,
+      });
+      void navigate({ to: `/game/${gameId}`, replace: true });
+    } catch (cause) {
+      // The bot may simply have gone away since the page found it, which the
+      // server answers as a refused launch rather than a broken game. No game
+      // was created; retrying is the player's call.
+      setLaunchError({
+        puzzleId: puzzle.id,
+        message:
+          cause instanceof Error
+            ? cause.message
+            : "Unable to start this puzzle.",
+      });
+      setLaunchingId(null);
+    }
+  };
 
-  const shell = (children: ReactNode) => (
+  const shell = (children: ReactNode, headingShown = false) => (
     <div className="container mx-auto py-12 px-4 max-w-lg">
-      {/* While a card stands in for the puzzle, the page's one H1 is still
-          its name, as in the first response (board 299b63c8); hidden, as the
-          card says what is happening. With no puzzle there is no name, and the
-          "no longer available" card has its own heading. */}
-      {puzzle && <h1 className="sr-only">{puzzle.displayName}</h1>}
       <div className="mb-4">
         <Link
           to="/puzzles"
@@ -229,6 +231,22 @@ function PuzzlePage() {
           Back to Puzzles
         </Link>
       </div>
+      {/* The page's one H1 is the puzzle's name, as in the first response
+          (board 299b63c8): shown above the board before Play, hidden while a
+          card stands in for the puzzle, as the card says what is happening.
+          With no puzzle there is no name, and the "no longer available" card
+          has its own heading. */}
+      {puzzle && (
+        <h1
+          className={
+            headingShown
+              ? "mb-2 text-center font-serif text-2xl font-semibold text-foreground"
+              : "sr-only"
+          }
+        >
+          {puzzle.displayName}
+        </h1>
+      )}
       {children}
     </div>
   );
@@ -271,10 +289,10 @@ function PuzzlePage() {
     );
   }
 
-  if (launch.error) {
+  if (error) {
     return shell(
       <Card className="border-destructive p-6 text-destructive">
-        <p>{launch.error}</p>
+        <p>{error}</p>
         <div className="mt-4 flex flex-wrap gap-2">
           {/* The bot we picked is by now known to be stale — it either went
               away or stopped serving this position — so a retry has to ask
@@ -288,7 +306,7 @@ function PuzzlePage() {
               // that just refused. Without that the cached bot survives the
               // refetch and gets tried twice.
               void refetchFor(puzzle!);
-              dispatchLaunch({ type: "retry-requested" });
+              setLaunchError(null);
             }}
           >
             Try again
@@ -297,8 +315,7 @@ function PuzzlePage() {
           {puzzle?.legacyScriptedId !== null && (
             <Button
               onClick={() => {
-                // Never re-arms: there is nothing left to launch.
-                dispatchLaunch({ type: "authored-chosen" });
+                setLaunchError(null);
                 setForcedAuthoredId(puzzle!.id);
               }}
             >
@@ -352,18 +369,45 @@ function PuzzlePage() {
     );
   }
 
-  // Everything left is a wait: the list, the opponent search, or the launch
-  // itself. Deliberately one branch — while playback is `pending` we must NOT
+  if (puzzle && preview) {
+    const launching = launchingId === puzzle.id;
+    return shell(
+      <div className="flex flex-col gap-3">
+        <p className="text-center text-sm text-muted-foreground">
+          You play {preview.humanColor}, and it is your move. Win the game
+          against {playback?.kind === "bot" ? playback.bot.name : "the bot"}.
+        </p>
+        <Board
+          rows={puzzle.config.boardHeight}
+          cols={puzzle.config.boardWidth}
+          pawns={preview.pawns}
+          walls={preview.walls}
+          lastMoves={preview.lastMoves}
+          lastWalls={preview.lastWalls}
+          playerColors={preview.colors}
+          className="p-0"
+          maxWidth="max-w-full"
+        />
+        <Button
+          className="h-12 w-full text-lg"
+          onClick={() => void play()}
+          disabled={launching}
+        >
+          {launching ? "Starting…" : "Play"}
+        </Button>
+      </div>,
+      true,
+    );
+  }
+
+  // Everything left is a wait: the list or the opponent search. Deliberately
+  // one branch — while playback is `pending` we must NOT
   // fall through to the authored line, or a player would start walking a
   // scripted puzzle and be pulled into a bot game a moment later.
   return shell(
     <Card className="flex items-center gap-3 p-6">
       <Loader2 className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" />
-      <p className="text-muted-foreground">
-        {puzzle && playback?.kind === "bot"
-          ? `Starting ${puzzle.displayName}…`
-          : "Loading puzzle…"}
-      </p>
+      <p className="text-muted-foreground">Loading puzzle…</p>
     </Card>,
   );
 }

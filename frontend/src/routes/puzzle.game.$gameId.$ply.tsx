@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { Board, type BoardPawn } from "@/components/board";
+import { Board } from "@/components/board";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -14,21 +14,10 @@ import {
 import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
 import { saveGameHandshake } from "@/lib/game-session";
 import { useSettings } from "@/hooks/use-settings";
-import { computeLastMoves, computeLastWalls } from "@/lib/gameViewModel";
-import {
-  resolvePlayerColor,
-  resolvePlayerColorPair,
-} from "@/lib/player-colors";
-import { normalizeBoardPawnStyle } from "@/lib/pawn-style";
+import { buildPositionPreview } from "@/lib/position-preview";
 import { GameState } from "../../../shared/domain/game-state";
-import {
-  BOT_GAME_TIME_CONTROL,
-  pawnId,
-} from "../../../shared/domain/game-utils";
-import type {
-  PlayerAppearance,
-  PuzzleRef,
-} from "../../../shared/domain/game-types";
+import { BOT_GAME_TIME_CONTROL } from "../../../shared/domain/game-utils";
+import type { PuzzleRef } from "../../../shared/domain/game-types";
 import type { GamePositionPuzzle } from "../../../shared/contracts/puzzles";
 
 /**
@@ -63,19 +52,6 @@ const openingState = (launch: GamePositionPuzzle["launch"]): GameState => {
     : state;
 };
 
-const skinOf = (look: PlayerAppearance, type: BoardPawn["type"]) =>
-  normalizeBoardPawnStyle(
-    type === "cat"
-      ? look.catSkin
-      : type === "mouse"
-        ? look.mouseSkin
-        : type === "dog"
-          ? look.dogSkin
-          : type === "elephant"
-            ? look.elephantSkin
-            : look.homeSkin,
-  );
-
 function GamePositionPuzzlePage() {
   const { gameId, ply: plyParam } = Route.useParams();
   const ply = Number(plyParam);
@@ -96,29 +72,9 @@ function GamePositionPuzzlePage() {
   const view = useMemo(() => {
     if (!puzzle) return null;
     const state = openingState(puzzle.launch);
-    const colors = resolvePlayerColorPair(
-      resolvePlayerColor(puzzle.looks[1].pawnColor),
-      resolvePlayerColor(puzzle.looks[2].pawnColor),
-    );
-    const pawns: BoardPawn[] = state.getPawns().map((pawn) => ({
-      ...pawn,
-      id: pawnId(pawn),
-      pawnStyle: skinOf(puzzle.looks[pawn.playerId], pawn.type),
-      visualPlayerId: pawn.playerId,
-    }));
-    const walls = state.grid
-      .getWalls()
-      .map((wall) => ({ ...wall, state: "placed" as const }));
+    const preview = buildPositionPreview(state, puzzle.looks);
     const solver = puzzle.launch.humanIsPlayer1 ? 1 : 2;
-    return {
-      state,
-      colors,
-      pawns,
-      walls,
-      solverColor: colors[solver],
-      lastMoves: computeLastMoves(state, colors) ?? undefined,
-      lastWalls: computeLastWalls(state, colors) ?? undefined,
-    };
+    return { ...preview, state, solverColor: preview.colors[solver] };
   }, [puzzle]);
 
   const handleSolve = async () => {

@@ -13,14 +13,10 @@ import {
 } from "../../../shared/domain/solo-campaign-levels";
 import { usePuzzleProgress } from "@/hooks/use-puzzle-progress";
 import { useSettings } from "@/hooks/use-settings";
-import {
-  launchPuzzle,
-  savedPuzzlesQueryOptions,
-  userQueryOptions,
-} from "@/lib/api";
+import { savedPuzzlesQueryOptions, userQueryOptions } from "@/lib/api";
 import { usePuzzlePlayback } from "@/hooks/use-puzzle-playback";
 import { puzzleProgressQueryOptions } from "@/hooks/use-puzzle-progress";
-import { saveGameHandshake } from "@/lib/game-session";
+import { launchSavedPuzzle } from "@/lib/puzzle-launch";
 import { usePuzzleCardVotes } from "@/hooks/use-puzzle-vote";
 import { PuzzleVoteControl } from "@/components/puzzle-vote-control";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
@@ -409,34 +405,12 @@ function PuzzlesSection() {
     setError(null);
 
     try {
-      // S-P1: server-authoritative launch — the server derives config, seat,
-      // and the bot's lead-in move from the puzzle row.
-      const response = await launchPuzzle({
-        botId: playback.bot.id,
-        ref: { kind: "saved", puzzleId: puzzle.id },
-        hostDisplayName: settings.displayName,
-        hostAppearance: {
-          pawnColor: settings.pawnColor,
-          dogSkin: settings.dogPawn,
-          catSkin: settings.catPawn,
-          mouseSkin: settings.mousePawn,
-          elephantSkin: settings.elephantPawn,
-          homeSkin: settings.homePawn,
-        },
+      const gameId = await launchSavedPuzzle({
+        puzzle,
+        bot: playback.bot,
+        settings,
       });
-      saveGameHandshake({
-        gameId: response.gameId,
-        token: response.token,
-        socketToken: response.socketToken,
-        role: response.role,
-        playerId: response.playerId,
-        shareUrl: response.shareUrl,
-        puzzle: {
-          ref: { kind: "saved", puzzleId: puzzle.id },
-          name: puzzle.displayName,
-        },
-      });
-      void navigate({ to: `/game/${response.gameId}` });
+      void navigate({ to: `/game/${gameId}` });
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to launch puzzle.",
