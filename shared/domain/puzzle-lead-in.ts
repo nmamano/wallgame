@@ -45,7 +45,13 @@ const cellEq = (a: Cell, b: Cell): boolean => a[0] === b[0] && a[1] === b[1];
 const manhattan = (a: Cell, b: Cell): number =>
   Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
 
-const toPlayableConfig = (config: SavedPuzzleConfig): GameConfiguration =>
+/**
+ * A saved puzzle's position as a game configuration: the lead-in math here,
+ * and the puzzle page's board before Play (frontend/src/routes/puzzles.$id.tsx).
+ */
+export const toPlayableConfig = (
+  config: SavedPuzzleConfig,
+): GameConfiguration =>
   ({
     ...config,
     randomStart: false,

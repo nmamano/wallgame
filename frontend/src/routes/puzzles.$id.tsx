@@ -21,7 +21,7 @@ import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
 import { hostAppearanceFrom, launchSavedPuzzle } from "@/lib/puzzle-launch";
 import { buildPositionPreview } from "@/lib/position-preview";
 import { GameState } from "../../../shared/domain/game-state";
-import { BOT_GAME_TIME_CONTROL } from "../../../shared/domain/game-utils";
+import { toPlayableConfig } from "../../../shared/domain/puzzle-lead-in";
 import { mapBotAppearance } from "../../../shared/domain/bot-appearance";
 import { useSettings } from "@/hooks/use-settings";
 import {
@@ -34,7 +34,6 @@ import {
   savedPuzzleSlug,
 } from "../../../shared/domain/puzzle-links";
 import type {
-  GameConfiguration,
   PlayerAppearance,
   WallPosition,
   PlayerId,
@@ -105,6 +104,11 @@ function PuzzlePage() {
   /** The puzzle whose Play click is creating a game, or null. */
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   /**
+   * The same, read synchronously: two clicks before React re-renders the
+   * disabled button would both see `launchingId` null and make two games.
+   */
+  const launchingRef = useRef(false);
+  /**
    * Why the last launch failed, for WHICH puzzle: "Next puzzle" can reuse
    * this component, and the next puzzle must not inherit the message.
    */
@@ -173,18 +177,7 @@ function PuzzlePage() {
   const preview = useMemo(() => {
     if (!puzzle || playback?.kind !== "bot") return null;
     const { config } = puzzle;
-    const state = new GameState(
-      {
-        variant: config.variant,
-        boardWidth: config.boardWidth,
-        boardHeight: config.boardHeight,
-        randomStart: false,
-        variantConfig: config.initialState,
-        timeControl: BOT_GAME_TIME_CONTROL,
-        rated: false,
-      } as GameConfiguration,
-      0,
-    );
+    const state = new GameState(toPlayableConfig(config), 0);
     const human = config.initialState.turn.playerId;
     const hostLook = hostAppearanceFrom(settings);
     const botLook = mapBotAppearance(playback.bot.appearance);
@@ -195,7 +188,8 @@ function PuzzlePage() {
   }, [puzzle, playback, settings]);
 
   const play = async () => {
-    if (!puzzle || playback?.kind !== "bot" || launchingId !== null) return;
+    if (!puzzle || playback?.kind !== "bot" || launchingRef.current) return;
+    launchingRef.current = true;
     setLaunchingId(puzzle.id);
     setLaunchError(null);
     try {
@@ -216,6 +210,7 @@ function PuzzlePage() {
             ? cause.message
             : "Unable to start this puzzle.",
       });
+      launchingRef.current = false;
       setLaunchingId(null);
     }
   };
