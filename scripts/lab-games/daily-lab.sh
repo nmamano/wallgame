@@ -60,7 +60,10 @@ config=/home/nilo/nil/wallgame/official-custom-bot-client/transformer.prod.confi
 # Wall Game PM, 2026-12-19, after 3 days of 54 games (GSW): PASS was 10/75
 # Normal v Normal 6x6 against 17/75 Normal v Normal Random Start 8x8, so the
 # split is 15 + 35; the 2 + 2 Superhuman games stay as measurement games.
-pairings=dw-easy:dw-easy:15:6x6,dw-easy:dw-easy:35:random,dw-transformer:dw-transformer:2:random,dw-transformer:dw-easy:2
+# Wall Game PM, 2026-12-21: 10 + 40, as Normal v Normal Random Start 8x8 had
+# 13 of 187 wall duels and 3 of 3 long walk-backs against 2 of 119 and 0 on
+# 6x6 (GSW, lab games 12-10..12-21); the Superhuman games stay.
+pairings=dw-easy:dw-easy:10:6x6,dw-easy:dw-easy:40:random,dw-transformer:dw-transformer:2:random,dw-transformer:dw-easy:2
 
 mkdir -p "$root"
 part=""
