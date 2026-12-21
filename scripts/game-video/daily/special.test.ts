@@ -120,9 +120,12 @@ const scriptPass = (script = SCRIPT) => ({
   notes: "the story holds\nVERDICT: pass",
 });
 
-/** A short real MP4 (ffprobe reads its length): 4 s (a Story takes 3 s at least), 108x192. */
-const mp4 = (dir: string, name = "billboard.mp4", seconds = 4) => {
-  const path = join(dir, name);
+/**
+ * The bytes of a short real MP4, 108x192: attachSpecial runs ffprobe on a
+ * file before it compares its hash, so plain bytes do not reach the refusals.
+ */
+const encode = (seconds: number): Buffer => {
+  const path = join(TEST_TMP.dir("daily-special-encode-"), "v.mp4");
   execFileSync("ffmpeg", [
     "-v",
     "error",
@@ -137,6 +140,27 @@ const mp4 = (dir: string, name = "billboard.mp4", seconds = 4) => {
     "yuv420p",
     path,
   ]);
+  return readFileSync(path);
+};
+
+/**
+ * Each video of this file, encoded once as the file loads: an encode in each
+ * test took a test past its 5 s limit on a busy box (board e1bc507c). Each
+ * has its own length, so its own sha256.
+ */
+const MP4 = {
+  /** 4 s: a Story takes 3 s at least. */
+  billboard: encode(4),
+  screen: encode(2),
+  posted: encode(3),
+  vetted: encode(5),
+  revised: encode(6),
+};
+
+/** A test's own file of one of the videos; its path. */
+const mp4 = (dir: string, name: keyof typeof MP4): string => {
+  const path = join(dir, `${name}.mp4`);
+  writeFileSync(path, MP4[name]);
   return path;
 };
 
@@ -210,9 +234,9 @@ const withPosted = () => {
     store,
     files,
     sources,
-    video: mp4(files),
+    video: mp4(files, "billboard"),
     // The game video on the special's screen: a fresh render.
-    screen: mp4(files, "screen.mp4", 2),
+    screen: mp4(files, "screen"),
   };
 };
 
@@ -399,9 +423,9 @@ describe("the screen plays a fresh render, never a stored item video (Nil, 2026-
   test("refused: the posted render, an older render a vet or a review names, the special's own video; the app hashes the file", () => {
     const { store, files, video, sources, screen } = withPosted();
     const id = scripted(store);
-    const posted = mp4(files, "posted.mp4", 3);
-    const vetted = mp4(files, "vetted.mp4", 5);
-    const revised = mp4(files, "revised.mp4", 6);
+    const posted = mp4(files, "posted");
+    const vetted = mp4(files, "vetted");
+    const revised = mp4(files, "revised");
     const item = store.item(POSTED) as Item;
     writeFileSync(
       join(store.dirs.items, `${POSTED}.json`),
