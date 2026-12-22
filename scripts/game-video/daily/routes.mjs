@@ -76,7 +76,7 @@ import {
   isNarrated,
   utcDay,
 } from "./store.mjs";
-import { REMOTE_STARTED } from "./render-4090.mjs";
+import { REMOTE_MAY_RUN, REMOTE_STARTED } from "./render-4090.mjs";
 import { resultProblems } from "./script.mjs";
 import {
   candidateFromReport,
@@ -662,8 +662,8 @@ export const createDaily = ({
    * Run the 4090 adapter (render-4090.mjs) for one job of the queue, the
    * app's only child, so a stopping app can stop it. Resolves {result}, the
    * adapter's RESULT line, or {error}; with each, `started`: whether the
-   * 4090 started the job (REMOTE_STARTED), so whether it can have opened the
-   * game's page. A RESULT means it started.
+   * 4090 started the job (REMOTE_STARTED) or may have (REMOTE_MAY_RUN), so
+   * whether it can have opened the game's page. A RESULT means it started.
    */
   const runAdapter = (jobId, args) =>
     new Promise((done) => {
@@ -674,7 +674,12 @@ export const createDaily = ({
         children.delete(child);
         const started =
           "result" in outcome ||
-          stdout.split("\n").some((l) => l.startsWith(REMOTE_STARTED));
+          stdout
+            .split("\n")
+            .some(
+              (l) =>
+                l.startsWith(REMOTE_STARTED) || l.startsWith(REMOTE_MAY_RUN),
+            );
         done({ ...outcome, started });
       };
 

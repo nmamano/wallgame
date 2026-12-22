@@ -99,7 +99,7 @@ import {
   createDaily,
   lastSlotOfPost,
 } from "./routes.mjs";
-import { parseResult, REMOTE_STARTED } from "./render-4090.mjs";
+import { parseResult, REMOTE_MAY_RUN, REMOTE_STARTED } from "./render-4090.mjs";
 import { MUSIC_TRACKS } from "../music-tracks.mjs";
 import {
   loudnessVerdict,
@@ -4212,6 +4212,11 @@ if (process.argv.includes("--lint")) {
     console.error("the 4090 render failed (exit 1): page.goto timed out");
     process.exit(1);
   }
+  if (existsSync(__dirname + "/fail-may-run")) {
+    console.log("${REMOTE_MAY_RUN}");
+    console.error("desktop-run did not start the render: ssh: connection lost");
+    process.exit(1);
+  }
   // The renderer's lint: lint.json next to the stub when a test writes one.
   writeFileSync(__dirname + "/last-lint-args", process.argv.slice(2).join(" "));
   const file = __dirname + "/lint.json";
@@ -4691,6 +4696,23 @@ test("a capture-only job: one counted view, the full lint, no video (Wall Game P
   expect(started.err).not.toContain("no view");
   expect(viewsToday(dir)).toEqual({ TESTGAME1: 3 });
   unlinkSync(join(dir, "fail-after-start"));
+  // So does one that the 4090 may run though desktop-run failed (VR1,
+  // review 227 N2).
+  writeFileSync(join(dir, "fail-may-run"), "");
+  const unsure = crew(
+    base,
+    "lint",
+    "--item",
+    id,
+    "--edl",
+    good,
+    "--capture",
+    "--force",
+  );
+  expect(unsure.code).toBe(1);
+  expect(unsure.err).not.toContain("no view");
+  expect(viewsToday(dir)).toEqual({ TESTGAME1: 4 });
+  unlinkSync(join(dir, "fail-may-run"));
 
   // With the capture there, --capture is a plain lint: no live capture.
   unlinkSync(join(dir, "no-capture"));

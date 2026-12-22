@@ -26,7 +26,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { CAPTURE_CACHE, REMOTE_JOBS } from "./render-4090.mjs";
+import {
+  CAPTURE_CACHE,
+  REMOTE_JOBS,
+  REMOTE_MAY_RUN,
+  REMOTE_STARTED,
+} from "./render-4090.mjs";
 import { PAWN_ART_PROBE } from "../capture-cache.mjs";
 import { testTmp } from "../test-tmp";
 
@@ -46,6 +51,7 @@ type Mode =
   | "fail"
   | "fail-nolog"
   | "start-fail"
+  | "lost-after-start"
   | "running";
 
 const script = (path: string, text: string) => {
@@ -118,6 +124,7 @@ case $mode in
   fail-nolog) echo exit=1 >> $j/meta;;
   running) ;;
 esac
+if [[ $mode == lost-after-start ]]; then echo "ssh: connection lost" >&2; exit 255; fi
 echo "started job-${UNIT}"
 `,
   );
@@ -206,6 +213,16 @@ describe("render-4090.mjs deletes its folders on the 4090 at every end", () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("desktop-run did not start the render");
     expect(existsSync(r.jobDir)).toBe(false);
+    // Nothing runs, so no page opens: the app takes back the view.
+    expect(r.stdout).not.toContain(REMOTE_STARTED);
+    expect(r.stdout).not.toContain(REMOTE_MAY_RUN);
+  });
+
+  test("the connection drops as desktop-run starts the job: it says the job may run", async () => {
+    const r = await runToEnd("lost-after-start");
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain(REMOTE_MAY_RUN);
+    expect(r.stdout).not.toContain(REMOTE_STARTED);
   });
 
   test("the video copy fails: the video stays, the unit folder goes", async () => {

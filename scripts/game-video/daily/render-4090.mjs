@@ -148,6 +148,14 @@ export const REMOTE_JOBS = "nil/wallgame-video-jobs";
  * game, so the app takes back the view it counted (store.mjs uncountView).
  */
 export const REMOTE_STARTED = "[render] the job started on the 4090";
+/**
+ * Printed instead when desktop-run failed but the 4090 may run the job all
+ * the same: the page may open, so the app keeps the view it counted (VR1,
+ * review 227 N2).
+ */
+export const REMOTE_MAY_RUN = "[render] the job may run on the 4090";
+/** ssh's exit code when the connection failed or dropped: desktop-run's own then. */
+const SSH_LOST = 255;
 /** The render kit on the 4090 (Worker 2's sync-render-kit.sh). */
 export const RENDER_KIT = "nil/wallgame-video";
 /**
@@ -552,6 +560,12 @@ const main = async () => {
   ]);
   const unit = DESKTOP_JOB.exec(desktop.stdout)?.[1];
   if (desktop.code !== 0 || !unit) {
+    // desktop-run refuses a job, or systemd does, before it prints the
+    // unit's name. The unit's name, a lost connection, or an exit 0 with no
+    // name leave it open whether the unit runs.
+    if (unit || desktop.code === SSH_LOST || desktop.code === 0) {
+      console.log(REMOTE_MAY_RUN);
+    }
     await failCleaned(
       `desktop-run did not start the render: ${tail(desktop.stderr || desktop.stdout)}`,
     );
