@@ -233,8 +233,8 @@ describe("pre-push hook", () => {
   });
 
   // The real hook and the real parallel runner, with a stub bun that fails
-  // the one command that matches FAIL. The tests' stub takes a moment, so
-  // calls.txt shows which checks waited for it.
+  // the one command that matches FAIL. The tests' stub ends once ESLint has
+  // started (or after 3 s), so calls.txt shows which checks waited for it.
   const runHook = (fail: string) => {
     const root = fixtureRoot();
     const dir = join(root, "hook");
@@ -252,7 +252,7 @@ describe("pre-push hook", () => {
     const calls = join(root, "calls.txt");
     writeFileSync(
       join(bin, "bun"),
-      `#!/bin/sh\necho "$*" >> '${calls}'\n[ "$1" = test ] && sleep 0.3 && echo "end $*" >> '${calls}'\n[ "$*" = '${fail}' ] && exit 3\nexit 0\n`,
+      `#!/bin/sh\necho "$*" >> '${calls}'\nif [ "$1" = test ]; then\n  i=0\n  while [ $i -lt 60 ] && ! grep -q lint:check '${calls}'; do sleep 0.05; i=$((i + 1)); done\n  echo "end $*" >> '${calls}'\nfi\n[ "$*" = '${fail}' ] && exit 3\nexit 0\n`,
       { mode: 0o755 },
     );
     const result = spawnSync("sh", ["-e", ".husky/pre-push"], {
