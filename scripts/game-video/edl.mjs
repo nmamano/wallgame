@@ -653,6 +653,7 @@ export const LINT_KINDS = {
   "puzzle-one-turn": "stops",
   "puzzle-arrow": "warns",
   "puzzle-ask": "stops",
+  "puzzle-ask-wall": "warns",
   "voice-no-speaker": "warns",
   "zoom-scale": "note",
   "stamp-flat": "note",
@@ -670,10 +671,12 @@ export const LINT_KINDS = {
   "narration-end": "stops",
   "narration-overlap": "stops",
   // A narration line's pawn ring (narration[i].pawn, C106): the pawn under
-  // a card or the ending, gone from the board, or on a cell with another.
+  // a card or the ending, gone from the board, on a cell with another, or
+  // ringed while the camera is zoomed in.
   "pointer-hidden": "warns",
   "pointer-gone": "warns",
   "pointer-shared": "warns",
+  "pointer-zoom": "warns",
 };
 /**
  * The stopping kinds that are a fault of the game's capture, not of the

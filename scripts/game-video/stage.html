@@ -4212,6 +4212,8 @@
       const ASK_POP = 0.2;
       /** The question's size at the board's edge, of the caption's size. */
       const ASK_SMALL = 0.85;
+      /** Its distance from that edge, in % of the board. */
+      const ASK_INSET = 2.5;
       /** The question (ask = { before, word, after, hex }) into its line. */
       const askInto = (ask) => {
         const txt = $("puzzleAskText");
@@ -4252,15 +4254,23 @@
       /**
        * The question's long-text check, at rest, for the renderer: its size
        * at the board's edge, and whether it is the planned one (a longer
-       * question shrinks under it to stay inside 90% of the board).
+       * question shrinks under it to stay inside 90% of the board). With
+       * its box there, as shares of the board (stamp-spot.mjs askEdge).
        */
       window.__askFit = (ask) => {
         const el = $("puzzleAsk");
         show(el, true);
         askInto({ ...ask, hex: "#fff" });
         const { small, planned } = askSizes();
+        const txt = $("puzzleAskText");
+        txt.style.fontSize = `${small}px`;
+        const box = {
+          w: txt.offsetWidth / el.clientWidth,
+          h: txt.offsetHeight / el.clientHeight,
+          inset: ASK_INSET / 100,
+        };
         show(el, false);
-        return { small, planned, fits: small >= planned - 0.01 };
+        return { small, planned, fits: small >= planned - 0.01, box };
       };
       const paintAsk = (p) => {
         const el = $("puzzleAsk");
@@ -4277,7 +4287,7 @@
         const { big, small } = askSizes();
         const size = big + (small - big) * k;
         const top = p.at.edge === "top";
-        const y = 50 + ((top ? 2.5 : 97.5) - 50) * k;
+        const y = 50 + ((top ? ASK_INSET : 100 - ASK_INSET) - 50) * k;
         const shift = -50 + ((top ? 0 : -100) - -50) * k;
         txt.style.fontSize = `${size}px`;
         txt.style.top = `${y}%`;

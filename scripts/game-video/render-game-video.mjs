@@ -229,7 +229,7 @@ import {
 } from "./narration.mjs";
 import { shownNames } from "./name-mask.mjs";
 import { siteMove } from "./site-move.mjs";
-import { stampSpot } from "./stamp-spot.mjs";
+import { askEdge, stampSpot } from "./stamp-spot.mjs";
 import {
   MASTER_AAC_BITRATE,
   masterFault,
@@ -4583,19 +4583,16 @@ const PUZZLE = (() => {
  * { box, problems }, or null with no puzzle or no arrow to take off.
  */
 /**
- * The edge of the board the puzzle's question settles on, after it shows
- * large over the position (Nil, 2026-12-05, C92: the question at the
- * action): the top, unless a pawn stands in the top row; then the bottom,
- * unless a pawn stands there too; else null (the lint stops: puzzle-ask).
+ * The edge rows of the board where the puzzle's question cannot settle: a
+ * pawn stands there (stamp-spot.mjs askEdge). With both, the lint stops
+ * (puzzle-ask).
  */
-const PUZZLE_ASK_EDGE = (() => {
+const PUZZLE_ASK_BLOCKED = (() => {
   if (!PUZZLE) return null;
   const rows = boardPawns(REPLAYED.states[PUZZLE.board].pawns).map(
     (p) => p.cell[0],
   );
-  if (!rows.includes(0)) return "top";
-  if (!rows.includes(GRID.rows - 1)) return "bottom";
-  return null;
+  return { top: rows.includes(0), bottom: rows.includes(GRID.rows - 1) };
 })();
 
 const PUZZLE_CLEAN = (() => {
@@ -5119,7 +5116,7 @@ const renderStyle = async (styleName) => {
       `puzzle ${PUZZLE.n}: the position before ply ${PUZZLE.ply} (move ${PUZZLE.move}), ${seatColors[PUZZLE.mover]} to move ("${PUZZLE.text}"); the ${who} on ${where}, ${PUZZLE.steps} steps from its target; a plain board (no ring, no last move)`,
       0,
     );
-    if (wallz && PUZZLE_ASK_EDGE === null) {
+    if (wallz && PUZZLE_ASK_BLOCKED.top && PUZZLE_ASK_BLOCKED.bottom) {
       fault(
         "puzzle-ask",
         PUZZLE.ply,
@@ -7052,8 +7049,9 @@ const renderStyle = async (styleName) => {
    * one line, no wider than 90% of the board. At the board's edge it is
    * ASK_SMALL (stage.html) of the caption's size; a question too long for that
    * shrinks under it, so the render stops here, before any frame (VR1,
-   * review 198).
+   * review 198). It settles on the edge askEdge picks.
    */
+  let puzzleAskEdge = "top";
   if (wallz && PUZZLE) {
     const askFit = await stage.evaluate((a) => window.__askFit(a), PUZZLE.ask);
     log(
@@ -7065,6 +7063,21 @@ const renderStyle = async (styleName) => {
         null,
         `the puzzle's question "${PUZZLE.text}" is ${askFit.small.toFixed(1)} px at the board's edge, under its ${askFit.planned.toFixed(1)} px: it is wider than 90% of the board`,
       );
+    }
+    const settled = askEdge({
+      size: askFit.box,
+      walls: wallBoxes(PUZZLE.board),
+      blocked: PUZZLE_ASK_BLOCKED,
+    });
+    if (settled) {
+      puzzleAskEdge = settled.edge;
+      if (settled.crossed.length > 0) {
+        fault(
+          "puzzle-ask-wall",
+          PUZZLE.ply,
+          `the puzzle's question crosses ${settled.crossed.map((w) => w.what).join(", ")} at the board's ${settled.edge} edge: the other edge has ${PUZZLE_ASK_BLOCKED[settled.edge === "top" ? "bottom" : "top"] ? "a pawn" : "no fewer walls"}`,
+        );
+      }
     }
   }
 
@@ -8208,7 +8221,7 @@ const renderStyle = async (styleName) => {
    * not relevant to the puzzle"): "What would you do as Red?" at the
    * action (Nil, 2026-12-05, C92: "i missed it cuz im not looking up
    * there"): large over the dimmed board, then at the board's edge
-   * (PUZZLE_ASK_EDGE; stage.html paintAsk), the caption's place empty; the
+   * (puzzleAskEdge; stage.html paintAsk), the caption's place empty; the
    * side's name in its colour, and the puzzle's call
    * to action in the badge, popping and then breathing as the GG card's.
    * The board is plain: no ring, no last-move arrow, no lit walls (Nil,
@@ -8285,7 +8298,7 @@ const renderStyle = async (styleName) => {
             cta: PUZZLE.cta,
             t,
             ask: wallz ? ask : null,
-            at: wallz ? { edge: PUZZLE_ASK_EDGE ?? "top" } : null,
+            at: wallz ? { edge: puzzleAskEdge } : null,
           },
         }),
         1 / FPS,
@@ -9547,8 +9560,10 @@ const renderStyle = async (styleName) => {
     ring in its seat's colour on its cell, on each play image while the line
     plays (pointerShots splits the images at the line's ends). The ring
     follows the pawn from position to position. A WARN when a card or the
-    ending covers the board, when the pawn is not on the board, or when
-    another pawn stands on its cell.
+    ending covers the board, when the pawn is not on the board, when
+    another pawn stands on its cell, or when the camera is zoomed in while
+    the ring shows (one thing at a time: Wall Game Director, 2026-12-21,
+    after C101 and C102).
   */
   /** @type {{ start: number, end: number, player: 1 | 2, piece: string, index: number }[]} */
   const pointerLines = [];
@@ -9595,7 +9610,9 @@ const renderStyle = async (styleName) => {
     timeline.forEach((f, i) => {
       const end = starts[i] + f.seconds;
       if (end <= p.start + 1e-9 || starts[i] >= p.end - 1e-9) return;
-      const { why } = pointerOn(p, i);
+      const on = pointerOn(p, i);
+      const zoomed = on.pointer && (shots[i].state.zoom?.scale ?? 1) > 1;
+      const why = zoomed ? "zoomed" : on.why;
       if (!why || said.has(why)) return;
       said.add(why);
       const name = NARRATION[p.index].pawn;
@@ -9614,6 +9631,13 @@ const renderStyle = async (styleName) => {
           "pointer-gone",
           ply,
           `${line}, which is not on the board here: no ring`,
+          at,
+        );
+      } else if (why === "zoomed") {
+        fault(
+          "pointer-zoom",
+          ply,
+          `${line}, and the camera is zoomed in while its ring shows: two things to look at at once; move the line or the zoom`,
           at,
         );
       } else {

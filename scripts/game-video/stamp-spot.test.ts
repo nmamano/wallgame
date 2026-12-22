@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { stampSpot } from "./stamp-spot.mjs";
+import { askEdge, stampSpot } from "./stamp-spot.mjs";
 
 // An 8x8 board with no margin: a cell is 1/8 on each side.
 const C = 1 / 8;
@@ -93,5 +93,49 @@ describe("stampSpot", () => {
     });
     expect(s.band).toBe("bottom");
     expect(s.at.y + word.h / 2).toBeCloseTo(0.99, 9);
+  });
+});
+
+describe("askEdge", () => {
+  const size = { w: 0.6, h: 0.05, inset: 0.025 };
+  // >d8 and >f8 (5nhNuoZs, 2026-12-22): grooves in the top row.
+  const wall = (x: number, row: number) => ({
+    x0: x * C - 0.01,
+    x1: x * C + 0.01,
+    y0: row * C,
+    y1: (row + 1) * C,
+    what: `${x}/${row}`,
+  });
+  const edge = (
+    walls: ReturnType<typeof wall>[],
+    blocked = { top: false, bottom: false },
+  ) => {
+    const s = askEdge({ size, walls, blocked });
+    return s && [s.edge, s.crossed.map((w) => w.what)];
+  };
+
+  test("takes the top when nothing is in the way", () => {
+    expect(edge([])).toEqual(["top", []]);
+    // A wall beside the question or in the second row is not under it.
+    expect(edge([wall(1, 0), wall(4, 1)])).toEqual(["top", []]);
+  });
+
+  test("takes the edge with the fewest walls, the top on a tie", () => {
+    expect(edge([wall(4, 0), wall(6, 0)])).toEqual(["bottom", []]);
+    expect(edge([wall(4, 0), wall(6, 0), wall(3, 7)])).toEqual([
+      "bottom",
+      ["3/7"],
+    ]);
+    expect(edge([wall(4, 0), wall(3, 7)])).toEqual(["top", ["4/0"]]);
+  });
+
+  test("never takes an edge row with a pawn, whatever its walls", () => {
+    const walls = [wall(4, 0), wall(6, 0)];
+    expect(edge(walls, { top: false, bottom: true })).toEqual([
+      "top",
+      ["4/0", "6/0"],
+    ]);
+    expect(edge([], { top: true, bottom: false })).toEqual(["bottom", []]);
+    expect(edge([], { top: true, bottom: true })).toBeNull();
   });
 });

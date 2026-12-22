@@ -73,3 +73,42 @@ export const stampSpot = ({ size, pad, avoid, cellArea, focus, punchFrom }) => {
     pop: best.pop,
   };
 };
+
+/**
+ * The edge of the board the puzzle's question settles on, after it shows
+ * large over the position (Nil, 2026-12-05, C92: the question at the
+ * action). An edge row with a pawn in it is out (`blocked`). Of the others,
+ * the one where the question crosses the fewest walls, as a wall under it is
+ * part of the puzzle (Wall Game Director, 2026-12-22: 5nhNuoZs's question
+ * crossed >d8 and >f8); on a tie, the top.
+ *   size     {w, h}: the question's box at the edge, measured (stage.html
+ *            __askFit), and `inset`, its distance from that edge, as shares
+ *            of the board image
+ *   walls    the drawn walls, {x0, y0, x1, y1, what} on the board image
+ *   blocked  {top, bottom}: whether a pawn stands in that row
+ *
+ * Returns { edge, crossed: the walls it crosses }, or null when both rows
+ * hold a pawn.
+ * @typedef {{ x0: number, y0: number, x1: number, y1: number, what: string }} WallBox
+ * @param {{
+ *   size: { w: number, h: number, inset: number },
+ *   walls: WallBox[],
+ *   blocked: { top: boolean, bottom: boolean },
+ * }} position
+ * @returns {{ edge: "top" | "bottom", crossed: WallBox[] } | null}
+ */
+export const askEdge = ({ size, walls, blocked }) => {
+  const x0 = 0.5 - size.w / 2;
+  const x1 = 0.5 + size.w / 2;
+  /** @type {{ edge: "top" | "bottom", crossed: WallBox[] } | null} */
+  let best = null;
+  for (const edge of /** @type {const} */ (["top", "bottom"])) {
+    if (blocked[edge]) continue;
+    const y0 = edge === "top" ? size.inset : 1 - size.inset - size.h;
+    const crossed = walls.filter(
+      (w) => w.x0 < x1 && w.x1 > x0 && w.y0 < y0 + size.h && w.y1 > y0,
+    );
+    if (!best || crossed.length < best.crossed.length) best = { edge, crossed };
+  }
+  return best;
+};
