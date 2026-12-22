@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { allocateFrameRanges, videoTimeline } from "./timeline-frames.mjs";
+import {
+  allocateFrameRanges,
+  raceWaitsForFlash,
+  videoTimeline,
+} from "./timeline-frames.mjs";
 
 // Frames at 30 fps, as the renderer emits them one by one.
 const FPS = 30;
@@ -65,5 +69,37 @@ describe("videoTimeline", () => {
       { name: "pawn", role: "move", start: 12.85, event: null },
       { name: "seeya-3", role: "event", start: 12.85, event: 0 },
     ]);
+  });
+});
+
+describe("raceWaitsForFlash", () => {
+  const waits = (
+    events: { kind: string; lead?: boolean }[],
+    overlayReadsCounter = false,
+  ) => raceWaitsForFlash({ events, overlayReadsCounter });
+
+  test("the counter waits for the ply's flash, after its plants too", () => {
+    expect(waits([{ kind: "race" }])).toBe(true);
+    expect(
+      waits([{ kind: "plant" }, { kind: "plant" }, { kind: "race" }]),
+    ).toBe(true);
+  });
+
+  test("with no flash it ticks as the move lands", () => {
+    expect(waits([])).toBe(false);
+    expect(waits([{ kind: "plant" }])).toBe(false);
+  });
+
+  test("it does not wait when the ply shows the new numbers before the flash", () => {
+    // An explain plays with the landing, wherever it is in the list.
+    expect(waits([{ kind: "race" }, { kind: "explain" }])).toBe(false);
+    expect(waits([{ kind: "flashback" }, { kind: "race" }])).toBe(false);
+    expect(waits([{ kind: "path" }, { kind: "race" }])).toBe(false);
+    expect(waits([{ kind: "race" }], true)).toBe(false);
+  });
+
+  test("a walk drawn before the move, or after the flash, does not stop it", () => {
+    expect(waits([{ kind: "path", lead: true }, { kind: "race" }])).toBe(true);
+    expect(waits([{ kind: "race" }, { kind: "path" }])).toBe(true);
   });
 });

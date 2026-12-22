@@ -258,6 +258,7 @@ import {
 import { pageArrows, routeNear, routesBox } from "./page-arrows.mjs";
 import {
   allocateFrameRanges,
+  raceWaitsForFlash,
   restAfterEvents,
   videoTimeline,
 } from "./timeline-frames.mjs";
@@ -6669,18 +6670,24 @@ const renderStyle = async (styleName) => {
   })();
 
   /**
-   * The playing state of a position: the board, the caption, the race
-   * counter and the goal line. Effects add to it through `extra`.
+   * The position (board index) whose numbers wait for its `race` flash
+   * (timeline-frames.mjs raceWaitsForFlash), and the caption with them, as
+   * in an explain; null when none waits.
    */
+  let racePending = null;
+  /** Whether the race flash that plays now brings the numbers that waited. */
+  let raceTicksInFlash = false;
   /**
    * The race counter at a position (board index), or null when the video
    * shows none: red on the left, blue on the right, each with its steps,
    * and which number changed with the move that led here. `t` is the
    * seconds since that move landed; the counter is settled from
-   * RACE_TICK_SECONDS on.
+   * RACE_TICK_SECONDS on. While `racePending` is the position, the counter
+   * still shows the one before it, settled.
    */
   const raceHud = (boardIndex, t = RACE_TICK_SECONDS) => {
     if (!wallz || !RACE_DISTANCES) return null;
+    if (boardIndex === racePending) return raceHud(boardIndex - 1);
     const now = RACE_DISTANCES[boardIndex];
     const before = RACE_DISTANCES[boardIndex - 1] ?? now;
     const seat = (id) => ({
@@ -6710,11 +6717,17 @@ const renderStyle = async (styleName) => {
     };
     return { ...onThisBoard, ...walkPaint(onThisBoard) };
   };
+  /**
+   * The playing state of a position: the board, the caption, the race
+   * counter and the goal line. Effects add to it through `extra`.
+   */
   const playState = (boardIndex, extra = {}) => ({
     segment: "play",
     look: style.look,
     evalStrip: evalStripAt(boardIndex),
-    caption: wallz ? captionAt(boardIndex) : "",
+    caption: wallz
+      ? captionAt(boardIndex === racePending ? boardIndex - 1 : boardIndex)
+      : "",
     board: fileUrl(boardFrames[boardIndex]),
     top: filmedSide(seats.top),
     bottom: filmedSide(seats.bottom),
@@ -7549,7 +7562,11 @@ const renderStyle = async (styleName) => {
             },
           };
     }
-    if (ev.kind === "race") return { race: { ...raceHud(ply), flash: t } };
+    if (ev.kind === "race") {
+      // A number that waited for the flash pops with it.
+      const tick = raceTicksInFlash ? t : undefined;
+      return { race: { ...raceHud(ply, tick), flash: t } };
+    }
     if (ev.kind === "path") {
       const { player, walks } = PATHS.get(ev);
       const lastFrom = lastWalkFrom(ev);
@@ -8559,7 +8576,11 @@ const renderStyle = async (styleName) => {
    */
   const playRaceTick = async (ply, plyIndex, budget) => {
     const hud = raceHud(ply);
-    if (!hud || !(hud.a.changed || hud.b.changed)) return 0;
+    // A counter that waits for its flash takes the tick's time too, so the
+    // ply's next beat starts as long after the landing as always.
+    if (!hud || !(hud.a.changed || hud.b.changed || ply === racePending)) {
+      return 0;
+    }
     const frames = Math.max(
       0,
       Math.min(Math.round(RACE_TICK_SECONDS * FPS), Math.round(budget * FPS)),
@@ -8616,6 +8637,10 @@ const renderStyle = async (styleName) => {
       const start = elapsed;
       if (ev.kind === "blunder" || ev.kind === "brilliant") {
         markAt.set(plyIndex, start);
+      }
+      if (ev.kind === "race") {
+        raceTicksInFlash = racePending === ply;
+        racePending = null;
       }
       if (ev.kind === "race" && RACE_DISTANCES) {
         const before = RACE_DISTANCES[plyIndex];
@@ -8963,6 +8988,22 @@ const renderStyle = async (styleName) => {
       landingEventsAt(plyIndex).length === 0;
     // The camera a lead zoom into the ending leaves (playLeadZoom).
     let leftZoom = null;
+    if (
+      wallz &&
+      RACE_DISTANCES &&
+      [1, 2].some(
+        (id) => RACE_DISTANCES[ply][id] !== RACE_DISTANCES[plyIndex][id],
+      ) &&
+      raceWaitsForFlash({
+        events: eventsAt(plyIndex),
+        overlayReadsCounter: [
+          liveOverlay()?.asset.draw,
+          ...plyOverlays(plyIndex).map((e) => OVERLAYS[e.asset].draw),
+        ].some((draw) => draw === "loading" || draw === "compare"),
+      })
+    ) {
+      racePending = ply;
+    }
     if (lead) {
       leftZoom = await playLeadZoom(ply, plyIndex, lead, {
         pullOut: !leadIntoEnding,

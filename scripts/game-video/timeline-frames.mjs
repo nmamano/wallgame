@@ -40,6 +40,34 @@ export function restAfterEvents({ landedAt, pace, now, minRest }) {
   return Math.max(minRest, landedAt + pace - now);
 }
 
+/** Beats of a ply that show the race's new numbers themselves. */
+const SHOWS_NEW_NUMBERS = ["explain", "flashback", "path"];
+/**
+ * Whether the race counter keeps the old numbers as a move lands, until the
+ * ply's `race` event: then the number changes in the flash, and the viewer
+ * sees it change (Wall Game Director, 2026-12-21: on lab-2026-12-21-18's ply
+ * 15 the walls landed, the counter went 1 to 5 at once, and the flash 1.9 s
+ * later marked a 5 that was there already). Not when a beat before the flash
+ * shows the new numbers itself (an explain, a flashback, a drawn walk), or
+ * an overlay reads the counter (`overlayReadsCounter`): the two would
+ * disagree. A lead path is drawn before the move, so it does not count.
+ * @param {{
+ *   events: { kind: string, lead?: boolean }[],
+ *   overlayReadsCounter: boolean,
+ * }} ply the ply's EDL events, in list order
+ */
+export function raceWaitsForFlash({ events, overlayReadsCounter }) {
+  const flash = events.findIndex((e) => e.kind === "race");
+  if (flash < 0 || overlayReadsCounter) return false;
+  // An explain and a flashback play as the move lands, wherever they are
+  // in the list; a path plays in its place.
+  return !events.some(
+    (e, i) =>
+      SHOWS_NEW_NUMBERS.includes(e.kind) &&
+      !(e.kind === "path" && (e.lead || i > flash)),
+  );
+}
+
 /**
  * RESULT.timeline: when each move, EDL event and sound happens in the
  * output MP4, in seconds from its first frame, to 0.01 s. The daily app
