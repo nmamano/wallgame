@@ -155,7 +155,9 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
       `  job-20261029T024001Z-${ours}.service running\n  job-20261029T024002Z-${desktopName("by hand")}.service running`,
     );
     const asked: string[][] = [];
-    let readings = 0;
+    const everyMs = 300;
+    const readings: number[] = [];
+    const second = Promise.withResolvers<void>();
     const reader = createBudgetReader({
       statusCommand: [
         process.execPath,
@@ -168,27 +170,30 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
       },
       ownNames: () => [ours],
       wanted: () => true,
-      everyMs: 300,
+      everyMs,
       // As the app's pump does: it wakes the reader after each reading.
       onReading: () => {
-        readings += 1;
+        readings.push(performance.now());
         reader.wake();
+        if (readings.length === 2) second.resolve();
       },
     });
     reader.wake();
-    await Bun.sleep(1100);
-    // Without the fix, each wake started another read at once (VR2).
-    expect(readings).toBeGreaterThanOrEqual(2);
-    expect(readings).toBeLessThanOrEqual(4);
+    // Wait for the second reading, not for a fixed time: a reading starts a
+    // process, which took over 0.8 s on a busy box (99d71521).
+    await second.promise;
+    // Without the fix, each wake started another read at once (VR2). A timer
+    // may fire up to a few ms early.
+    expect(readings[1] - readings[0]).toBeGreaterThan(everyMs - 5);
     expect(asked[0]).toEqual([
       "20261029T023345Z-cap1",
       `20261029T024002Z-${desktopName("by hand")}`,
     ]);
     expect(reader.latest()?.others).toBe(16);
     reader.stop();
-    const stoppedAt = readings;
+    const stoppedAt = readings.length;
     await Bun.sleep(700);
-    expect(readings).toBe(stoppedAt);
+    expect(readings.length).toBe(stoppedAt);
   });
 
   test("a lint takes its one worker whenever one is free", () => {
