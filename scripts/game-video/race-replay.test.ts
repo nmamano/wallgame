@@ -137,17 +137,24 @@ describe("huntPath", () => {
     expect(inCell([0, 3])).toBe(0);
   });
 
-  test("the page paints the walk dots over the pawns", () => {
+  test("the page paints the walk dots over the pawns and the narration's ring", () => {
     // stage.html: the board image holds the pawns, and the pawn effects sit
     // beside it; none of them sets a z-index, so the path layer, after
-    // them in the board's camera, paints over them.
+    // them in the board's camera, paints over them. The ring goes under too,
+    // so a walk's number at the ringed pawn stays whole (5nhNuoZs, 2026-12-22).
     const html = readFileSync(join(import.meta.dir, "stage.html"), "utf8");
     const at = (id: string) => {
       const i = html.indexOf(`id="${id}"`);
       expect(i).toBeGreaterThan(-1);
       return i;
     };
-    for (const under of ["boardImg", "boardPrev", "captureFx", "pawnFx"]) {
+    for (const under of [
+      "boardImg",
+      "boardPrev",
+      "captureFx",
+      "pawnFx",
+      "pointer",
+    ]) {
       expect(at(under)).toBeLessThan(at("pathSvg"));
     }
     const css = html.slice(0, html.indexOf("</style>"));
@@ -157,6 +164,7 @@ describe("huntPath", () => {
       "boardPrev",
       "captureFx",
       "pawnFx",
+      "pointer",
       "pathSvg",
     ]) {
       const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) =>
