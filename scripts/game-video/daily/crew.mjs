@@ -593,6 +593,23 @@ const app = async (method, path, body) => {
 };
 
 /**
+ * The waits of a wait loop between its reads of the app: 50 ms, then half as
+ * long again each time, up to 1 s after 8 reads (2.5 s). A job that ends at
+ * once is seen at once (a preview's first read came only after 1 s, board
+ * task 99d71521), and a job that stays queued for hours costs the app one
+ * read a second.
+ */
+const FIRST_WAIT_MS = 50;
+const LONGEST_WAIT_MS = 1000;
+const waits = () => {
+  let ms = FIRST_WAIT_MS;
+  return async () => {
+    await new Promise((r) => setTimeout(r, ms));
+    ms = Math.min(ms * 1.5, LONGEST_WAIT_MS);
+  };
+};
+
+/**
  * A GET of a wait loop (a lint, a render, a preview). The job runs in the
  * app, so a dropped connection is not the job's fault: a long capture lint
  * died on "fetch failed" (ECONNRESET) while the app went on and finished it
@@ -689,6 +706,7 @@ const lintRecord = async (
   }
   const { lintId } = posted.json;
   let said = null;
+  const wait = waits();
   for (;;) {
     const rec = await appRead(
       `/api/daily/lint?id=${encodeURIComponent(lintId)}`,
@@ -698,7 +716,7 @@ const lintRecord = async (
       say(`lint ${lintId}: ${rec.progress}`);
       said = rec.progress;
     }
-    await new Promise((r) => setTimeout(r, 500));
+    await wait();
   }
 };
 
@@ -1284,10 +1302,11 @@ const commands = {
     });
     console.log(`render ${jobId} queued`);
     if (!has("wait")) return;
-    // The app is on this box: a read each second costs nothing and saves
-    // the director up to a poll's wait (Wall Game Director, 2026-10-29).
+    // The app is on this box: a read each second at most costs nothing and
+    // saves the director up to a poll's wait (Wall Game Director, 2026-10-29).
+    const wait = waits();
     for (;;) {
-      await new Promise((r) => setTimeout(r, 1000));
+      await wait();
       const k = await appRead(`/api/daily/item?id=${encodeURIComponent(id)}`);
       if (k.render?.jobId !== jobId || k.render.finishedAt) {
         return console.log(await itemSummary(id));
@@ -1337,8 +1356,9 @@ const commands = {
     }
     for (const { previewId, path } of queued) {
       let said = null;
+      const wait = waits();
       for (;;) {
-        await new Promise((r) => setTimeout(r, 1000));
+        await wait();
         const p = await appRead(
           `/api/daily/preview?id=${encodeURIComponent(previewId)}`,
         );
