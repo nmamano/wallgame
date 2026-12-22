@@ -483,13 +483,13 @@ const main = async () => {
     box, and goes with the job in its folder: the 4090 runs no TTS. A line
     made before is not made again (narrate.mjs keeps it by its key).
   */
-  const narration = JSON.parse(readFileSync(edlPath, "utf8")).narration ?? [];
+  const edl = JSON.parse(readFileSync(edlPath, "utf8"));
   const narrationDir = `${dir}/narration`;
   let speech = [];
-  if (narration.length > 0) {
+  if (edl.narration) {
     console.log("[render] making the narration's speech");
     try {
-      speech = Object.values(await makeSpeech(narration));
+      speech = Object.values(await makeSpeech(edl));
     } catch (err) {
       fail(`could not make the narration's speech: ${err.message ?? err}`);
     }

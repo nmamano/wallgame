@@ -2,10 +2,46 @@
 
 A daily video can have a narrator (C103; Nil, 2026-12-18, ask 2cff0f2e:
 "Voice A (the female one) on new videos"). The edit list's `narration`
-holds the lines (edl.mjs); `../narration.mjs` places them, finds the
-faults that stop a list, and gives the mix and the record.
+holds the lines and its `narrator` the voice (edl.mjs); `../narration.mjs`
+places the lines, finds the faults that stop a list, and gives the mix and
+the record.
 
-## The model
+## Phonon: a list with a `narrator`
+
+Nil's pick of 2026-12-22 (ask 037b1f53), with other voices for variety.
+
+- Phonon 31M (gradium/phonon-31m-en, with the codec gradium/phonon-mimi and
+  the voices of gradium/phonon-voices), license Apache-2.0 (the model card,
+  read on 2026-12-21, allows commercial use).
+- The voices: zoey, juniper, harper, delia, marlowe, brooklyn, hadley, in
+  the order the videos take them. They are stock voices; Gradium says that
+  all were made with its Voice Design and none is a recording of a real
+  person. There is no voice clone. Not known: the origin of the training
+  data.
+- Every file is pinned by sha256 in narration.mjs (`PHONON_MODEL`,
+  `PHONON_VOICES`) and checked before each new line is made. The weights
+  are safetensors, in `~/nil/wallgame-video-tts/phonon` (140 MB, not in
+  git). `node scripts/game-video/narration/fetch-phonon.mjs` fills the
+  folder from the pinned revisions. One file differs from its original:
+  `processor_config.json` names the mounted folder for the codec, as the
+  container has no network.
+- It runs in the image `wallgame-narrator:1` (`phonon/Dockerfile`: the base
+  by digest, every package at one version and hash), which holds no weights
+  and no code of ours. Build it with
+  `docker build -t wallgame-narrator:1 scripts/game-video/narration/phonon`.
+  The box's Docker cleanup keeps every tag of `wallgame-narrator`: delete an
+  old version by hand, so that at most 2 stay. Never tag it `latest`.
+- narrate.mjs starts the container with its limits: no network, no root, no
+  capability, a read-only root, 3 CPUs at low weight, 4 GB, the weights
+  read-only and one empty folder to write to.
+- Each line is drawn from seed 7 on 3 threads, as the samples were, so the
+  same line makes the same bytes. Phonon has no speed control.
+- Then ffmpeg sets each line to `NARRATION_LINE_LUFS`, the median of the
+  33 af_heart lines made until 2026-12-22, under the same peak limit.
+- When it cannot speak (no image, a wrong hash, a time-out), the job stops
+  with the reason. It never takes another voice: the director decides.
+
+## Kokoro: a list with no `narrator`
 
 - Kokoro-82M (hexgrad), license Apache-2.0 (the model card, read on
   2026-12-17; a copy is `assets/narration/card-README.md`, sha256

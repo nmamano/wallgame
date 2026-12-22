@@ -5,11 +5,14 @@
  * that").
  *
  * The edit list's `narration` holds the script's lines (the director's
- * SCRIPT.md item 7: 4-6 short lines, line 1 on the VS card). Each line is
- * spoken by Kokoro-82M with the stock voice af_heart (Apache-2.0; the model
- * and how it was checked: narration/README.md). The speech is made on the
- * office box (narration/narrate.mjs, which runs narration/tts.py), before
- * the job goes to the 4090: the 4090 runs no Python and keeps no model. A
+ * SCRIPT.md item 7: 4-6 short lines, line 1 on the VS card), and its
+ * `narrator` the one voice that speaks them all: a stock voice of Phonon
+ * 31M (PHONON_VOICES; Nil, 2026-12-22, ask 037b1f53: "agree with D ... you
+ * can try different ones for variety on the videos"), or with no
+ * `narrator` af_heart, a stock voice of Kokoro-82M. Both are Apache-2.0
+ * (the models and how they were checked: narration/README.md). The speech
+ * is made on the office box (narration/narrate.mjs), before the job goes
+ * to the 4090: the 4090 runs no Python and keeps no model. A
  * line's WAV file is named by narrationKey, a hash of everything that
  * makes its sound, so the renderer finds exactly the speech of its line,
  * and the same line is never made twice.
@@ -36,6 +39,98 @@ export const NARRATION_MODEL = {
 export const NARRATION_VOICE = "af_heart";
 export const NARRATION_LANG = "en-us";
 /**
+ * Phonon 31M (Gradium), the other narrators' model: its image
+ * (narration/phonon/Dockerfile) and its files in narrate.mjs PHONON_DIR,
+ * by sha256 (as downloaded on 2026-12-22 by narration/fetch-phonon.mjs,
+ * which has their revisions).
+ */
+export const PHONON_MODEL = {
+  name: "Phonon 31M",
+  license: "Apache-2.0",
+  image: "wallgame-narrator:1",
+  files: {
+    LICENSE: "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "chat_template.jinja":
+      "7dbe65d426b02c082cdbb61e7db1d58a7a1f6152328dc929d971e3ce3ad932cc",
+    "config.json":
+      "b5d0f88353638370d94035b7d73d7d6577c0554d78f8d7ecfd40490aae39ae85",
+    "generation_config.json":
+      "ffb086e8f531b10a43bfd17a56069f90b649171a55aae98b5e9a28c8411cffc0",
+    "model.safetensors":
+      "8a04cf833cfe69b67c2ec968b2d31244655b9accc84ade9c0ebcc176f2074607",
+    // With the codec's folder set to the mounted one (fetch-phonon.mjs).
+    "processor_config.json":
+      "6c4cff739b6ff7b5624b181e586782af52f582fa896ea2fa12fcd525d9590415",
+    "tokenizer.5.0.0.json":
+      "28161547feed30fa70e9ce6da0b791835db9c9720683d87f17e0327f01687cc5",
+    "tokenizer.json":
+      "691a00068fa7b989f2f3e5ae5daa2d1a5bb319f2d5360deafcfb19a8bb6e7936",
+    "tokenizer.model":
+      "82e4572006d64d483317074c22c368e87779640b6f3a9dcd07b7caae32b030ce",
+    "tokenizer_config.json":
+      "17d12cf8dee2891506648bb1d5657e26fb165263686d0e2ef311513488d6446f",
+    "mimi/config.json":
+      "b5d77c8b310363d12a198e951cc17f94f6c8247f9b057386477d036acf2d84dd",
+    "mimi/model.safetensors":
+      "1a31d01ce2b87704baf3333a22432e449f9be61e497f8b5e107a5d9407994bdb",
+  },
+};
+/**
+ * The narrators a list may name, in the order the videos take them (Wall
+ * Game Director, 2026-12-22), each a stock voice of Phonon: its file in
+ * the weights' voices/ and its sha256. Not Everly: the Director's speech
+ * check heard noise after her first line.
+ */
+export const PHONON_VOICES = {
+  zoey: {
+    file: "voices/NbpkqMVS3CJeq2j8.safetensors",
+    sha256: "97c7f8c253413574406ab80dd23f49c3ebb2517163b00a9bf86b9c4cf43e7e23",
+  },
+  juniper: {
+    file: "voices/NIWIOv5vTi5eRMj8.safetensors",
+    sha256: "444378eb06b7c492b86e8fc7d13e4db1a3c0cf3e68891a960bf6f0a41a13ef35",
+  },
+  harper: {
+    file: "voices/4SZHfMpw-p46Ywgs.safetensors",
+    sha256: "6b3da6e2d796a20c51af892c482bd6509fb88267a221aff83c870843dee2a123",
+  },
+  delia: {
+    file: "voices/nGzMHMPAWGaJFHOo.safetensors",
+    sha256: "a0c3dcb91b2247eca56536be9ae8e8becc1c807b1136c5fe101552d6a155b24a",
+  },
+  marlowe: {
+    file: "voices/Bla6SbVMczYnOhfK.safetensors",
+    sha256: "f739e8c4c76ee7f92e7c94a82002748c8cd22e99582ac49f7b9b94cd63786e18",
+  },
+  brooklyn: {
+    file: "voices/D6COLz20Hw7uh3UK.safetensors",
+    sha256: "b7bf782fc1bc8b4f6200becee34d2b40f97a11bdcea0d0385e0880a3d70fda8f",
+  },
+  hadley: {
+    file: "voices/bXwrkHhURL1VFJdG.safetensors",
+    sha256: "a879938aa9a2df0a8220bdadef88137929f71e887bd91e7db205bd5fa11661d2",
+  },
+};
+/**
+ * Phonon draws each line at random from this seed, on this many threads:
+ * the same line makes the same bytes. Both are the samples' (Nil's pick).
+ */
+export const PHONON_SEED = 7;
+export const PHONON_THREADS = 3;
+/** The voice of a list, with its model: what a video's record names. */
+export const narratorOf = (narrator) =>
+  narrator === undefined
+    ? {
+        model: NARRATION_MODEL.name,
+        license: NARRATION_MODEL.license,
+        voice: NARRATION_VOICE,
+      }
+    : {
+        model: PHONON_MODEL.name,
+        license: PHONON_MODEL.license,
+        voice: narrator,
+      };
+/**
  * Each line's speech is cut to its span (the first and last 20 ms over
  * -40 dBFS RMS), then set to this RMS, with its peak at NARRATION_PEAK_DBFS
  * at most (the line is turned down, not clipped): the level of the samples
@@ -43,6 +138,13 @@ export const NARRATION_LANG = "en-us";
  */
 export const NARRATION_SPEECH_RMS_DBFS = -16;
 export const NARRATION_PEAK_DBFS = -2;
+/**
+ * A Phonon line is set to this loudness instead (narrate.mjs), with a
+ * limiter at NARRATION_PEAK_DBFS: at one RMS its lines came out up to 3.5
+ * dB apart (Worker 1, 2026-12-22). It is the median of the af_heart lines
+ * made until then, so NARRATION_GAIN_DB fits every narrator.
+ */
+export const NARRATION_LINE_LUFS = -18;
 /**
  * The voice's gain in the mix, before the master. The cues are levelled to
  * meme-sounds.mjs MEME_TARGET_LUFS (-21) and the master then lifts the
@@ -82,40 +184,71 @@ const AFTER_GAME_KINDS = ["puzzle-rewind", "end-card", "loop"];
  * The name of a line's WAV file: a hash of the model files, the voice, the
  * level and the line's words and speed.
  * @param {{ text: string, speed?: number }} line
+ * @param {string} [narrator] the list's (PHONON_VOICES), none for af_heart
  */
-export const narrationKey = ({ text, speed = 1 }) =>
+export const narrationKey = ({ text, speed = 1 }, narrator) =>
   createHash("sha256")
     .update(
-      JSON.stringify({
-        v: 1,
-        files: NARRATION_MODEL.files,
-        voice: NARRATION_VOICE,
-        lang: NARRATION_LANG,
-        rms: NARRATION_SPEECH_RMS_DBFS,
-        peak: NARRATION_PEAK_DBFS,
-        speed,
-        text,
-      }),
+      JSON.stringify(
+        narrator === undefined
+          ? {
+              v: 1,
+              files: NARRATION_MODEL.files,
+              voice: NARRATION_VOICE,
+              lang: NARRATION_LANG,
+              rms: NARRATION_SPEECH_RMS_DBFS,
+              peak: NARRATION_PEAK_DBFS,
+              speed,
+              text,
+            }
+          : {
+              v: 1,
+              image: PHONON_MODEL.image,
+              files: PHONON_MODEL.files,
+              voice: PHONON_VOICES[narrator].sha256,
+              seed: PHONON_SEED,
+              threads: PHONON_THREADS,
+              lufs: NARRATION_LINE_LUFS,
+              peak: NARRATION_PEAK_DBFS,
+              text,
+            },
+      ),
     )
     .digest("hex")
     .slice(0, 32);
 
+/**
+ * Each distinct line once, by its key.
+ * @param {{ text: string, speed?: number }[]} lines
+ * @param {string} [narrator]
+ * @returns {{ key: string, text: string, speed: number }[]}
+ */
+const distinctLines = (lines, narrator) => [
+  ...new Map(
+    lines.map((line) => {
+      const key = narrationKey(line, narrator);
+      return [key, { key, text: line.text, speed: line.speed ?? 1 }];
+    }),
+  ).values(),
+];
+
+/** What phonon.py gets for a list of lines: one entry per distinct key. */
+export const phononJob = (lines, narrator) => ({
+  voice: PHONON_VOICES[narrator].file,
+  seed: PHONON_SEED,
+  threads: PHONON_THREADS,
+  // No speed: Phonon has none, and narrationProblems refuses it.
+  lines: distinctLines(lines, narrator).map(({ key, text }) => ({ key, text })),
+});
+
 /** What tts.py gets for a list of lines: one entry per distinct key. */
 export const ttsJob = (lines) => {
-  /** @type {Map<string, { key: string, text: string, speed: number }>} */
-  const seen = new Map();
-  for (const line of lines) {
-    const key = narrationKey(line);
-    if (!seen.has(key)) {
-      seen.set(key, { key, text: line.text, speed: line.speed ?? 1 });
-    }
-  }
   return {
     voice: NARRATION_VOICE,
     lang: NARRATION_LANG,
     rms: NARRATION_SPEECH_RMS_DBFS,
     peak: NARRATION_PEAK_DBFS,
-    lines: [...seen.values()],
+    lines: distinctLines(lines),
   };
 };
 
@@ -126,16 +259,28 @@ export const ttsJob = (lines) => {
  * mouse": a seat and a piece) is the pawn the line names: while the line
  * plays, a ring in that seat's colour marks it (Nil, 2026-12-21, C106: "when
  * the narration talks about a given pawn, like "bro's mouse" it would be
- * good if the video highlighted it").
+ * good if the video highlighted it"). `narrator` is the list's voice.
  * @param {unknown} raw
  * @param {(x: unknown) => boolean} isPly
+ * @param {unknown} [narrator]
  */
-export const narrationProblems = (raw, isPly) => {
+export const narrationProblems = (raw, isPly, narrator) => {
   /** @type {string[]} */
   const out = [];
+  if (narrator !== undefined) {
+    if (
+      typeof narrator !== "string" ||
+      !Object.hasOwn(PHONON_VOICES, narrator)
+    ) {
+      out.push(
+        `narrator ${JSON.stringify(narrator)} must be one of ${Object.keys(PHONON_VOICES).join(", ")}, or absent for ${NARRATION_VOICE}`,
+      );
+    }
+    if (raw === undefined) out.push("a narrator needs narration lines");
+  }
   if (raw === undefined) return out;
   if (!Array.isArray(raw) || raw.length === 0) {
-    return ["narration must be a list of 1 or more lines, or absent"];
+    return [...out, "narration must be a list of 1 or more lines, or absent"];
   }
   if (raw.length > NARRATION_MAX_LINES) {
     out.push(
@@ -194,7 +339,11 @@ export const narrationProblems = (raw, isPly) => {
       );
     }
     if (line.speed !== undefined) {
-      if (
+      if (narrator !== undefined) {
+        out.push(
+          `${where}.speed: the narrator ${JSON.stringify(narrator)} has no speed control; leave speed out`,
+        );
+      } else if (
         typeof line.speed !== "number" ||
         !(
           line.speed >= NARRATION_SPEED.min && line.speed <= NARRATION_SPEED.max
@@ -264,12 +413,13 @@ export const beatOf = (line, { frames, landings, vsHitAt, videoSeconds }) => {
  * @param {L[]} lines
  * @param {(line: L) => { start: number, end: number } | null} beat
  * @param {(key: string) => number | null} secondsOf null: no file
+ * @param {string} [narrator] the list's voice
  */
-export const placeNarration = (lines, beat, secondsOf) =>
+export const placeNarration = (lines, beat, secondsOf, narrator) =>
   lines.flatMap((line, index) => {
     const b = beat(line);
     if (!b) return [];
-    const key = narrationKey(line);
+    const key = narrationKey(line, narrator);
     const seconds = secondsOf(key);
     const start = b.start + (line.offset ?? 0);
     return [
@@ -403,14 +553,13 @@ export const narrationDucks = (placed) => {
  * set the platforms' AI flags): the model, the voice and each line as it
  * played. Null when the video has no narration.
  * @param {ReturnType<typeof placeNarration>} placed
+ * @param {string} [narrator] the list's voice
  */
-export const narrationRecord = (placed) =>
+export const narrationRecord = (placed, narrator) =>
   placed.length === 0
     ? null
     : {
-        model: NARRATION_MODEL.name,
-        license: NARRATION_MODEL.license,
-        voice: NARRATION_VOICE,
+        ...narratorOf(narrator),
         lines: placed.map((l) => ({
           ply: l.ply,
           text: l.text,

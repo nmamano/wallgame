@@ -9571,6 +9571,7 @@ const renderStyle = async (styleName) => {
       NARRATION_DIR && existsSync(speechFile(key))
         ? soundSeconds(FFMPEG, speechFile(key))
         : null,
+    EDL?.narrator,
   );
   if (!PLY_WINDOW) {
     NARRATION.forEach((line, i) => {
@@ -9985,7 +9986,7 @@ const renderStyle = async (styleName) => {
         */
         timeline: timelineOf(cues, composedMusic),
         // Each narration line as it would play (narration.mjs).
-        narration: narrationRecord(narrationLines),
+        narration: narrationRecord(narrationLines, EDL?.narrator),
       },
       timings: {
         load: LOAD_SECONDS,
@@ -10386,7 +10387,9 @@ const renderStyle = async (styleName) => {
       platform's AI flag. Null in a video with no narration.
     */
     narration:
-      audioPath && narrationMix ? narrationRecord(narrationLines) : null,
+      audioPath && narrationMix
+        ? narrationRecord(narrationLines, EDL?.narrator)
+        : null,
     timeline: timelineOf(mixed, audioPath ? music : []),
     sound: wallz
       ? `vs=${sounds[style.vsSound]?.name ?? "none"},finish=${sounds.finish.name}`

@@ -1,0 +1,123 @@
+import { describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import {
+  NARRATION_LINE_LUFS,
+  PHONON_MODEL,
+  narrationKey,
+  phononJob,
+} from "../narration.mjs";
+import { testTmp } from "../test-tmp";
+import { makeSpeech, runPhonon } from "./narrate.mjs";
+
+const TEST_TMP = testTmp();
+
+/**
+ * A docker that keeps its arguments and does `body` with $out, the folder
+ * mounted at /out. No test runs a container.
+ */
+const fakeDocker = (body: string) => {
+  const dir = TEST_TMP.dir("narrate-");
+  const docker = join(dir, "docker");
+  writeFileSync(
+    docker,
+    `#!/usr/bin/env bash
+[ "$1" = rm ] && exit 0
+printf '%s\\n' "$@" > ${dir}/args
+cat > ${dir}/job.json
+for a in "$@"; do case $a in *:/out) out=\${a%:/out};; esac; done
+${body}
+`,
+  );
+  chmodSync(docker, 0o755);
+  const speech = join(dir, "speech");
+  mkdirSync(speech);
+  return { dir, docker, speech };
+};
+const lines = [{ text: "two walls." }];
+const key = narrationKey(lines[0], "zoey");
+const run = (box: ReturnType<typeof fakeDocker>) =>
+  runPhonon(phononJob(lines, "zoey"), {
+    narrator: "zoey",
+    dir: box.speech,
+    docker: box.docker,
+    phononDir: "/weights",
+  });
+
+describe("a Phonon narrator's lines (narrate.mjs)", () => {
+  test("a quiet line comes out at the one level, from a container with its limits", () => {
+    const box = fakeDocker(
+      `ffmpeg -v error -f lavfi -i "sine=f=300:r=24000:d=1.5,volume=-20dB" -c:a pcm_f32le $out/${key}.wav`,
+    );
+    run(box);
+    expect(readdirSync(box.speech)).toEqual([`${key}.wav`]);
+    const said = Bun.spawnSync([
+      ...["ffmpeg", "-hide_banner", "-nostats", "-i"],
+      join(box.speech, `${key}.wav`),
+      ...["-af", "ebur128", "-f", "null", "-"],
+    ]).stderr.toString();
+    const lufs = Number(
+      /I:\s+(-?[\d.]+) LUFS/.exec(said.split("Summary:")[1])?.[1],
+    );
+    expect(Math.abs(lufs - NARRATION_LINE_LUFS)).toBeLessThanOrEqual(0.2);
+    const args = readFileSync(join(box.dir, "args"), "utf8");
+    for (const limit of [
+      "--network\nnone\n",
+      "--user\n65534:65534\n",
+      "--cap-drop\nALL\n",
+      "no-new-privileges\n",
+      "--read-only\n",
+      "--cpus\n3\n",
+      "--memory\n4g\n",
+      "--pull\nnever\n",
+      "/weights:/m:ro\n",
+      `${PHONON_MODEL.image}\n`,
+    ]) {
+      expect(args).toContain(limit);
+    }
+    expect(args.match(/^-v$/gm)).toHaveLength(2);
+    expect(JSON.parse(readFileSync(join(box.dir, "job.json"), "utf8"))).toEqual(
+      phononJob(lines, "zoey"),
+    );
+  });
+
+  test("a failed container, or one that makes no file, stops with the voice's name and leaves nothing", () => {
+    const broken = fakeDocker(`echo "No such image" >&2; exit 125`);
+    expect(() => run(broken)).toThrow(
+      /the narrator zoey \(image wallgame-narrator:\d+.*No such image/,
+    );
+    const silent = fakeDocker("exit 0");
+    expect(() => run(silent)).toThrow(
+      'the narrator zoey made no file for "two walls."',
+    );
+    expect(readdirSync(broken.speech)).toEqual([]);
+    expect(readdirSync(silent.speech)).toEqual([]);
+  });
+
+  test("weights that are not the pinned ones never speak", async () => {
+    const box = fakeDocker("exit 0");
+    const weights = join(box.dir, "weights");
+    mkdirSync(weights);
+    const speak = async () => {
+      try {
+        await makeSpeech(
+          { narration: lines, narrator: "zoey" },
+          { dir: box.speech, docker: box.docker, phononDir: weights },
+        );
+        return null;
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    expect(await speak()).toContain("is missing");
+    writeFileSync(join(weights, "LICENSE"), "another model");
+    expect(await speak()).toContain("has sha256");
+    expect(readdirSync(box.dir)).not.toContain("args");
+  });
+});

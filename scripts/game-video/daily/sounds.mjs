@@ -318,7 +318,7 @@ const eventSounds = (edl) => [
  * (board task a826774b). A test render or a preview is never an item's
  * vetted video.
  */
-const videoMade = (it) =>
+export const videoMade = (it) =>
   MADE_STATES.includes(it.state) ||
   (it.state === "finished" && currentVet(it)?.verdict === "pass");
 

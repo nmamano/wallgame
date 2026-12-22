@@ -167,6 +167,7 @@ import {
   SOUNDS_PAGE,
 } from "./sounds.mjs";
 import { missingSkinFiles, skinRepeatNotes } from "./skins.mjs";
+import { narratorRepeatNotes } from "./narrators.mjs";
 import {
   dryRunTransport,
   liveTransport,
@@ -1996,7 +1997,7 @@ export const createDaily = ({
     const review = currentScriptReview(item);
     return review?.verdict === "pass" ? scriptText(review).script : null;
   };
-  /** The list's sound repeats over the last videos made (sounds.mjs). */
+  /** What the list repeats of the last videos made: sounds, skins, voice. */
   const repeatNotes = (item, edl) => {
     const recent = recentVideoSounds(store.items(), item.id);
     // The last video made, for the skin pairs (skins.mjs, C96).
@@ -2009,6 +2010,7 @@ export const createDaily = ({
         edl,
         lastItem?.edl ? { id: lastItem.id, edl: lastItem.edl.doc } : null,
       ),
+      ...narratorRepeatNotes(edl, store.items(), item.id),
     ];
   };
 

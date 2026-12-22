@@ -168,6 +168,14 @@
  *            lower under each line. The picture has no "AI voice" tag
  *            (Nil, 2026-12-20, C105): the posts carry the platforms' AI
  *            labels (render.narration).
+ *   narrator
+ *            optional: the one voice that speaks the narration, a Phonon
+ *            stock voice by name (narration.mjs PHONON_VOICES: zoey,
+ *            juniper, harper, delia, marlowe, brooklyn, hadley; Nil,
+ *            2026-12-22: "different ones for variety on the videos").
+ *            Absent: af_heart, the first narrator. Phonon has no speed
+ *            control, so a list with a narrator has no line `speed`. The
+ *            app warns when the last narrated video had the same voice.
  *   pace     optional: seconds per move over a range of plies (inclusive);
  *            the plies outside every range use DEFAULT_SECONDS_PER_MOVE.
  *            A range with "fastForward": true (audit item 5) runs a quiet
@@ -925,6 +933,7 @@ export const validateEdl = (raw) => {
       "skins",
       "evalStrip",
       "narration",
+      "narrator",
       "pace",
       "events",
     ],
@@ -1182,7 +1191,7 @@ export const validateEdl = (raw) => {
     }
   }
 
-  for (const problem of narrationProblems(raw.narration, isPly)) {
+  for (const problem of narrationProblems(raw.narration, isPly, raw.narrator)) {
     fail(problem);
   }
   if (
@@ -1983,6 +1992,7 @@ export const validateEdl = (raw) => {
             })),
           }
         : {}),
+      ...(raw.narrator !== undefined ? { narrator: raw.narrator } : {}),
       pace: pace.map((s) => ({ ...s, fastForward: s.fastForward ?? false })),
       events: filled,
     },

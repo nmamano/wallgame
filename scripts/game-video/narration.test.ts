@@ -3,12 +3,14 @@ import {
   NARRATION_DUCK_LEAD,
   NARRATION_DUCK_RAMP,
   NARRATION_DUCK_TAIL,
+  PHONON_VOICES,
   beatOf,
   narrationDucks,
   narrationFaults,
   narrationKey,
   narrationProblems,
   narrationRecord,
+  phononJob,
   placeNarration,
   ttsJob,
 } from "./narration.mjs";
@@ -57,6 +59,31 @@ describe("narrationKey", () => {
       narrationKey({ text: "fourteen steps late.", speed: 1.15 }),
     ).not.toBe(a);
     expect(narrationKey({ text: "fourteen steps late!" })).not.toBe(a);
+  });
+
+  test("a line of af_heart keeps the key it had before there were narrators", () => {
+    // Its file in the speech cache, from the code before `narrator` (5nhNuoZs, line 1).
+    expect(
+      narrationKey({
+        text: "bro is blue. his cat hunts the red mouse. first catch wins.",
+      }),
+    ).toBe("a35cdc3a23604476bd3fcb9206ea6d7e");
+  });
+
+  test("each narrator has a key of its own for a line", () => {
+    const text = "they both build walls.";
+    const keys = [undefined, ...Object.keys(PHONON_VOICES)].map((n) =>
+      narrationKey({ text }, n),
+    );
+    expect(new Set(keys).size).toBe(8);
+  });
+
+  test("phononJob names the voice's file and asks once for a line said twice", () => {
+    const job = phononJob([{ text: "gg." }, { text: "gg." }], "zoey");
+    expect(job.voice).toBe(PHONON_VOICES.zoey.file);
+    expect(job.lines).toEqual([
+      { key: narrationKey({ text: "gg." }, "zoey"), text: "gg." },
+    ]);
   });
 
   test("ttsJob asks once for a line said twice", () => {
@@ -118,6 +145,23 @@ describe("narrationProblems", () => {
     ]);
   });
 
+  test("a narrator is one of the voices, speaks lines, and has no speed", () => {
+    const lines = [{ ply: 3, text: "one step away." }];
+    expect(narrationProblems(lines, isPly, "juniper")).toEqual([]);
+    expect(narrationProblems(lines, isPly, "everly")).toEqual([
+      'narrator "everly" must be one of zoey, juniper, harper, delia, marlowe, brooklyn, hadley, or absent for af_heart',
+    ]);
+    expect(narrationProblems(lines, isPly, "toString")).toHaveLength(1);
+    expect(narrationProblems(undefined, isPly, "zoey")).toEqual([
+      "a narrator needs narration lines",
+    ]);
+    expect(
+      narrationProblems([{ ...lines[0], speed: 1.1 }], isPly, "zoey"),
+    ).toEqual([
+      'narration[0].speed: the narrator "zoey" has no speed control; leave speed out',
+    ]);
+  });
+
   test("validateEdl keeps the narration, and refuses a puzzle line with no puzzle", () => {
     const list = {
       version: 1,
@@ -136,6 +180,15 @@ describe("narrationProblems", () => {
     ]);
     // The normalized copy passes again unchanged (the app writes it).
     expect(validateEdl(JSON.parse(JSON.stringify(ok.edl))).edl).toEqual(ok.edl);
+    expect(ok.edl && "narrator" in ok.edl).toBe(false);
+    const named = {
+      ...list,
+      narration: [list.narration[1]],
+      narrator: "zoey",
+    };
+    const voiced = validateEdl(named);
+    expect(voiced.edl?.narrator).toBe("zoey");
+    expect(validateEdl({ ...named, narrator: "bob" }).ok).toBe(false);
     const without = validateEdl({ ...list, narration: undefined });
     expect(without.edl && "narration" in without.edl).toBe(false);
     expect(
@@ -345,6 +398,12 @@ describe("narrationDucks and narrationRecord", () => {
       license: "Apache-2.0",
       voice: "af_heart",
       lines: [{ ply: 1, text: "two walls.", start: 6, end: 7.23 }],
+    });
+    // A narrator's record names its model and voice, for the AI labels.
+    expect(narrationRecord(placed, "zoey")).toMatchObject({
+      model: "Phonon 31M",
+      license: "Apache-2.0",
+      voice: "zoey",
     });
   });
 });

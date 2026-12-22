@@ -373,7 +373,7 @@ import {
   resultLine,
 } from "./candidate.mjs";
 import { validateEdl } from "../edl.mjs";
-import { makeSpeech, TTS_PYTHON } from "../narration/narrate.mjs";
+import { makeSpeech, PHONON_DIR, TTS_PYTHON } from "../narration/narrate.mjs";
 import { ship } from "./ship.mjs";
 import { stripPlan, writeStrips } from "./strips.mjs";
 import { copyLines } from "./copy.mjs";
@@ -655,22 +655,23 @@ const lintOf = async (item, edl, claimRiskOk, live = {}) => {
  * and one CPU, where the TTS model swaps until its 300 s time-out (6rF9 and
  * lab1821, 2026-12-20/21: 12 s by hand, ETIMEDOUT in the app); crew runs in
  * the agent's shell, with no such cap. The files go to the shared speech
- * cache (narrate.mjs), so the job finds them made. A box without the TTS
- * venv, or another app (--app: a test's), skips this; a failure here only
- * warns, and the job tries again.
+ * cache (narrate.mjs), so the job finds them made. A box without the
+ * voice's files, or another app (--app: a test's), skips this; a failure
+ * here only warns, and the job tries again.
  * @param {string} item
- * @param {{ narration?: { text: string, speed?: number }[] } | null | undefined} edl
+ * @param {{ narration?: { text: string, speed?: number }[], narrator?: string } | null | undefined} edl
  */
 const speakFirst = async (item, edl) => {
-  if (flag("app") || !existsSync(TTS_PYTHON)) return;
-  const narration =
-    (
-      edl ??
-      (await appRead(`/api/daily/item?id=${encodeURIComponent(item)}`)).edl?.doc
-    )?.narration ?? [];
-  if (narration.length === 0) return;
+  if (flag("app")) return;
+  const list =
+    edl ??
+    (await appRead(`/api/daily/item?id=${encodeURIComponent(item)}`)).edl?.doc;
+  if (!list?.narration) return;
+  if (!existsSync(list.narrator === undefined ? TTS_PYTHON : PHONON_DIR)) {
+    return;
+  }
   try {
-    await makeSpeech(narration);
+    await makeSpeech(list);
   } catch (err) {
     console.error(
       `the narration's speech: ${err.message ?? err}; the job makes it in the app instead`,
