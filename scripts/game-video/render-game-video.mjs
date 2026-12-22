@@ -9612,41 +9612,43 @@ const renderStyle = async (styleName) => {
       if (end <= p.start + 1e-9 || starts[i] >= p.end - 1e-9) return;
       const on = pointerOn(p, i);
       const zoomed = on.pointer && (shots[i].state.zoom?.scale ?? 1) > 1;
-      const why = zoomed ? "zoomed" : on.why;
-      if (!why || said.has(why)) return;
-      said.add(why);
-      const name = NARRATION[p.index].pawn;
-      const ply = timeline[i].ply ?? null;
-      const at = Number(Math.max(starts[i], p.start).toFixed(2));
-      const line = `narration line ${p.index + 1} names the ${name}`;
-      if (why === "hidden") {
-        fault(
-          "pointer-hidden",
-          ply,
-          `${line}, but a card or the ending covers the board while it plays: no ring there`,
-          at,
-        );
-      } else if (why === "gone") {
-        fault(
-          "pointer-gone",
-          ply,
-          `${line}, which is not on the board here: no ring`,
-          at,
-        );
-      } else if (why === "zoomed") {
-        fault(
-          "pointer-zoom",
-          ply,
-          `${line}, and the camera is zoomed in while its ring shows: two things to look at at once; move the line or the zoom`,
-          at,
-        );
-      } else {
-        fault(
-          "pointer-shared",
-          ply,
-          `${line}, and another pawn stands on its cell: the ring frames both`,
-          at,
-        );
+      // A pawn can share its cell while the camera is zoomed in: both show.
+      for (const why of [zoomed ? "zoomed" : null, on.why]) {
+        if (!why || said.has(why)) continue;
+        said.add(why);
+        const name = NARRATION[p.index].pawn;
+        const ply = timeline[i].ply ?? null;
+        const at = Number(Math.max(starts[i], p.start).toFixed(2));
+        const line = `narration line ${p.index + 1} names the ${name}`;
+        if (why === "hidden") {
+          fault(
+            "pointer-hidden",
+            ply,
+            `${line}, but a card or the ending covers the board while it plays: no ring there`,
+            at,
+          );
+        } else if (why === "gone") {
+          fault(
+            "pointer-gone",
+            ply,
+            `${line}, which is not on the board here: no ring`,
+            at,
+          );
+        } else if (why === "zoomed") {
+          fault(
+            "pointer-zoom",
+            ply,
+            `${line}, and the camera is zoomed in while its ring shows: two things to look at at once; move the line or the zoom`,
+            at,
+          );
+        } else {
+          fault(
+            "pointer-shared",
+            ply,
+            `${line}, and another pawn stands on its cell: the ring frames both`,
+            at,
+          );
+        }
       }
     });
   }
