@@ -69,6 +69,29 @@ export function raceWaitsForFlash({ events, overlayReadsCounter }) {
 }
 
 /**
+ * The second a caption first shows, at or after its ply's landing: the time
+ * from which the viewer can read it. A payoff can wait for its number (an
+ * explain, a race flash), so it is read from the images, not from the
+ * landing (Video Reviewer 1, review 229). A cold open can show it before
+ * the video starts; that does not count. `landedAt` when no image shows it.
+ * @param {{
+ *   images: { seconds: number, caption?: string }[],
+ *   text: string,
+ *   landedAt: number,
+ * }} caption the images in the video's order
+ */
+export function captionShowsAt({ images, text, landedAt }) {
+  let at = 0;
+  for (const { seconds, caption } of images) {
+    if (caption === text && at + seconds > landedAt + 1e-6) {
+      return Math.max(at, landedAt);
+    }
+    at += seconds;
+  }
+  return landedAt;
+}
+
+/**
  * RESULT.timeline: when each move, EDL event and sound happens in the
  * output MP4, in seconds from its first frame, to 0.01 s. The daily app
  * copies it into the render record and builds the event strips on it.

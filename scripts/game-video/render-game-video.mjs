@@ -258,6 +258,7 @@ import {
 import { pageArrows, routeNear, routesBox } from "./page-arrows.mjs";
 import {
   allocateFrameRanges,
+  captionShowsAt,
   raceWaitsForFlash,
   restAfterEvents,
   videoTimeline,
@@ -6008,12 +6009,28 @@ const renderStyle = async (styleName) => {
     return worst;
   };
   const placeOverlays = async () => {
+    /** When each payoff beat the video plays first shows, in order. */
+    const payoffsShown = PAYOFFS.flatMap((p) => {
+      const landed = moveTimes.findLast((m) => m.ply === p.ply);
+      if (!landed) return [];
+      return {
+        p,
+        at: captionShowsAt({
+          images: timeline.map(({ seconds }, i) => ({
+            seconds,
+            caption: shots[i].state.caption,
+          })),
+          text: p.text,
+          landedAt: landed.at,
+        }),
+      };
+    });
     /*
       The payoff is read before payoff2 takes its place (Nil, 2026-12-04,
       C90: a third caption beat), as an overlay's words are.
     */
     if (PAYOFF2) {
-      const at = (p) => moveTimes.findLast((m) => m.ply === p.ply)?.at;
+      const at = (p) => payoffsShown.find((b) => b.p === p)?.at;
       const [from, to] = [at(PAYOFF), at(PAYOFF2)];
       const read = readingSeconds({}, PAYOFF.text);
       if (
@@ -6256,10 +6273,7 @@ const renderStyle = async (styleName) => {
         place too (C92), so the same holds before it opens.
       */
       // The payoff beat on screen when the card opens (payoff2 after its ply).
-      const shown = PAYOFFS.map((p) => ({
-        p,
-        at: moveTimes.findLast((m) => m.ply === p.ply)?.at,
-      })).findLast((b) => b.at !== undefined && w.start >= b.at);
+      const shown = payoffsShown.findLast((b) => w.start >= b.at);
       if (
         ((place.where === "caption" && DEATH_CARDS.includes(w.asset.card)) ||
           w.asset.form === "bar") &&

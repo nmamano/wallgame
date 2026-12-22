@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   allocateFrameRanges,
+  captionShowsAt,
   raceWaitsForFlash,
   videoTimeline,
 } from "./timeline-frames.mjs";
@@ -101,5 +102,40 @@ describe("raceWaitsForFlash", () => {
   test("a walk drawn before the move, or after the flash, does not stop it", () => {
     expect(waits([{ kind: "path", lead: true }, { kind: "race" }])).toBe(true);
     expect(waits([{ kind: "race" }, { kind: "path" }])).toBe(true);
+  });
+});
+
+describe("captionShowsAt", () => {
+  const image = (seconds: number, caption?: string) => ({ seconds, caption });
+
+  test("a payoff that shows as its move lands counts from the landing", () => {
+    const images = [image(1, "setup"), image(0.5, "payoff")];
+    expect(captionShowsAt({ images, text: "payoff", landedAt: 1 })).toBe(1);
+  });
+
+  test("a payoff that waits for its number counts from when it shows, not from the landing", () => {
+    // The move lands at 1 s; two plants and then the race flash at 2.9 s.
+    const images = [
+      image(1, "setup"),
+      image(1.9, "setup"),
+      image(0.8, "payoff"),
+    ];
+    expect(captionShowsAt({ images, text: "payoff", landedAt: 1 })).toBeCloseTo(
+      2.9,
+    );
+  });
+
+  test("a cold open that shows it before its move does not count", () => {
+    const images = [
+      image(1, "payoff"),
+      image(2, "setup"),
+      image(0.5, "payoff"),
+    ];
+    expect(captionShowsAt({ images, text: "payoff", landedAt: 3 })).toBe(3);
+  });
+
+  test("with no image that shows it, or no caption at all, it is the landing", () => {
+    const images = [image(1), image(1, "setup")];
+    expect(captionShowsAt({ images, text: "payoff", landedAt: 1 })).toBe(1);
   });
 });
