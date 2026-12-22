@@ -55,18 +55,20 @@ unset $(git rev-parse --local-env-vars)
 # `lint:check` is the checking form, and it is what CI runs too. `typecheck`
 # covers six projects (server+shared, tests, scripts, harness, frontend tests,
 # bot client), also at the same time.
-set -- \
-  "Prettier" "bun run format:check" \
-  "ESLint" "bun run lint:check" \
-  "Typecheck" "bun run typecheck" \
-  "Unit tests (tests/game)" "bun test tests/game/" \
-  "Build" "bun run build"
+#
+# Not all of them start at once (board task 99d71521: beside every other check
+# the tests, which have a time limit, timed out on a busy box). ESLint takes
+# the longest by far, so it starts first, with only the tests beside it;
+# Prettier, the typecheck and the build start when the tests end, and still
+# end before ESLint. Not `nice` for them: under other load on the box it
+# starved them (Prettier 152 s -> 940 s, 2026-12-22).
+set -- "Unit tests (tests/game)" "bun test tests/game/"
 
 # scripts/game-video tests: CI runs them, and until 2026-11-04 nothing ran
 # them before a push. They need no Docker, but they take about 70 s on
 # auntie-2 even 4 at a time (daily/daily.test.ts alone takes most of it), so
 # they run only when the pushed commits change scripts/game-video/ or the
-# code it imports from outside it (shared/, server/db/, and two files:
+# code it uses from outside it (scripts/test-bin/, shared/, server/db/, and two files:
 # frontend/src/lib/player-colors, official-custom-bot-client/src/config-schema).
 # Add a path here when that code imports a new one. A push of other work skips
 # them. Not `bun test --changed`: many of these tests run their script as a
@@ -81,7 +83,7 @@ set -- \
 # about 10), and alone two of them took more than 1.5 s at load 6. In this
 # group the suite ends before ESLint, so the longer limit adds no wall time.
 # A real hang still fails, only later. CI keeps the 5 s default.
-if ! printf '%s\n' "$changed" | grep -qE '^((scripts/game-video|shared|server/db)/|frontend/src/lib/player-colors|official-custom-bot-client/src/config-schema)'; then
+if ! printf '%s\n' "$changed" | grep -qE '^((scripts/game-video|scripts/test-bin|shared|server/db)/|frontend/src/lib/player-colors|official-custom-bot-client/src/config-schema)'; then
   echo "🎬🎬 Skipping the scripts/game-video tests: the push does not change that code."
 elif ! command -v ffmpeg >/dev/null 2>&1; then
   echo "⚠️⚠️ Skipping the scripts/game-video tests: no ffmpeg on PATH. CI runs them."
@@ -89,10 +91,24 @@ elif ! node --input-type=module -e 'process.exit(import.meta.main ? 0 : 1)' >/de
   echo "⚠️⚠️ Skipping the scripts/game-video tests: they need Node 22.18 or later. CI runs them."
 else
   echo "🎬🎬 The push changes scripts/game-video code, so its tests run too."
-  set -- "$@" "scripts/game-video tests" "bun test --parallel=4 --timeout=30000 scripts/game-video"
+  # scripts/test-bin holds the ffmpeg of test runs (fewer threads; see there).
+  set -- "$@" "scripts/game-video tests" 'PATH="$PWD/scripts/test-bin:$PATH" bun test --parallel=4 --timeout=30000 scripts/game-video'
 fi
 
-echo "🔎🔎 Running the checks at the same time (each has its own log; only a failed check shows it)..."
-sh scripts/run-parallel.sh "$@"
+echo "🔎🔎 Running ESLint and the tests, then the other checks (each has its own log; only a failed check shows it)..."
+failed=0
+sh scripts/run-parallel.sh "ESLint" "bun run lint:check" &
+eslint=$!
+sh scripts/run-parallel.sh "$@" || failed=1
+sh scripts/run-parallel.sh \
+  "Prettier" "bun run format:check" \
+  "Typecheck" "bun run typecheck" \
+  "Build" "bun run build" || failed=1
+wait "$eslint" || failed=1
+# Every check has run, so one push shows every failure.
+if [ "$failed" -ne 0 ]; then
+  echo "❌❌ A check failed (see above) – push refused."
+  exit 1
+fi
 
 echo "✅✅ All checks passed – push allowed."

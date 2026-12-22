@@ -22,9 +22,13 @@ The scripts here make the Wall Game videos: the renderer, the daily app
 `bun test --parallel=4 scripts/game-video` runs them all, about 70 s on
 auntie-2 (2026-11-04; `daily/daily.test.ts` alone takes most of it).
 `.husky/pre-push` runs them when a push changes this folder or the code it
-imports from outside it (the list is in the hook); CI runs them on every push to main. A test here must not read a
-file that git does not track: use a tracked fixture (`daily/fixtures/`,
-`semantics/fixtures/`) or a temp dir.
+imports from outside it (the list is in the hook); CI runs them on every push
+to main. A test here must not read a file that git does not track: use a
+tracked fixture (`daily/fixtures/`, `semantics/fixtures/`) or a temp dir.
+
+The hook and `bun run test` use the ffmpeg of `scripts/test-bin/`, which does
+not start decode and filter threads for every CPU. It is for test runs only. For a run by hand, from the
+repository root: `PATH="$PWD/scripts/test-bin:$PATH" bun test ...`.
 
 A test makes its temp dirs with `test-tmp.ts` (one root per test file,
 removed after the file's tests; `TEST_TMP.root` is the TMPDIR for a child

@@ -38,6 +38,10 @@ and take minutes, which is too much in front of every push. `.github/workflows/c
 them on every push instead. That split is deliberate; it is also why the suite once had
 seven files failing unnoticed for over a week, before CI existed.
 
+Since 2026-12-22 `pre-push` starts ESLint and the tests first, and Prettier, the typecheck and
+the build when the tests end. The tests have a time limit, and beside every other check they
+timed out on a busy box. ESLint takes the longest, so the push does not wait longer.
+
 `pre-push` deliberately runs **the same commands as CI**, including `bun x eslint .` rather
 than `bun run lint`. `bun run lint` passes `--fix`, so as a gate it would repair the
 violation and report success while pushing the unrepaired commit.

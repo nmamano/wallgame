@@ -231,4 +231,76 @@ describe("pre-push hook", () => {
       .map((line) => line.split("=")[0]);
     expect(names).toEqual(["GIT_CONFIG_NOSYSTEM"]);
   });
+
+  // The real hook and the real parallel runner, with a stub bun that fails
+  // the one command that matches FAIL. The tests' stub takes a moment, so
+  // calls.txt shows which checks waited for it.
+  const runHook = (fail: string) => {
+    const root = fixtureRoot();
+    const dir = join(root, "hook");
+    const bin = join(root, ".bun/bin"); // the hook puts $HOME/.bun/bin first
+    mkdirSync(join(dir, "scripts"), { recursive: true });
+    mkdirSync(join(dir, ".husky"));
+    mkdirSync(bin, { recursive: true });
+    for (const file of [".husky/pre-push", "scripts/run-parallel.sh"]) {
+      copyFileSync(join(repoRoot, file), join(dir, file));
+    }
+    writeFileSync(
+      join(dir, "scripts/check-pushed-commits.sh"),
+      "cat >/dev/null\n",
+    );
+    const calls = join(root, "calls.txt");
+    writeFileSync(
+      join(bin, "bun"),
+      `#!/bin/sh\necho "$*" >> '${calls}'\n[ "$1" = test ] && sleep 0.3 && echo "end $*" >> '${calls}'\n[ "$*" = '${fail}' ] && exit 3\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync("sh", ["-e", ".husky/pre-push"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: cleanEnv(root),
+      input: "",
+    });
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      calls: readFileSync(calls, "utf8").trim().split("\n"),
+    };
+  };
+
+  const CHECKS = [
+    ["Prettier", "run format:check"],
+    ["ESLint", "run lint:check"],
+    ["Typecheck", "run typecheck"],
+    ["Unit tests (tests/game)", "test tests/game/"],
+    ["Build", "run build"],
+  ] as const;
+
+  it("runs every check: ESLint beside the tests, the others after them", () => {
+    const { status, stdout, calls } = runHook("nothing");
+    expect(status).toBe(0);
+    expect(stdout).toContain("All checks passed");
+    const testsEnd = calls.indexOf("end test tests/game/");
+    expect(calls.slice(0, testsEnd).sort()).toEqual([
+      "run lint:check",
+      "test tests/game/",
+    ]);
+    expect(calls.slice(testsEnd + 1).sort()).toEqual([
+      "run build",
+      "run format:check",
+      "run typecheck",
+    ]);
+  });
+
+  for (const [name, command] of CHECKS) {
+    it(`stops the push when ${name} fails`, () => {
+      const { status, stdout, calls } = runHook(command);
+      expect(status).toBe(1);
+      // The others still ran: one push shows every failure.
+      for (const [, other] of CHECKS) expect(calls).toContain(other);
+      expect(stdout).toContain(`${name} failed with exit 3`);
+      expect(stdout).toContain(`Failed: ${name}`);
+      expect(stdout).not.toContain("All checks passed");
+    });
+  }
 });

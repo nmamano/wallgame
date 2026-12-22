@@ -1,0 +1,23 @@
+#!/bin/sh
+# ffmpeg for test runs only: the real ffmpeg, told that the box has one CPU.
+#
+# ffmpeg starts decode and filter threads for every CPU, also for a tiny test
+# clip. On auntie-2 (8 CPUs, 2026-12-22) reading one frame cost 0.28 s of CPU,
+# and 0.06 s with one thread each, so the tests slowed each other and timed
+# out on a busy box (board task 99d71521). An x264 encode is not limited:
+# libx264 counts the CPUs itself.
+#
+# Only two places put this folder on PATH: scripts/run-tests.ts and the
+# game-video tests in .husky/pre-push. Never add it to the PATH of an app, a
+# script or a service. All arguments and the exit code pass through.
+set -f
+IFS=:
+for dir in $PATH; do
+  # Not this wrapper, nor the one of another checkout.
+  case "/$dir/" in */scripts/test-bin/*) continue ;; esac
+  if [ -f "$dir/ffmpeg" ] && [ -x "$dir/ffmpeg" ]; then
+    exec "$dir/ffmpeg" -cpucount 1 "$@"
+  fi
+done
+echo "scripts/test-bin/ffmpeg: no real ffmpeg on PATH; install ffmpeg" >&2
+exit 127

@@ -23,7 +23,7 @@
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import type { StartedTestContainer } from "testcontainers";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -155,6 +155,12 @@ async function startSharedPostgres(): Promise<{
 const DEFAULT_WORKERS = 4;
 
 /**
+ * First on the tests' PATH: the ffmpeg of test runs, which does not start
+ * decode and filter threads for every CPU (see scripts/test-bin/ffmpeg).
+ */
+const TEST_BIN = resolve(import.meta.dir, "test-bin");
+
+/**
  * These files start first. With 4 workers, the suite cannot end before its
  * slowest file does, so a long file that starts last makes the whole run wait
  * on it alone. Times are one-file-at-a-time on auntie-2, 2026-12-03/04. All
@@ -238,6 +244,7 @@ async function runTests() {
         stderr: "pipe",
         env: {
           ...process.env,
+          PATH: `${TEST_BIN}${delimiter}${process.env.PATH ?? ""}`,
           [SHARED_PG_URL_ENV]: shared.adminUrl,
           TMPDIR: fileTmp,
         },
