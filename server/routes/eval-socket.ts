@@ -28,7 +28,7 @@
 import { logDetail } from "../log-line";
 import type { Hono } from "hono";
 import { createBunWebSocket } from "hono/bun";
-import type { WSContext } from "hono/ws";
+import type { WSContext, WSMessageEvent } from "hono/ws";
 import { nanoid } from "nanoid";
 
 import { evalClientMessageSchema } from "../../shared/contracts/eval-protocol";
@@ -950,7 +950,7 @@ export const registerEvalSocketRoute = (app: Hono): typeof websocket => {
           console.info("[eval-ws] connection opened", { socketId, gameId });
         },
 
-        onMessage(event: MessageEvent, ws: WSContext) {
+        onMessage(event: WSMessageEvent, ws: WSContext) {
           const socketId = getSocketIdForContext(ws);
           if (!socketId) {
             console.warn("[eval-ws] message from unknown socket");

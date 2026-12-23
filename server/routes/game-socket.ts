@@ -2,7 +2,7 @@ import { logDetail, logLine } from "../log-line";
 import type { Hono, MiddlewareHandler, Context } from "hono";
 import { createBunWebSocket } from "hono/bun";
 import { createWsOriginCheck } from "../ws-origin";
-import type { WSContext } from "hono/ws";
+import type { WSContext, WSMessageEvent } from "hono/ws";
 import {
   applyPlayerMove,
   getSerializedState,
@@ -3028,7 +3028,7 @@ export const registerGameSocketRoute = (app: Hono) => {
             void initializeBotGameOnStart(sessionId);
           }
         },
-        onMessage(event: MessageEvent, ws: WSContext) {
+        onMessage(event: WSMessageEvent, ws: WSContext) {
           const entry = getEntryForContext(ws);
           if (!entry) {
             console.warn("[ws] received message for unknown socket");
@@ -3164,7 +3164,7 @@ export const registerGameSocketRoute = (app: Hono) => {
           const games = listMatchmakingGames();
           ws.send(JSON.stringify({ type: "games", games }));
         },
-        onMessage(event: MessageEvent, ws: WSContext) {
+        onMessage(event: WSMessageEvent, ws: WSContext) {
           // Handle ping messages to keep connection alive
           const raw = event.data as string | ArrayBuffer;
           if (typeof raw === "string") {
@@ -3210,7 +3210,7 @@ export const registerGameSocketRoute = (app: Hono) => {
           });
           ws.send(snapshotMsg);
         },
-        onMessage(event: MessageEvent, ws: WSContext) {
+        onMessage(event: WSMessageEvent, ws: WSContext) {
           // Handle ping messages to keep connection alive
           const raw = event.data as string | ArrayBuffer;
           if (typeof raw === "string") {

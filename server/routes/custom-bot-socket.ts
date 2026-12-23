@@ -17,7 +17,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { logLine } from "../log-line";
 import type { Hono } from "hono";
 import { createBunWebSocket } from "hono/bun";
-import type { WSContext } from "hono/ws";
+import type { WSContext, WSMessageEvent } from "hono/ws";
 
 import {
   CUSTOM_BOT_PROTOCOL_VERSION,
@@ -1980,7 +1980,7 @@ export const registerCustomBotSocketRoute = (app: Hono): typeof websocket => {
           console.info("[custom-bot-ws] connection opened");
         },
 
-        onMessage(event: MessageEvent, ws: WSContext) {
+        onMessage(event: WSMessageEvent, ws: WSContext) {
           const socket = getSocketForContext(ws);
           if (!socket) {
             console.warn("[custom-bot-ws] message from unknown socket");
