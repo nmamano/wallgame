@@ -50,7 +50,7 @@ import {
   renderTable,
   writeSentences,
 } from "./sentences";
-import { checkSeen, ENGINE_ONLY_REASON } from "./vision";
+import { checkSeen, claimOf, ENGINE_ONLY_REASON, engineOnly } from "./vision";
 
 /*
  * Standard has two hunts: P1's cat to P2's mouse (walk1), P2's cat to P1's
@@ -1303,6 +1303,29 @@ describe("checkSeen (the image check)", () => {
     expect(asks({ w1: [9, 7], w2: [7, 9], mouseRan: true })).toContain(
       "also dodge",
     );
+  });
+
+  test("cycle 18: a classic cat within reach of its home that does not go there is asked about (y-SIW5_a ply 18, VR1 B1)", () => {
+    /** One classic blunder by P1: its cat's walk home, then P2's. */
+    const claim = (w1: [number, number], w2: [number, number]) => {
+      const game = gameOf([{ w1, w2, wc: [0.99, 0.4], walls: [">a5"] }]);
+      game.game.variant = "classic";
+      for (const h of game.plies[0].hunts)
+        h.target = { player: h.hunter.player, type: "home" };
+      const labels = labelGame(game);
+      const [l] = labels.plies;
+      expect(["blunder", "turn"]).toContain(l.label);
+      expect(l.tags).not.toContain("huh");
+      const s = { facts: game, labels, sentences: null, seen: null };
+      return { skipped: engineOnly(l), text: claimOf(s, 0) };
+    };
+    const missed = claim([2, 1], [2, 4]);
+    expect(missed.skipped).toBe(false);
+    expect(missed.text).toContain(
+      "the mover's cat close enough to arrive on this turn (2), and it does not go there",
+    );
+    // One step farther, nothing shows.
+    expect(claim([3, 1], [5, 7]).skipped).toBe(true);
   });
 
   test("cycle 18: walls that lengthen both walks the same show no fault (lab-2026-12-12-10 ply 7: 8 -> 12 for both)", () => {

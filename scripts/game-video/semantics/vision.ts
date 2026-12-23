@@ -18,7 +18,7 @@
  * NOT ASKED (cycle 18, 2026-12-23): a blunder or a turn that only the engine
  * knows (engineOnly) is not seen, and code says so with ENGINE_ONLY_REASON.
  * The prompt already told the model that the board shows nothing, and 32 of
- * 1,936 such answers still came back "seen" (26 rankings, 11-29 to 12-22).
+ * 1,935 such answers still came back "seen" (26 rankings, 11-29 to 12-22).
  * No answer is stored between runs: a scan writes all its marks new, so a
  * file has the old answers or the new ones, never both.
  */
@@ -120,7 +120,9 @@ const ENGINE_TAGS: ReadonlySet<Tag> = new Set<Tag>([
  * What the board shows of a mistake that has only engine tags. Measured
  * 2026-12-23 on 1,979 such moves of 26 rankings: 15 left a cat within reach
  * (the next move ended 13 of the games), 27 made the counters worse for the
- * mover, 1 destroyed the other side, and 1,936 had nothing.
+ * mover, 1 destroyed the other side, 1 did not go to a home within reach
+ * (y-SIW5_a 18, classic; the huh tag has this for a mouse only; VR1 B1), and
+ * 1,935 had nothing.
  */
 const boardFaults = (l: PlyLabel): string[] => {
   const other: PlayerId = l.mover === 1 ? 2 : 1;
@@ -129,6 +131,16 @@ const boardFaults = (l: PlyLabel): string[] => {
   const texts: string[] = [];
   const [mineWas, mineNow] = [was[l.mover], now[l.mover]];
   const [theirWas, theirNow] = [was[other], now[other]];
+  if (
+    mineWas !== null &&
+    mineNow !== null &&
+    mineWas > 0 &&
+    mineWas <= THREAT_WALK &&
+    mineNow > 0
+  )
+    texts.push(
+      `the mover's cat close enough to arrive on this turn (${mineWas}), and it does not go there`,
+    );
   if (theirWas !== null && theirNow !== null) {
     if (theirWas <= THREAT_WALK && theirNow > 0 && theirNow <= THREAT_WALK)
       texts.push(
