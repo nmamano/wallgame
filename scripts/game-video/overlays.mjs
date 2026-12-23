@@ -1255,7 +1255,9 @@ export const OVERLAYS = {
     A man with his hands on his head, shocked, for a move that destroys
     the other side (Nil, 2026-11-01, via Wall Game PM, with gs-laugh-cry:
     "save them for occasions like this like when you get destroyed by a
-    move"). 0-1.0 s: he leaves the frame after it. Its track is silent, so
+    move"). 0-0.93 s: after it he walks out of the source's picture, whose
+    edge cuts his face, and a clip holds its last frame until it closes
+    (vet of v-2026-11-04-2; board task 9e43a155). Its track is silent, so
     the event names its sound. The source's file name is not used on any
     surface (Wall Game PM, 2026-11-01).
   */
@@ -1263,21 +1265,21 @@ export const OVERLAYS = {
     form: "clip",
     draw: "sequence",
     text: "none",
-    seconds: 1,
+    seconds: 28 / 30,
     pawn: true,
     tail: false,
     size: { w: 0.4, h: 0.225 },
     small: { w: 0.34, h: 0.191 },
     places: ["board"],
     sequence: {
-      dir: "gs-hands-on-head",
+      dir: "gs-hands-on-head-2",
       fps: 30,
-      frames: 30,
+      frames: 28,
       sha256:
-        "7ef8ba0454ff8ce332dd3cfbfd901dd3b51c55c21fd8cdd0578c253154f67cfc",
+        "67b8f0b5a01161e1877eb51fc8be1d9d9ca102670a439a74e6498792ea5dfdba",
     },
     source:
-      "Nil's clip, 2026-11-01: a man with his hands on his head, on green (origin not known), 0-1.0 s; its track is silent",
+      "Nil's clip, 2026-11-01: a man with his hands on his head, on green (origin not known), 0-0.93 s; its track is silent",
     claim: "MEDIUM: a clip of unknown origin",
     likeness: "HIGH: a real person's face",
     nilOk:
