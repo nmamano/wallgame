@@ -1057,11 +1057,16 @@ export const photoFinish = (e: Ending): boolean =>
  * 2026-12-17/18). Measured 2026-12-20 against the Director's by-eye calls
  * on 24 held or picked games of 12-16..12-19: race 11 of 12 called, none
  * extra; save-then-hunt 4 of 4 called, 1 extra (_8bwMUXL, called a
- * fortress); own-wall is the Director's own rule and fires on most traps.
+ * fortress).
  * The TIG line ("saves, then the cat gets in anyway") is not named: no
  * count of saves and threats matched the calls (1 of 5).
+ * Own-wall ("bro trapped himself") is not named either (cycle 18, Wall Game
+ * PM, 2026-12-23): 87% of 587 stored traps open when the loser's walls are
+ * taken off, so own walls are part of most traps. On held-out videos the old
+ * mark found 7 of 9 own-wall stories and also fired on 24 of 34 other traps;
+ * the narrowest rule found 5 and fired on 15. The wall count stays.
  */
-export type StoryFamily = "race" | "own-wall" | "save-then-hunt";
+export type StoryFamily = "race" | "save-then-hunt";
 
 /** Save-then-hunt: the save starts at this walk or less (kMg: 1 -> 11). */
 export const SAVE_HUNT_FROM = 3;
@@ -1071,8 +1076,8 @@ export const SAVE_HUNT_RISE = 6;
 export interface StorySkeleton {
   /**
    * The walls on the four sides of the caught mouse's cell, by who built
-   * them. The own-wall family (lab-2026-12-10-10: the loser's wall and the
-   * winner's one wall; lab-2026-12-16-13: the loser's two). For a walk-in
+   * them (lab-2026-12-10-10: the loser's wall and the winner's one wall;
+   * lab-2026-12-16-13: the loser's two). A count, no family. For a walk-in
    * after a held trap, the cell where the mouse stood when the trap closed
    * (the Director, 2026-12-17, lab-2026-12-17-31: a3, not the cat's a4).
    */
@@ -1088,9 +1093,6 @@ export interface StorySkeleton {
    * The C84 families, INFO for the Director's twin check:
    * - race: loserRaced, whatever the capture kind (lab-2026-12-17-09, a
    *   trap, was called race on 2026-12-18);
-   * - own-wall: a trap ending (or a walk-in after a held trap) where the
-   *   loser's walls on the cell are 1 or more and at least the winner's
-   *   (the Director, 2026-12-17);
    * - save-then-hunt: no photo finish, and the winner once saved its own
    *   mouse from SAVE_HUNT_FROM or less by SAVE_HUNT_RISE or more with a
    *   save or a punish (kMgQlvpa 11: 1 -> 11; 6rF9uQVH 12: 2 -> 14).
@@ -1147,8 +1149,6 @@ export const storySkeleton = (
     photoFinish(e) &&
     lastLoserMove !== undefined &&
     !/[>^]/.test(lastLoserMove);
-  const trapEnding =
-    e.kind === "run-trap" || e.kind === "start-trap" || heldWalkIn;
   const bigSave = labels.plies.some(
     (l) =>
       l.mover === winner &&
@@ -1159,11 +1159,6 @@ export const storySkeleton = (
   );
   const families: StoryFamily[] = [
     ...(loserRaced ? (["race"] as const) : []),
-    ...(trapEnding &&
-    sealWalls.loser >= 1 &&
-    sealWalls.loser >= sealWalls.winner
-      ? (["own-wall"] as const)
-      : []),
     ...(!photoFinish(e) && bigSave ? (["save-then-hunt"] as const) : []),
   ];
   return { sealWalls, loserRaced, families };

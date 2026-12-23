@@ -50,7 +50,7 @@ import {
   renderTable,
   writeSentences,
 } from "./sentences";
-import { checkSeen } from "./vision";
+import { checkSeen, ENGINE_ONLY_REASON } from "./vision";
 
 /*
  * Standard has two hunts: P1's cat to P2's mouse (walk1), P2's cat to P1's
@@ -1205,6 +1205,113 @@ describe("checkSeen (the image check)", () => {
     expect(run([0.5, 0.6])).toEqual({ label: "detour", seen: true });
     expect(run([0.7, 0.4])).toEqual({ label: "blunder", seen: false });
   });
+
+  /** checkSeen with a model that says "seen" to every ply it is asked about. */
+  const checked = (specs: PlySpec[]) => {
+    const game = gameOf(specs);
+    const labels = labelGame(game);
+    const prompts: string[] = [];
+    const seen = checkSeen(
+      { facts: game, labels, sentences: null, seen: null },
+      "/tmp/tiles",
+      (input) => {
+        prompts.push(input);
+        return {
+          plies: labels.plies.map((l) => ({
+            ply: l.ply,
+            seen: true,
+            reason: "yes",
+          })),
+          costUsd: 0,
+        };
+      },
+    );
+    return { labels: labels.plies.map((l) => l.label), prompts, seen };
+  };
+
+  test("cycle 18: only engine-only blunders and turns: no model call, none seen (xp1Hodcy 2-5: cat steps, 'nothing on the board, as expected' came back seen)", () => {
+    const r = checked([
+      { w1: [9, 7], w2: [9, 9], wc: [0.6, 0.2] },
+      { w1: [7, 7], w2: [9, 7], wc: [0.8, 0.3] },
+    ]);
+    expect(r.labels).toEqual(["blunder", "turn"]);
+    expect(r.prompts).toEqual([]);
+    expect(r.seen).toEqual([
+      { ply: 0, seen: false, reason: ENGINE_ONLY_REASON },
+      { ply: 1, seen: false, reason: ENGINE_ONLY_REASON },
+    ]);
+  });
+
+  test("cycle 18: the other moments of the game are asked about, and the result stays in ply order", () => {
+    const r = checked([
+      { w1: [9, 7], w2: [9, 9], wc: [0.6, 0.3] },
+      { w1: [7, 7], w2: [9, 7], wc: [0.7, 0.7] },
+      {
+        w1: [7, 7],
+        w2: [7, 7],
+        wc: [0.3, 0.3],
+        walls: [">f4", "^g3"],
+        room: [42, 20],
+      },
+    ]);
+    expect(r.labels).toEqual(["blunder", "quiet", "box-in"]);
+    expect(r.prompts).toHaveLength(1);
+    expect(r.prompts[0]).toContain("ply 2: tiles");
+    expect(r.prompts[0]).not.toContain("ply 0: tiles");
+    expect(r.seen).toEqual([
+      { ply: 0, seen: false, reason: ENGINE_ONLY_REASON },
+      { ply: 2, seen: true, reason: "yes" },
+    ]);
+  });
+
+  test("cycle 18: a blunder is asked about when the board shows something, with that text", () => {
+    /** The one prompt about ply 0, which must be a blunder. */
+    const asks = (spec: PlySpec) => {
+      const r = checked([{ wc: [0.6, 0.2], ...spec }]);
+      expect(r.labels).toEqual(["blunder"]);
+      expect(r.prompts).toHaveLength(1);
+      expect(r.seen).toEqual([{ ply: 0, seen: true, reason: "yes" }]);
+      return r.prompts[0];
+    };
+    // The cat 2 from the mouse, and the move leaves it there
+    // (lab-2026-12-14-18 ply 28: the next move is the capture).
+    expect(asks({ w1: [6, 4], w2: [2, 2] })).toContain(
+      "before the move (2) and still after it (2): the move does not stop it",
+    );
+    // The mover's own step makes its walk longer (lab-2026-12-18-25 ply 8).
+    expect(asks({ w1: [6, 7], w2: [7, 7] })).toContain(
+      "its own steps 6 to 7, the other side's 7 to 7",
+    );
+    // The mover's mouse goes nearer to the cat (rrphYcaQ ply 4).
+    expect(asks({ w1: [8, 8], w2: [7, 5], mouseRan: true })).toContain(
+      "its own steps 8 to 8, the other side's 7 to 5",
+    );
+    // Walls that destroy the other side (lab-2026-12-09-13 ply 15).
+    expect(
+      asks({ w1: [11, 11], w2: [5, 15], walls: [">f5", ">f3"] }),
+    ).toContain("the new walls in the cat's way, the counter jumping up");
+    // A box-in under the blunder keeps its own text.
+    expect(
+      asks({
+        w1: [9, 9],
+        w2: [9, 9],
+        walls: [">f4", "^g3"],
+        room: [42, 20],
+      }),
+    ).toContain("the new walls next to the mouse close off");
+    // A dodge is a board beat with no text yet: still asked.
+    expect(asks({ w1: [9, 7], w2: [7, 9], mouseRan: true })).toContain(
+      "also dodge",
+    );
+  });
+
+  test("cycle 18: walls that lengthen both walks the same show no fault (lab-2026-12-12-10 ply 7: 8 -> 12 for both)", () => {
+    const r = checked([
+      { w1: [8, 12], w2: [8, 12], wc: [0.6, 0.3], walls: [">a4", "^f2"] },
+    ]);
+    expect(r.labels).toEqual(["blunder"]);
+    expect(r.prompts).toEqual([]);
+  });
 });
 
 describe("CASES from C16 on: what a move means (2026-11-01)", () => {
@@ -1886,7 +1993,7 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
       "Pick marks: no rule fails; ending: start-catch at b3, photo finish (the loser's walk 1); the loser races at the end (no wall); C84 family: race; puzzle: ply 38 passes (C87)",
     );
     expect(pickMarkLine(marksOf("KqbeyXIF"))).toBe(
-      "Pick marks: no rule fails; ending: run-trap at h3; walls on the caught mouse's cell: the loser's 1, the winner's 0; C84 family: own-wall; puzzle: none passes (C87)",
+      "Pick marks: no rule fails; ending: run-trap at h3; walls on the caught mouse's cell: the loser's 1, the winner's 0; puzzle: none passes (C87)",
     );
   });
 
@@ -2345,19 +2452,19 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
     });
   });
 
-  test("the own-wall family: lab-2026-12-10-10, the loser's wall and the winner's one wall on the mouse's cell", () => {
+  test("the wall count: lab-2026-12-10-10, the loser's wall and the winner's one wall on the mouse's cell", () => {
     expect(skeletonOf("lab-2026-12-10-10")).toEqual({
       sealWalls: { loser: 1, winner: 1 },
       loserRaced: true,
-      families: ["race", "own-wall"],
+      families: ["race"],
     });
   });
 
-  test("the own-wall family: lab-2026-12-16-13, the loser's >g2 and ^g1 round its mouse at g2, no photo finish", () => {
+  test("the wall count: lab-2026-12-16-13, the loser's >g2 and ^g1 round its mouse at g2; own walls name no family (cycle 18)", () => {
     expect(skeletonOf("lab-2026-12-16-13")).toEqual({
       sealWalls: { loser: 2, winner: 0 },
       loserRaced: false,
-      families: ["own-wall"],
+      families: [],
     });
   });
 
@@ -2385,25 +2492,19 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
 
   test("cycle 17: save-then-hunt, the kMg shape: kMgQlvpa 11 (1 -> 11) and 6rF9uQVH 12 (2 -> 14), then the saver's cat wins (the Director, 2026-12-18)", () => {
     expect(skeletonOf("kMgQlvpa")?.families).toEqual(["save-then-hunt"]);
-    expect(skeletonOf("6rF9uQVH")?.families).toEqual([
-      "own-wall",
-      "save-then-hunt",
-    ]);
+    expect(skeletonOf("6rF9uQVH")?.families).toEqual(["save-then-hunt"]);
   });
 
-  test("cycle 17: a walk-in after a held trap counts its walls on the cell where the mouse stood when the trap closed (lab-2026-12-17-31: a3, red's ^a2), and is a trap ending for own-wall", () => {
+  test("cycle 17: a walk-in after a held trap counts its walls on the cell where the mouse stood when the trap closed (lab-2026-12-17-31: a3, red's ^a2)", () => {
     expect(skeletonOf("lab-2026-12-17-31")).toEqual({
       sealWalls: { loser: 1, winner: 0 },
       loserRaced: false,
-      families: ["own-wall"],
+      families: [],
     });
   });
 
   test("cycle 17: race is a photo finish where the loser races, on a trap ending too (lab-2026-12-17-09, the Director 2026-12-18)", () => {
-    expect(skeletonOf("lab-2026-12-17-09")?.families).toEqual([
-      "race",
-      "own-wall",
-    ]);
+    expect(skeletonOf("lab-2026-12-17-09")?.families).toEqual(["race"]);
   });
 
   test("no capture, no skeleton (a resignation)", () => {

@@ -14,10 +14,23 @@
  * run in the tiles folder. For each labelled ply it reads the two tiles and
  * answers seen (true or false) with a short reason. Code never changes a
  * label from it: `seen` is a mark, and the Director prefers seen moments.
+ *
+ * NOT ASKED (cycle 18, 2026-12-23): a blunder or a turn that only the engine
+ * knows (engineOnly) is not seen, and code says so with ENGINE_ONLY_REASON.
+ * The prompt already told the model that the board shows nothing, and 32 of
+ * 1,936 such answers still came back "seen" (26 rankings, 11-29 to 12-22).
+ * No answer is stored between runs: a scan writes all its marks new, so a
+ * file has the old answers or the new ones, never both.
  */
 import type { PlayerId } from "../../../shared/domain/game-types";
 import { boxedRoom } from "./facts";
-import { countersShow, isMoment } from "./labels";
+import {
+  countersShow,
+  isMoment,
+  THREAT_WALK,
+  type PlyLabel,
+  type Tag,
+} from "./labels";
 import { MODEL, seatColorsOf, type GameSemantics } from "./sentences";
 
 export interface PlySeen {
@@ -93,6 +106,68 @@ const VISIBLE: Partial<Record<string, string>> = {
   huh: "the odd move: a cat that can reach the mouse and does not, a cat that walks away from the mouse it chases, a mouse left in or stepping into the cat's reach, or a player's cat standing on that player's own mouse",
 };
 
+/** The tags that are only the engine's word. Any other tag is asked about. */
+const ENGINE_TAGS: ReadonlySet<Tag> = new Set<Tag>([
+  "blunder",
+  "turn",
+  "missed-wall",
+  "missed-punish",
+  "kept-gain",
+  "engine-losing",
+]);
+
+/**
+ * What the board shows of a mistake that has only engine tags. Measured
+ * 2026-12-23 on 1,979 such moves of 26 rankings: 15 left a cat within reach
+ * (the next move ended 13 of the games), 27 made the counters worse for the
+ * mover, 1 destroyed the other side, and 1,936 had nothing.
+ */
+const boardFaults = (l: PlyLabel): string[] => {
+  const other: PlayerId = l.mover === 1 ? 2 : 1;
+  const was = l.race.before.walks;
+  const now = l.race.after.walks;
+  const texts: string[] = [];
+  const [mineWas, mineNow] = [was[l.mover], now[l.mover]];
+  const [theirWas, theirNow] = [was[other], now[other]];
+  if (theirWas !== null && theirNow !== null) {
+    if (theirWas <= THREAT_WALK && theirNow > 0 && theirNow <= THREAT_WALK)
+      texts.push(
+        `the other side's cat close enough to arrive on its next turn, before the move (${theirWas}) and still after it (${theirNow}): the move does not stop it`,
+      );
+    if (
+      mineWas !== null &&
+      mineNow !== null &&
+      theirNow - theirWas < mineNow - mineWas
+    )
+      texts.push(
+        `the counters getting worse for the side that moves: its own steps ${mineWas} to ${mineNow}, the other side's ${theirWas} to ${theirNow}`,
+      );
+  }
+  if (l.destroys)
+    texts.push("the new walls in the cat's way, the counter jumping up");
+  if (l.missedPunishShown)
+    texts.push("the mover's cat next to an animal that it does not take");
+  return texts;
+};
+
+/** What a viewer should see of a labelled ply; empty when nothing shows. */
+const visibleOf = (l: PlyLabel): string[] => {
+  const texts = l.tags.flatMap((t) => VISIBLE[t] ?? []);
+  return texts.length === 0 && l.tags.every((t) => ENGINE_TAGS.has(t))
+    ? boardFaults(l)
+    : texts;
+};
+
+/** A blunder or a turn that no picture shows: only the engine says it. */
+export const engineOnly = (l: PlyLabel): boolean =>
+  (l.label === "blunder" || l.label === "turn") &&
+  l.tags.every((t) => ENGINE_TAGS.has(t)) &&
+  visibleOf(l).length === 0;
+
+/** The reason of a ply that code decides (engineOnly), with no model call. */
+export const ENGINE_ONLY_REASON =
+  "nothing on the board: only the engine says it (not asked)";
+
 /** The claims of one labelled ply, in words a picture can be checked on. */
 export const claimOf = (s: GameSemantics, ply: number): string => {
   const f = s.facts.plies[ply];
@@ -131,7 +206,7 @@ export const claimOf = (s: GameSemantics, ply: number): string => {
     );
   }
   lines.push(
-    `what a viewer should see: ${l.tags.flatMap((t) => VISIBLE[t] ?? []).join("; ") || "nothing on the board: only the engine says it"}`,
+    `what a viewer should see: ${visibleOf(l).join("; ") || "nothing on the board: only the engine says it"}`,
   );
   return lines.join("\n");
 };
@@ -210,25 +285,31 @@ export const askVision = (
 };
 
 /**
- * The seen mark of every labelled (not quiet) ply. A ply the model left
- * out is not seen, with that as its reason. A move whose counters flip the
- * lead, or turn a tie into the mover's lead, is seen whatever the model says
- * (Director, 2026-10-31, C36 D: the viewer reads the counters), unless
- * the label calls the move a mistake.
+ * The seen mark of every labelled (not quiet) ply. An engineOnly ply is not
+ * seen and is not asked about; with no other ply there is no model call. A
+ * ply the model left out is not seen, with that as its reason. A move whose
+ * counters flip the lead, or turn a tie into the mover's lead, is seen
+ * whatever the model says (Director, 2026-10-31, C36 D: the viewer reads the
+ * counters), unless the label calls the move a mistake.
  */
 export const checkSeen = (
   s: GameSemantics,
   tilesDir: string,
   ask: typeof askVision = askVision,
 ): PlySeen[] => {
-  const plies = s.labels.plies.filter(isMoment).map((l) => l.ply);
-  if (plies.length === 0) return [];
-  const { plies: answers, costUsd } = ask(prompt(s, plies), tilesDir);
+  const moments = s.labels.plies.filter(isMoment);
+  const plies = moments.filter((l) => !engineOnly(l)).map((l) => l.ply);
+  const { plies: answers, costUsd } =
+    plies.length === 0
+      ? { plies: [], costUsd: 0 }
+      : ask(prompt(s, plies), tilesDir);
   console.error(
-    `vision call: $${costUsd.toFixed(2)} for ${plies.length} plies`,
+    `vision ${plies.length === 0 ? "not called" : "call"}: $${costUsd.toFixed(2)} for ${plies.length} plies, ${moments.length - plies.length} engine-only not asked`,
   );
   const byPly = new Map(answers.map((a) => [a.ply, a]));
-  return plies.map((ply) => {
+  return moments.map((l) => {
+    const { ply } = l;
+    if (engineOnly(l)) return { ply, seen: false, reason: ENGINE_ONLY_REASON };
     const answer = byPly.get(ply) ?? {
       ply,
       seen: false,
@@ -236,7 +317,6 @@ export const checkSeen = (
     };
     // Not for a move the label calls a mistake: the counters show its
     // gain, never the mistake (YGlYwnRu ply 2: a blunder that gains 4).
-    const l = s.labels.plies[ply];
     const mistake = ["blunder", "turn", "self-trap"].includes(l.label);
     if (!answer.seen && !mistake && countersShow(l)) {
       return {
