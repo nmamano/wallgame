@@ -143,16 +143,14 @@ const lufsOf = (file) => {
 };
 
 /**
- * Set the raw line `from` to NARRATION_LINE_LUFS and write it to `to`. The
- * limiter that holds the peak takes some loudness back, so the gain is
- * found in a few steps.
+ * Set the raw line `from` to NARRATION_LINE_LUFS and write it to `to`, by
+ * way of `part`. The limiter that holds the peak takes some loudness back,
+ * so the gain is found in a few steps.
  */
 const LEVEL_TRIES = 6;
 const LEVEL_CLOSE = 0.1;
 const LEVEL_MOST_OFF = 0.5;
-const levelLine = (from, to) => {
-  // Beside `from`, in runPhonon's folder, which goes when a line fails.
-  const part = `${from}.part`;
+const levelLine = (from, part, to) => {
   const limit = 10 ** (NARRATION_PEAK_DBFS / 20);
   let gain = NARRATION_LINE_LUFS - lufsOf(from);
   let off = Infinity;
@@ -186,9 +184,13 @@ const levelLine = (from, to) => {
  * (Wall Game PM's and the Warden's rules, 2026-12-22).
  */
 export const runPhonon = (job, { narrator, dir, docker, phononDir }) => {
-  const raw = mkdtempSync(join(dir, ".phonon-"));
-  const name = `wallgame-narrator-${raw.slice(-6)}`;
+  // Ours alone. The container sees only `raw` in it: our own files stay out
+  // of there, as a link it left at their name would send them elsewhere.
+  const work = mkdtempSync(join(dir, ".phonon-"));
+  const raw = join(work, "out");
+  const name = `wallgame-narrator-${work.slice(-6)}`;
   try {
+    mkdirSync(raw);
     chmodSync(raw, 0o777);
     const run = spawnSync(
       docker,
@@ -218,10 +220,10 @@ export const runPhonon = (job, { narrator, dir, docker, phononDir }) => {
       if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
         throw new Error(`the narrator ${narrator} made no file for "${text}"`);
       }
-      levelLine(file, join(dir, `${key}.wav`));
+      levelLine(file, join(work, "part.wav"), join(dir, `${key}.wav`));
     }
   } finally {
-    rmSync(raw, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
   }
 };
 

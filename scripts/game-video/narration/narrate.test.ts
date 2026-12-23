@@ -121,7 +121,13 @@ echo half > "$last"; echo "$last" > ${box.dir}/part; exit 1
     } finally {
       process.env.PATH = path;
     }
-    expect(readFileSync(join(box.dir, "part"), "utf8")).toContain(key);
+    // The half file was made, and not in the folder the container writes to.
+    const part = readFileSync(join(box.dir, "part"), "utf8").trim();
+    const args = readFileSync(join(box.dir, "args"), "utf8");
+    const out = /^(.*):\/out$/m.exec(args)?.[1];
+    expect(out).toStartWith(box.speech);
+    expect(part).toStartWith(box.speech);
+    expect(part).not.toStartWith(`${out}/`);
     expect(readdirSync(box.speech)).toEqual([]);
   });
 
