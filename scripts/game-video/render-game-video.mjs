@@ -231,6 +231,7 @@ import { shownNames } from "./name-mask.mjs";
 import { siteMove } from "./site-move.mjs";
 import { askEdge, stampSpot } from "./stamp-spot.mjs";
 import {
+  cueEnd,
   MASTER_AAC_BITRATE,
   masterFault,
   masterFilters,
@@ -1061,8 +1062,8 @@ const PLANT_SECONDS = 0.8;
 const PLANT_FADE_SECONDS = 0.25;
 const CALLBACK_LAND_SECONDS = 0.6;
 /**
- * A flashback (edl.mjs "flashback", Nil's C39): the move lands for
- * FLASHBACK_LAND_SECONDS; the rewind plays back over
+ * A flashback (edl.mjs "flashback", Nil's C39): the move lands for its
+ * `holdSeconds`, or FLASHBACK_LAND_SECONDS; the rewind plays back over
  * FLASHBACK_REWIND_SECONDS; the past shows the position before the old move
  * FLASHBACK_PAST_BEFORE_SECONDS, then its walls land and hold to
  * FLASHBACK_PAST_SECONDS; the forward plays over FLASHBACK_FORWARD_SECONDS;
@@ -5143,7 +5144,7 @@ const renderStyle = async (styleName) => {
   const cue = (
     sound,
     role,
-    { at = elapsed, event = null, leadIn = 0 } = {},
+    { at = elapsed, event = null, leadIn = 0, cut } = {},
   ) => {
     // A time built from a missing value is NaN, and ffmpeg's mix refuses it
     // with no word on which sound (2026-10-29): stop here and name it.
@@ -5173,6 +5174,7 @@ const renderStyle = async (styleName) => {
       role,
       event,
       ...(sound.ducksOthers ? { ducksOthers: true } : {}),
+      ...(cut === undefined ? {} : { cut }),
     });
   };
   /** For RESULT.timeline: the second each move lands, and each event's span. */
@@ -5230,11 +5232,14 @@ const renderStyle = async (styleName) => {
       end: elapsed,
     });
   /** The cue of an EDL event's own sound, at `at`. */
-  // An event's soundDelay (edl.mjs) starts its sound that much later.
+  // An event's soundDelay (edl.mjs) starts its sound that much later, or
+  // before a lead zoom's landing; its soundSeconds ends its own `sound`, not
+  // an overlay clip's.
   const cueEvent = (sound, ev, at = elapsed) =>
     cue(sound, "event", {
       at: at + (ev.soundDelay ?? 0),
       event: EVENTS.indexOf(ev),
+      cut: sound.name === ev.sound ? ev.soundSeconds : undefined,
     });
   let shakeGeometryVerdict = "not run (no capture shake in this style)";
 
@@ -8355,7 +8360,8 @@ const renderStyle = async (styleName) => {
     const after = ev.toPly + 1;
     // 1. The move lands, as any move, and the counter ticks.
     land(plyIndex);
-    for (let i = 0; i < frames(FLASHBACK_LAND_SECONDS); i += 1) {
+    const landFrames = frames(ev.holdSeconds ?? FLASHBACK_LAND_SECONDS);
+    for (let i = 0; i < landFrames; i += 1) {
       await emit(
         playState(ply, { ...hold, race: raceHud(ply, i / FPS) }),
         1 / FPS,
@@ -9590,9 +9596,11 @@ const renderStyle = async (styleName) => {
       .map((c) => ({
         name: c.name,
         start: c.at + (c.meme ? leadInOf(c.meme) / c.rate : 0),
-        end:
+        end: cueEnd(
+          c,
           c.at +
-          audibleEndSeconds({ file: c.file, gain: c.gain, rate: c.rate }),
+            audibleEndSeconds({ file: c.file, gain: c.gain, rate: c.rate }),
+        ),
       }));
     for (const f of narrationFaults({
       placed: narrationLines,
@@ -9799,7 +9807,7 @@ const renderStyle = async (styleName) => {
     if (first >= 0) {
       heard.push([
         c.at + first / 8000 / c.rate,
-        c.at + (last + 1) / 8000 / c.rate,
+        cueEnd(c, c.at + (last + 1) / 8000 / c.rate),
       ]);
     }
     if (c.meme && first >= 0) {

@@ -24,6 +24,7 @@ import {
   mixGraph,
   soundSeconds,
   withDucks,
+  cueEnd,
   mixIntegrated,
   parseMomentary,
 } from "./mix-loudness.mjs";
@@ -220,6 +221,27 @@ describe("ducking under an overlay clip's own sound (42f09bf8)", () => {
         throw new Error("read a length");
       })[0].duck,
     ).toBeUndefined();
+  });
+
+  test("a cut cue ends early with a fade, and is not ducked after its end", () => {
+    const dundun = at("/m/dundun-1.mp3", 8.8, "dundun-1");
+    const clip = { ...at("/o/audio.wav", 10, "clip-x"), ducksOthers: true };
+    const duckOf = (cue: typeof dundun & { cut?: number }) =>
+      withDucks([cue, clip], () => 5)[0].duck;
+    expect(duckOf(dundun)).toEqual([[10, 13.8]]);
+    expect(duckOf({ ...dundun, cut: 1 })).toBeUndefined();
+    expect(cueEnd({ ...dundun, cut: 1.2 }, 13.9)).toBeCloseTo(10);
+    expect(cueEnd({ ...dundun, cut: 9 }, 13.9)).toBe(13.9);
+    expect(cueEnd(dundun, 13.9)).toBe(13.9);
+    const { chains } = mixGraph({
+      cues: [{ ...dundun, cut: 1.2 }],
+      totalSeconds: 20,
+      music: [],
+    });
+    expect(chains[0]).toBe(
+      "[0:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo," +
+        "atrim=0:1.200,afade=t=out:st=0.950:d=0.25,adelay=8800:all=1,volume=1[a0]",
+    );
   });
 
   test("mixGraph turns a ducked cue down over its spans, ramped", () => {

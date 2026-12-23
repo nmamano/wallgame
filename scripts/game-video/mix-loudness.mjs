@@ -18,10 +18,11 @@ import { spawnSync } from "node:child_process";
 /**
  * @typedef {{ file: string, gain: number, at: number, rate: number,
  *             meme: string | null, ducksOthers?: boolean,
- *             duck?: [number, number][] }} Cue
+ *             duck?: [number, number][], cut?: number }} Cue
  *   `ducksOthers`: an overlay clip's own sound, which the meme sounds still
  *   playing under it make way for (withDucks). `duck`: the spans, in the
- *   video's seconds, where this cue plays DUCK_DB down.
+ *   video's seconds, where this cue plays DUCK_DB down. `cut`: the cue ends
+ *   this many seconds after its start (edl.mjs soundSeconds).
  * @typedef {{ file: string, start: number, endAt: number, bed: number,
  *             volume: number, fadeIn: number, fadeOut: number }} Music
  *   One track's part of the music: the renderer gives one per music cue.
@@ -46,6 +47,15 @@ const FORMAT =
 */
 export const DUCK_DB = -20;
 export const DUCK_RAMP_SECONDS = 0.1;
+/** A cut cue fades out over its last seconds, so it does not stop dead. */
+export const CUT_FADE_SECONDS = 0.25;
+/**
+ * When `cue` ends, in the video's seconds, if its file would end at `end`.
+ * @param {{ at: number, cut?: number }} cue
+ * @param {number} end
+ */
+export const cueEnd = (cue, end) =>
+  cue.cut === undefined ? end : Math.min(end, cue.at + cue.cut);
 
 /**
  * The cues with their `duck` spans: each meme sound that starts before a
@@ -56,7 +66,7 @@ export const DUCK_RAMP_SECONDS = 0.1;
  * @returns {Cue[]}
  */
 export const withDucks = (cues, secondsOf) => {
-  const endOf = (c) => c.at + secondsOf(c.file) / c.rate;
+  const endOf = (c) => cueEnd(c, c.at + secondsOf(c.file) / c.rate);
   const voices = cues.filter((c) => c.ducksOthers);
   return cues.map((c) => {
     if (c.meme === null || c.ducksOthers) return c;
@@ -141,6 +151,9 @@ export const mixGraph = ({ cues, totalSeconds, music, narration }) => {
       (e.rate === 1
         ? ""
         : `asetrate=${Math.round(44100 * e.rate)},aresample=44100,`) +
+      (e.cut === undefined
+        ? ""
+        : `atrim=0:${e.cut.toFixed(3)},afade=t=out:st=${(e.cut - CUT_FADE_SECONDS).toFixed(3)}:d=${CUT_FADE_SECONDS},`) +
       `adelay=${Math.round(Math.max(0, e.at) * 1000)}:all=1,volume=${e.gain}` +
       // After adelay, t is the video's time: the duck spans are in it.
       (e.duck?.length ? `,volume='${duckExpression(e.duck)}':eval=frame` : "") +

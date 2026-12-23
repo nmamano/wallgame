@@ -190,7 +190,14 @@
  *            EDL_LIMITS.soundDelaySeconds; not on a knock) starts it that
  *            much later, the event's picture unchanged (Wall Game Director,
  *            2026-12-20: 6rF9's tremolo-1 to swell as the next move lands;
- *            34's oof-2 0.5 s after chomp-1).
+ *            34's oof-2 0.5 s after chomp-1). On a lead zoom it may be
+ *            negative (EDL_LIMITS.soundEarlySeconds): the sound starts that
+ *            much before the landing, so a sound with a quiet start is loud
+ *            on it (Wall Game Director, 2026-12-23: gulp-1).
+ *            `soundSeconds` (optional, EDL_LIMITS.soundSeconds; not on a
+ *            knock or a flashback) ends the event's sound that long after
+ *            its start, with a short fade (Wall Game Director, 2026-12-23:
+ *            clang-1 rings 2.7 s at full level, over the laugh after it).
  *     zoom    the camera punches in to fit every cell and wall in `frame`
  *             (at most `scale`), holds for `holdSeconds`, and lets go.
  *             A window that would cut a pawn grows (down to 1.0) or
@@ -309,7 +316,10 @@
  *     flashback  the board goes back in time to the move that built
  *             `wall` (Nil, 2026-11-01, C39: "you need to show clearly
  *             that you are showing the past"). `toPly` is the ply that
- *             placed it, before this one. The move lands; REWIND: a VHS
+ *             placed it, before this one. The move lands and holds
+ *             `holdSeconds` (optional; default 0.6), so the viewer sees
+ *             what the wall stops (Wall Game Director, 2026-12-23: a cat
+ *             right next to the mouse); REWIND: a VHS
  *             look, "<< REWIND", `sound` (a rewind whir), the board plays
  *             back to the position before toPly, turning sepia; THE PAST:
  *             "MOVE <n>" (n as in the site's move list, where a move is a
@@ -746,7 +756,7 @@ const KIND_FIELDS = {
   ],
   explain: ["hunter", "label", "expect", "callback", "buildUp"],
   plant: ["wall"],
-  flashback: ["toPly", "wall", "forwardSound", "nowSound"],
+  flashback: ["toPly", "wall", "holdSeconds", "forwardSound", "nowSound"],
   knock: ["wall"],
 };
 /** The family of the sounds a knock plays, and only a knock (C31/C32). */
@@ -821,6 +831,11 @@ export const EDL_LIMITS = {
   overlaySeconds: [0.6, 4],
   /** An event's soundDelay: how late its sound starts. */
   soundDelaySeconds: [0.05, 3],
+  /** A lead zoom's soundDelay before the landing: inside its push. */
+  soundEarlySeconds: [-0.5, -0.05],
+  flashbackHoldSeconds: [0.6, 2],
+  /** An event's soundSeconds: how long its sound plays. */
+  soundSeconds: [0.4, 5],
   /** A fast-forward's overlay must be on screen this long to be read. */
   overlayFastSeconds: 1,
   events: 40,
@@ -1522,7 +1537,14 @@ export const validateEdl = (raw) => {
       }
       unknown(
         ev,
-        ["ply", "kind", "sound", "soundDelay", ...KIND_FIELDS[ev.kind]],
+        [
+          "ply",
+          "kind",
+          "sound",
+          "soundDelay",
+          "soundSeconds",
+          ...KIND_FIELDS[ev.kind],
+        ],
         where,
       );
       if (!isPly(ev.ply)) fail(`${where}: ply must be a 0-based ply`);
@@ -1563,9 +1585,29 @@ export const validateEdl = (raw) => {
           fail(
             `${where}: a knock's sound keeps time with the cat's taps: no soundDelay`,
           );
-        } else if (!isNumberIn(ev.soundDelay, EDL_LIMITS.soundDelaySeconds)) {
+        } else if (
+          !isNumberIn(ev.soundDelay, EDL_LIMITS.soundDelaySeconds) &&
+          !(
+            ev.kind === "zoom" &&
+            ev.lead === true &&
+            isNumberIn(ev.soundDelay, EDL_LIMITS.soundEarlySeconds)
+          )
+        ) {
           fail(
-            `${where}: soundDelay must be ${EDL_LIMITS.soundDelaySeconds.join("..")} seconds`,
+            `${where}: soundDelay must be ${EDL_LIMITS.soundDelaySeconds.join("..")} seconds (on a lead zoom also ${EDL_LIMITS.soundEarlySeconds.join("..")}: before the landing)`,
+          );
+        }
+      }
+      if (ev.soundSeconds !== undefined) {
+        if (ev.sound === undefined) {
+          fail(`${where}: soundSeconds needs a sound`);
+        } else if (ev.kind === "knock" || ev.kind === "flashback") {
+          fail(
+            `${where}: a ${ev.kind}'s sound keeps time with its picture: no soundSeconds`,
+          );
+        } else if (!isNumberIn(ev.soundSeconds, EDL_LIMITS.soundSeconds)) {
+          fail(
+            `${where}: soundSeconds must be ${EDL_LIMITS.soundSeconds.join("..")}`,
           );
         }
       }
@@ -1764,6 +1806,14 @@ export const validateEdl = (raw) => {
       if (ev.kind === "flashback") {
         if (!isPly(ev.toPly) || !(ev.toPly < ev.ply)) {
           fail(`${where}: toPly must be a ply before ${ev.ply}`);
+        }
+        if (
+          ev.holdSeconds !== undefined &&
+          !isNumberIn(ev.holdSeconds, EDL_LIMITS.flashbackHoldSeconds)
+        ) {
+          fail(
+            `${where}: holdSeconds must be ${EDL_LIMITS.flashbackHoldSeconds.join("..")}`,
+          );
         }
         for (const key of ["forwardSound", "nowSound"]) {
           if (ev[key] !== undefined && !(ev[key] in MEME_SOUNDS)) {

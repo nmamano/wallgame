@@ -262,11 +262,61 @@ describe("the moment kinds", () => {
     ).toContain(
       "events[0]: a knock's sound keeps time with the cat's taps: no soundDelay",
     );
-    for (const bad of [0, 3.5, "1"]) {
-      expect(
-        errors({ ply: 3, kind: "sound", sound: "oof-2", soundDelay: bad }),
-      ).toContain(
-        `events[0]: soundDelay must be ${EDL_LIMITS.soundDelaySeconds.join("..")} seconds`,
+    const zoom = (over: object) => ({
+      ply: 3,
+      kind: "zoom",
+      frame: ["g4"],
+      lead: true,
+      sound: "gulp-1",
+      ...over,
+    });
+    const range =
+      "events[0]: soundDelay must be 0.05..3 seconds (on a lead zoom also -0.5..-0.05: before the landing)";
+    // Only a lead zoom shows something before the landing.
+    expect(errors(zoom({ soundDelay: -0.2 }))).toEqual([]);
+    for (const bad of [
+      { ply: 3, kind: "sound", sound: "oof-2", soundDelay: 0 },
+      { ply: 3, kind: "sound", sound: "oof-2", soundDelay: 3.5 },
+      { ply: 3, kind: "sound", sound: "oof-2", soundDelay: "1" },
+      { ply: 3, kind: "sound", sound: "oof-2", soundDelay: -0.2 },
+      zoom({ lead: false, soundDelay: -0.2 }),
+      zoom({ soundDelay: -0.6 }),
+      zoom({ soundDelay: 0 }),
+    ]) {
+      expect(errors(bad)).toContain(range);
+    }
+  });
+
+  test("soundSeconds ends an event's sound: only with a sound, not on a knock or a flashback, within its limits", () => {
+    const rec = {
+      ply: 3,
+      kind: "overlay",
+      form: "cover",
+      asset: "rec-frame",
+      sound: "clang-1",
+    };
+    const errors = (ev: object) =>
+      (validateEdl({ ...base, events: [ev] }).errors ?? []) as string[];
+    expect(
+      accept({ ...base, events: [{ ...rec, soundSeconds: 1.2 }] }).events[0],
+    ).toMatchObject({ soundSeconds: 1.2 });
+    expect("soundSeconds" in accept({ ...base, events: [rec] }).events[0]).toBe(
+      false,
+    );
+    for (const soundSeconds of [0.3, 5.1, "1"]) {
+      expect(errors({ ...rec, soundSeconds })).toContain(
+        "events[0]: soundSeconds must be 0.4..5",
+      );
+    }
+    expect(errors({ ply: 3, kind: "race", soundSeconds: 1 })).toContain(
+      "events[0]: soundSeconds needs a sound",
+    );
+    for (const ev of [
+      { kind: "knock", wall: ">f4", sound: "knock-1" },
+      { kind: "flashback", toPly: 1, wall: "^h4", sound: "rewind-1" },
+    ]) {
+      expect(errors({ ply: 3, ...ev, soundSeconds: 1 })).toContain(
+        `events[0]: a ${ev.kind}'s sound keeps time with its picture: no soundSeconds`,
       );
     }
   });
@@ -661,6 +711,17 @@ describe("checkEdlAgainstGame", () => {
     expect(errorsOf({ ...base, events: [fb({ toPly: 3 })] })).toEqual([
       "events[0]: toPly must be a ply before 3",
     ]);
+    expect(errorsOf({ ...base, events: [fb({ holdSeconds: 0.9 })] })).toEqual(
+      [],
+    );
+    for (const holdSeconds of [0.5, 2.1, "1"]) {
+      expect(errorsOf({ ...base, events: [fb({ holdSeconds })] })).toEqual([
+        "events[0]: holdSeconds must be 0.6..2",
+      ]);
+    }
+    expect("holdSeconds" in accept({ ...base, events: [fb()] }).events[0]).toBe(
+      false,
+    );
     expect(errorsOf({ ...base, events: [fb({ nowSound: "nope-1" })] })).toEqual(
       ['events[0]: nowSound "nope-1" is not known'],
     );
