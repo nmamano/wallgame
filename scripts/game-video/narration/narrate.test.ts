@@ -100,6 +100,44 @@ describe("a Phonon narrator's lines (narrate.mjs)", () => {
     expect(readdirSync(silent.speech)).toEqual([]);
   });
 
+  test("a line that ffmpeg breaks off leaves nothing in the speech cache", () => {
+    const box = fakeDocker(`echo raw > $out/${key}.wav`);
+    // Measures every file as a quiet line, and stops while it writes one.
+    const bin = join(box.dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, "ffmpeg"),
+      `#!/usr/bin/env bash
+for last in "$@"; do :; done
+[ "$last" = - ] && { printf 'Summary:\\n  I: -30.0 LUFS\\n  Threshold' >&2; exit 0; }
+echo half > "$last"; echo "$last" > ${box.dir}/part; exit 1
+`,
+    );
+    chmodSync(join(bin, "ffmpeg"), 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      expect(() => run(box)).toThrow("the level of a line failed");
+    } finally {
+      process.env.PATH = path;
+    }
+    expect(readFileSync(join(box.dir, "part"), "utf8")).toContain(key);
+    expect(readdirSync(box.speech)).toEqual([]);
+  });
+
+  test("phonon.py is the script of the cached lines", () => {
+    // The key has no hash of the script. If this fails: raise the Phonon `v`
+    // in narrationKey when a line sounds different, then set both here.
+    expect(
+      new Bun.CryptoHasher("sha256")
+        .update(readFileSync(join(import.meta.dir, "phonon/phonon.py")))
+        .digest("hex"),
+    ).toBe("801d47445d4fc836502cd2c2adaef618edcc698b3bacd57074c55c80b47b109d");
+    expect(narrationKey({ text: "but it's bro's move." }, "zoey")).toBe(
+      "ee13a0614f44eaf880f6ac73290f7026",
+    );
+  });
+
   test("weights that are not the pinned ones never speak", async () => {
     const box = fakeDocker("exit 0");
     const weights = join(box.dir, "weights");

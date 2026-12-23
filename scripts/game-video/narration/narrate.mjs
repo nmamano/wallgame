@@ -151,7 +151,8 @@ const LEVEL_TRIES = 6;
 const LEVEL_CLOSE = 0.1;
 const LEVEL_MOST_OFF = 0.5;
 const levelLine = (from, to) => {
-  const part = `${to}.part`;
+  // Beside `from`, in runPhonon's folder, which goes when a line fails.
+  const part = `${from}.part`;
   const limit = 10 ** (NARRATION_PEAK_DBFS / 20);
   let gain = NARRATION_LINE_LUFS - lufsOf(from);
   let off = Infinity;
@@ -170,7 +171,6 @@ const levelLine = (from, to) => {
     gain += off;
   }
   if (Math.abs(off) > LEVEL_MOST_OFF) {
-    rmSync(part, { force: true });
     throw new Error(
       `a line stays ${Math.abs(off).toFixed(1)} dB off ${NARRATION_LINE_LUFS} LUFS under the peak limit`,
     );

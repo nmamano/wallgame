@@ -5,7 +5,7 @@
 #
 #   docker build -t wallgame-narrator:1 scripts/game-video/narration/phonon
 #
-# A new image gets a new number, here and in narration.mjs PHONON_IMAGE.
+# A new image gets a new number, here and in narration.mjs PHONON_MODEL.image.
 FROM python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 COPY requirements.txt /requirements.txt
 RUN pip install --no-cache-dir --no-deps --only-binary :all: --require-hashes \

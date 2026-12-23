@@ -182,7 +182,10 @@ const AFTER_GAME_KINDS = ["puzzle-rewind", "end-card", "loop"];
 
 /**
  * The name of a line's WAV file: a hash of the model files, the voice, the
- * level and the line's words and speed.
+ * level and the line's words and speed. The code that speaks and levels a
+ * line (tts.py; phonon.py, narrate.mjs levelLine) is not in it: a change
+ * there that changes the sound raises that voice's `v`, or the lines made
+ * before stay in use.
  * @param {{ text: string, speed?: number }} line
  * @param {string} [narrator] the list's (PHONON_VOICES), none for af_heart
  */
