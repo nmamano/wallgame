@@ -19,7 +19,7 @@
  * strength, then by drop, when picking moments.
  */
 import type { PlayerId, Variant } from "../../../shared/domain/game-types";
-import { minJumpFor, type Hunt } from "../race-replay";
+import { minJumpFor, RISE_WALK, THREAT_WALK, type Hunt } from "../race-replay";
 import { siteMove } from "../site-move.mjs";
 import {
   CAPTURE_REACH,
@@ -141,9 +141,6 @@ export const SHOWN_WALK = 1;
  */
 export const DESTROY_WALK = 10;
 
-/** A cat this close reaches its prey on its next turn (two steps). */
-export const THREAT_WALK = 2;
-
 /**
  * C90: a cat this close to the mouse that steps away is a walk-away huh.
  * Measured 2026-12-05 on 1,387 stored scans: at 4 it fires in 24 games and
@@ -169,8 +166,6 @@ export const SEALED_CHANCE = 0.9;
  * little go around around a single wall", the walk 9 -> 11).
  */
 export const SEAL_SHOWN_WALK = 3;
-/** A save or a self-trap raises a walk by this much at least. */
-export const RISE_WALK = 3;
 /** An escape ends at least this far from the cat. */
 export const ESCAPE_WALK = 4;
 /**

@@ -37,6 +37,7 @@
  * "X Bot" forms. "walk" as a verb also needs its owner ("Guest X's cat
  * walks").
  */
+import { THREAT_WALK } from "../race-replay";
 import type { PlayerId } from "../../../shared/domain/game-types";
 import {
   boxedRoom,
@@ -53,7 +54,6 @@ import {
   type Link,
   type MissedWin,
   type Pace,
-  THREAT_WALK,
 } from "./labels";
 import type { PlySeen } from "./vision";
 import { COVERED_VARIANTS, TRIVIAL_SHARE, type ForcedWin } from "./forced-win";

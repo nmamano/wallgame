@@ -262,6 +262,27 @@ export const minJumpFor = (variant: Variant): number => {
   }
   return 2 * Math.max(...perPawn.values()) + 1;
 };
+/** A cat this close reaches its prey on its next turn (two steps). */
+export const THREAT_WALK = 2;
+/** A save or a self-trap raises a walk by this much at least. */
+export const RISE_WALK = 3;
+/**
+ * Whether the move of `ply` saves its mover from the move before it: that
+ * move's cat stood within THREAT_WALK of its prey, and this one sends it
+ * RISE_WALK steps or more away.
+ */
+export const savesAt = (
+  { movers, distances }: Pick<ReplayedGame, "movers" | "distances">,
+  ply: number,
+): boolean => {
+  if (ply < 1 || movers[ply] === movers[ply - 1]) return false;
+  const hunter = movers[ply - 1];
+  const before = distances[ply][hunter];
+  const after = distances[ply + 1][hunter];
+  if (before === null || after === null) return false;
+  return before <= THREAT_WALK && after - before >= RISE_WALK;
+};
+
 /** The race from `side`: opponent's walk minus own. A missing walk counts 0. */
 export const raceFor = (d: RaceDistances, side: PlayerId): number =>
   (d[other(side)] ?? 0) - (d[side] ?? 0);

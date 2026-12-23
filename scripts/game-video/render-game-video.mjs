@@ -126,6 +126,7 @@ import {
   preyTypeOf,
   raceFromWalks,
   replayDistances,
+  savesAt,
   videoWalk,
   videoWalkDots,
   walksOn,
@@ -6833,8 +6834,28 @@ const renderStyle = async (styleName) => {
       );
     }
   };
+  /**
+   * A picture that opened on a threat's move is about that danger, so it
+   * ends before the save lands (SCRIPT.md); its fade may run into it. The
+   * loading bar has no `seconds`: it stays for its ERROR (vet of
+   * v-2026-11-05-5; board task b380724b).
+   */
+  const dangerOverSave = (plyIndex) => {
+    const live = liveOverlay();
+    if (!live || live.end === null || live.ev.seconds === null) return;
+    if (live.ev.ply !== plyIndex - 1 || !savesAt(REPLAYED, plyIndex)) return;
+    const over = live.end - TEXT_TIMING.overlayFade - elapsed;
+    if (over < 0.5 / FPS) return;
+    fault(
+      "danger-over-save",
+      live.ev.ply,
+      `the ${live.ev.asset} overlay is still up for ${over.toFixed(2)} s after the save on ply ${plyIndex} lands: a danger reaction ends before the save, so give it ${(Math.floor((live.ev.seconds - over) * 20) / 20).toFixed(2)} s at most`,
+      elapsed,
+    );
+  };
   /** The move of `plyIndex` lands on the next frame: its click and its time. */
   const land = (plyIndex) => {
+    dangerOverSave(plyIndex);
     cue(moveClick(plyIndex), "move");
     moveTimes.push({ ply: plyIndex, at: elapsed });
     if (plyIndex === LAST_BOARD - 1) captureLandAt = elapsed;

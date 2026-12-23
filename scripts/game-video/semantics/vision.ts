@@ -22,15 +22,10 @@
  * No answer is stored between runs: a scan writes all its marks new, so a
  * file has the old answers or the new ones, never both.
  */
+import { THREAT_WALK } from "../race-replay";
 import type { PlayerId } from "../../../shared/domain/game-types";
 import { boxedRoom } from "./facts";
-import {
-  countersShow,
-  isMoment,
-  THREAT_WALK,
-  type PlyLabel,
-  type Tag,
-} from "./labels";
+import { countersShow, isMoment, type PlyLabel, type Tag } from "./labels";
 import { MODEL, seatColorsOf, type GameSemantics } from "./sentences";
 
 export interface PlySeen {

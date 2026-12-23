@@ -13,6 +13,7 @@ import {
   huntsFor,
   preyTypeOf,
   replayDistances,
+  savesAt,
   videoWalk,
   videoWalkDots,
 } from "./race-replay";
@@ -215,6 +216,47 @@ describe("preyTypeOf: the one pawn of a seat that the other side hunts", () => {
     // Animal Cycle: player 2's mouse and dog are both hunted.
     const cycle = preyTypeOf("animal-cycle", 2);
     expect("reason" in cycle && cycle.reason).toContain("2 of player 2's");
+  });
+});
+
+describe("savesAt: a move that sends the threatening cat away", () => {
+  /** Player 1's cat goes from `near` to `far` steps with player 2's move. */
+  const answered = (near: number | null, far: number | null) =>
+    savesAt(
+      {
+        movers: [1, 2],
+        distances: [
+          { 1: 5, 2: 9 },
+          { 1: near, 2: 9 },
+          { 1: far, 2: 9 },
+        ],
+      },
+      1,
+    );
+
+  test("from at most 2 steps to at least 3 more", () => {
+    expect(answered(2, 5)).toBe(true);
+    expect(answered(1, 7)).toBe(true);
+    expect(answered(2, 4)).toBe(false);
+    expect(answered(3, 9)).toBe(false);
+  });
+
+  test("not the first move, nor where a side hunts nothing", () => {
+    const distances = [
+      { 1: 2, 2: 9 },
+      { 1: 9, 2: 9 },
+    ];
+    expect(savesAt({ movers: [1], distances }, 0)).toBe(false);
+    expect(answered(null, null)).toBe(false);
+  });
+
+  test("not the same side's next move: its own cat walks away", () => {
+    const distances = [
+      { 1: 5, 2: 9 },
+      { 1: 2, 2: 9 },
+      { 1: 6, 2: 9 },
+    ];
+    expect(savesAt({ movers: [1, 1], distances }, 1)).toBe(false);
   });
 });
 

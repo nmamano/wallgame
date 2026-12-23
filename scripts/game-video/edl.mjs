@@ -649,6 +649,7 @@ export const LINT_KINDS = {
   loudness: "stops",
   silence: "warns",
   "still-before-ending": "warns",
+  "danger-over-save": "warns",
   "zoom-cuts-pawn": "warns",
   "knock-standoff": "stops",
   "stamp-covers": "warns",
