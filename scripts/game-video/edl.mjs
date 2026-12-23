@@ -303,8 +303,10 @@
  *             `frame` is the push's target (the human's cat for gs-math),
  *             not always the move's cells.
  *     plant   the setup of a later callback: on the ply that places
- *             `wall`, as its move lands, that wall glows for 0.8 s, with
- *             no word, so the viewer has seen it once.
+ *             `wall`, as its move lands, that wall glows for `holdSeconds`
+ *             (optional; default 0.8), with no word, so the viewer has seen
+ *             it once. A longer one glows under a narration line that tells
+ *             the viewer to remember it (vet of v-2026-12-23-1).
  *     knock   a stand-off (Director Rewriter, 2026-11-23; meme list
  *             C31/C32): the cat beside `wall` (a wall on the board after
  *             the move) knocks on it, its mouse on the other side. On each
@@ -758,7 +760,7 @@ const KIND_FIELDS = {
     "ring",
   ],
   explain: ["hunter", "label", "expect", "callback", "buildUp"],
-  plant: ["wall"],
+  plant: ["wall", "holdSeconds"],
   flashback: ["toPly", "wall", "holdSeconds", "forwardSound", "nowSound"],
   knock: ["wall"],
 };
@@ -837,6 +839,8 @@ export const EDL_LIMITS = {
   /** A lead zoom's soundDelay before the landing: inside its push. */
   soundEarlySeconds: [-0.5, -0.05],
   flashbackHoldSeconds: [0.6, 2],
+  /** How long a plant's wall glows. */
+  plantHoldSeconds: [0.8, 4],
   /** An event's soundSeconds: how long its sound plays. */
   soundSeconds: [0.4, 5],
   /** A fast-forward's overlay must be on screen this long to be read. */
@@ -1805,6 +1809,15 @@ export const validateEdl = (raw) => {
         !(typeof ev.wall === "string" && WALL.test(ev.wall))
       ) {
         fail(`${where}: wall must be a wall (^h4, >h4)`);
+      }
+      if (
+        ev.kind === "plant" &&
+        ev.holdSeconds !== undefined &&
+        !isNumberIn(ev.holdSeconds, EDL_LIMITS.plantHoldSeconds)
+      ) {
+        fail(
+          `${where}: holdSeconds must be ${EDL_LIMITS.plantHoldSeconds.join("..")}`,
+        );
       }
       if (ev.kind === "flashback") {
         if (!isPly(ev.toPly) || !(ev.toPly < ev.ply)) {

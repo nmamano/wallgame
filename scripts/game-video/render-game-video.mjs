@@ -1057,11 +1057,13 @@ const EXPLAIN_MIN_CHANGE = 2;
  * in, glowing; the real walk draws and holds as an explain's new walk.
  */
 /**
- * A plant (edl.mjs "plant"): its wall glows as the move lands, and the
- * glow fades over the last PLANT_FADE_SECONDS.
+ * A plant (edl.mjs "plant"): its wall glows as the move lands, for its
+ * `holdSeconds` or PLANT_SECONDS, and the glow fades over the last
+ * PLANT_FADE_SECONDS.
  */
 const PLANT_SECONDS = 0.8;
 const PLANT_FADE_SECONDS = 0.25;
+const plantSeconds = (ev) => ev.holdSeconds ?? PLANT_SECONDS;
 const CALLBACK_LAND_SECONDS = 0.6;
 /**
  * A flashback (edl.mjs "flashback", Nil's C39): the move lands for its
@@ -6846,10 +6848,12 @@ const renderStyle = async (styleName) => {
     if (live.ev.ply !== plyIndex - 1 || !savesAt(REPLAYED, plyIndex)) return;
     const over = live.end - TEXT_TIMING.overlayFade - elapsed;
     if (over < 0.5 / FPS) return;
+    // Down to 0.05 s, the slack for a value that is one already.
+    const most = Math.floor((live.ev.seconds - over) * 20 + 1e-6) / 20;
     fault(
       "danger-over-save",
       live.ev.ply,
-      `the ${live.ev.asset} overlay is still up for ${over.toFixed(2)} s after the save on ply ${plyIndex} lands: a danger reaction ends before the save, so give it ${(Math.floor((live.ev.seconds - over) * 20) / 20).toFixed(2)} s at most`,
+      `the ${live.ev.asset} overlay is still up for ${over.toFixed(2)} s after the save on ply ${plyIndex} lands: a danger reaction ends before the save, so ${most < EDL_LIMITS.overlaySeconds[0] ? "slow the move or drop the picture" : `give it ${most.toFixed(2)} s at most`}`,
       elapsed,
     );
   };
@@ -7642,7 +7646,8 @@ const renderStyle = async (styleName) => {
               0,
               Math.min(
                 1,
-                (t - (PLANT_SECONDS - PLANT_FADE_SECONDS)) / PLANT_FADE_SECONDS,
+                (t - (plantSeconds(ev) - PLANT_FADE_SECONDS)) /
+                  PLANT_FADE_SECONDS,
               ),
             ),
           ...litWalls([ev.wall], ply),
@@ -8770,7 +8775,7 @@ const renderStyle = async (styleName) => {
         ...MARK_SECONDS,
         stamp: STAMP_LAND_AT + stampSeconds(ev.text),
         trap: Math.max(TRAP_SECONDS, TRAP_STAMP_AT + stampSeconds(ev.text)),
-        plant: PLANT_SECONDS,
+        plant: plantSeconds(ev),
         knock: KNOCK_SECONDS,
         race: RACE_FLASH_SECONDS,
         path: ev.kind === "path" ? pathSeconds(ev) : 0,

@@ -358,6 +358,11 @@ describe("the moment kinds", () => {
     expect(errors({ ply: 7, kind: "plant", wall: "b2" })).toContain(
       "events[0]: wall must be a wall (^h4, >h4)",
     );
+    const glow = { ply: 7, kind: "plant", wall: ">b2", holdSeconds: 3.4 };
+    expect(accept({ ...base, events: [glow] }).events[0]).toMatchObject(glow);
+    expect(errors({ ...glow, holdSeconds: 0.5 })).toContain(
+      "events[0]: holdSeconds must be 0.8..4",
+    );
   });
 
   test("a knock names a wall and takes a knock sound, and a knock sound plays only on a knock (C31/C32)", () => {
