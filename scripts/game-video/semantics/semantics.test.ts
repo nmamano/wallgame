@@ -1289,7 +1289,9 @@ describe("checkSeen (the image check)", () => {
     // Walls that destroy the other side (lab-2026-12-09-13 ply 15).
     expect(
       asks({ w1: [11, 11], w2: [5, 15], walls: [">f5", ">f3"] }),
-    ).toContain("the new walls in the cat's way, the counter jumping up");
+    ).toContain(
+      "the new walls in the other side's way, the counter jumping up",
+    );
     // A box-in under the blunder keeps its own text.
     expect(
       asks({
@@ -1322,7 +1324,7 @@ describe("checkSeen (the image check)", () => {
     const missed = claim([2, 1], [2, 4]);
     expect(missed.skipped).toBe(false);
     expect(missed.text).toContain(
-      "the mover's cat close enough to arrive on this turn (2), and it does not go there",
+      "a pawn of the mover close enough to arrive on this turn (2), and it does not go there",
     );
     // One step farther, nothing shows.
     expect(claim([3, 1], [5, 7]).skipped).toBe(true);

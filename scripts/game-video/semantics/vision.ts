@@ -122,7 +122,7 @@ const ENGINE_TAGS: ReadonlySet<Tag> = new Set<Tag>([
  * (the next move ended 13 of the games), 27 made the counters worse for the
  * mover, 1 destroyed the other side, 1 did not go to a home within reach
  * (y-SIW5_a 18, classic; the huh tag has this for a mouse only; VR1 B1), and
- * 1,935 had nothing.
+ * 1,935 had nothing. The texts say "pawn": in Animal Cycle a mouse hunts too.
  */
 const boardFaults = (l: PlyLabel): string[] => {
   const other: PlayerId = l.mover === 1 ? 2 : 1;
@@ -139,12 +139,12 @@ const boardFaults = (l: PlyLabel): string[] => {
     mineNow > 0
   )
     texts.push(
-      `the mover's cat close enough to arrive on this turn (${mineWas}), and it does not go there`,
+      `a pawn of the mover close enough to arrive on this turn (${mineWas}), and it does not go there`,
     );
   if (theirWas !== null && theirNow !== null) {
     if (theirWas <= THREAT_WALK && theirNow > 0 && theirNow <= THREAT_WALK)
       texts.push(
-        `the other side's cat close enough to arrive on its next turn, before the move (${theirWas}) and still after it (${theirNow}): the move does not stop it`,
+        `a pawn of the other side close enough to arrive on its next turn, before the move (${theirWas}) and still after it (${theirNow}): the move does not stop it`,
       );
     if (
       mineWas !== null &&
@@ -156,9 +156,9 @@ const boardFaults = (l: PlyLabel): string[] => {
       );
   }
   if (l.destroys)
-    texts.push("the new walls in the cat's way, the counter jumping up");
+    texts.push("the new walls in the other side's way, the counter jumping up");
   if (l.missedPunishShown)
-    texts.push("the mover's cat next to an animal that it does not take");
+    texts.push("a pawn of the mover next to an animal that it does not take");
   return texts;
 };
 
