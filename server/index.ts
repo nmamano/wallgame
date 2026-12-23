@@ -24,7 +24,16 @@ const { app, websocket } = createApp({ htmlShell: loadHtmlShell() });
 // throws here and ends the process before the backstop below is installed.
 // It reads PORT as the default export did; under `bun --hot` a second call
 // reloads the same server in place.
-Bun.serve({ fetch: app.fetch, websocket });
+//
+// LISTEN_ADDRESS, which only the `dev` script sets, keeps a dev server on this
+// machine. Without it Bun listens on every network, and production needs that:
+// its proxy reaches the container from outside. So a setting that someone
+// forgets can never take the live site offline.
+Bun.serve({
+  hostname: process.env.LISTEN_ADDRESS,
+  fetch: app.fetch,
+  websocket,
+});
 startSessionMaintenance(hasGameConnections, endGameEngineSessions);
 startBgsJanitor();
 

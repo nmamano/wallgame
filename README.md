@@ -35,7 +35,7 @@ When running locally, you have two servers:
 
 #### Open the dev server from another device
 
-The frontend dev server (port 5173) listens on this machine only. The backend (port 3000) does not: it listens on every network. To open the frontend from another device, use a private network (for example a VPN), and give the address of this machine on that network when you start the frontend:
+`bun run dev` listens on this machine only, for the frontend (port 5173) and for the backend (port 3000). To open the game from another device, use a private network (for example a VPN), and give the address of this machine on that network when you start the frontend. The backend stays closed: the frontend server passes `/api` and `/ws` on to it.
 
 ```sh
 cd frontend

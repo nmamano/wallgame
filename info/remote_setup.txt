@@ -30,12 +30,12 @@ bun run dev 2>&1 | tee logs/server.log
 
 2. Frontend panel:
 
-Analogous to backend.
+Vite listens on the Windows machine's Tailscale address, because the bot client connects to it from WSL (see "Open the dev server from another device" in README.md).
 
 ```
-ssh -L 5173:localhost:5173 nilo@{WINDOWS_IP}
+ssh -L 5173:{WINDOWS_IP}:5173 nilo@{WINDOWS_IP}
 cd repos/wallgame/frontend
-bun run dev 2>&1 | tee ../logs/frontend.log
+DEV_SERVER_ADDRESS={WINDOWS_IP} bun run dev 2>&1 | tee ../logs/frontend.log
 ```
 
 3. Bot client panel:

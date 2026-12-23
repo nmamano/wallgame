@@ -289,8 +289,8 @@ python3 training.py --generations 1 --games 20 --training-games 20 --samples 100
 If the official custom-bot client runs inside WSL2 while Vite/backend run on Windows, `localhost` inside WSL2 does **not** point to Windows. You must connect to a Windows-reachable IP.
 
 **Checklist:**
-- Start Vite with `server.host = true` (or `bun run dev -- --host 0.0.0.0`) so it binds to a non-loopback address.
-- Use one of the "Network" URLs printed by Vite (example: `http://172.27.160.1:5173/`).
+- Start Vite with `DEV_SERVER_ADDRESS` set to the Windows address that WSL2 can reach (example: `172.27.160.1`; see "Open the dev server from another device" in `README.md`). `--host 0.0.0.0` is refused.
+- Use the "Network" URL printed by Vite (example: `http://172.27.160.1:5173/`).
 - Run the bot client with `--server` set to that address, e.g.:
 
 ```bash
