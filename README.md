@@ -33,6 +33,24 @@ When running locally, you have two servers:
 
 **Important**: During development, use `http://localhost:5173` for the frontend. The backend on port 3000 serves the production build from `frontend/dist`, which may be stale. To update the production build, run `cd frontend && bun run build`.
 
+#### Open the dev server from another device
+
+The dev server listens on this machine only. To open it from another device, use a private network (for example a VPN), and give the address of this machine on that network when you start the frontend:
+
+```sh
+cd frontend
+DEV_SERVER_ADDRESS=<private IP address> DEV_SERVER_NAME=<host name> bun run dev
+```
+
+- `DEV_SERVER_ADDRESS`: the one IP address to listen on, in place of localhost. An address that means "every network" (`0.0.0.0`, `::`) is refused, and so is a plain `--host`, because a dev server can give a visitor access to this machine.
+- `DEV_SERVER_NAME` (optional): the host name that you type in the browser. Without it, only the IP address works.
+
+The backend accepts WebSockets from `http://localhost:5173` only. To play a game from the other device, also start the backend with the exact origin of the page:
+
+```sh
+ADDITIONAL_WS_ORIGINS=http://<host name>:5173 bun run dev
+```
+
 In production, the backend serves everything from a single port (3000), matching the behavior you see when visiting `localhost:3000` locally (with an updated production build).
 
 ## Docker (Optional - for local testing)

@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { TanStackRouterVite } from "@tanstack/router-vite-plugin";
+import { devServerAccess, refuseEveryNetwork } from "./dev-server-access";
 
 export default defineConfig({
   plugins: [
@@ -11,6 +12,7 @@ export default defineConfig({
     TanStackRouterVite({ autoCodeSplitting: true }),
     react(),
     tailwindcss(),
+    refuseEveryNetwork(),
   ],
   build: {
     rollupOptions: {
@@ -52,8 +54,7 @@ export default defineConfig({
   // backend (due to how we bundle it). But what matters is that, in both,
   // there is a single origin).
   server: {
-    host: true,
-    allowedHosts: ["auntie"],
+    ...devServerAccess(process.env),
     proxy: {
       "/api": {
         target: "http://127.0.0.1:3000",
