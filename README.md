@@ -35,7 +35,7 @@ When running locally, you have two servers:
 
 #### Open the dev server from another device
 
-The dev server listens on this machine only. To open it from another device, use a private network (for example a VPN), and give the address of this machine on that network when you start the frontend:
+The frontend dev server (port 5173) listens on this machine only. The backend (port 3000) does not: it listens on every network. To open the frontend from another device, use a private network (for example a VPN), and give the address of this machine on that network when you start the frontend:
 
 ```sh
 cd frontend
