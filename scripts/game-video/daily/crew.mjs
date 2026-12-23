@@ -642,7 +642,7 @@ const lintOf = async (item, edl, claimRiskOk, live = {}) => {
   );
   if (rec.state === "failed") {
     die(
-      `lint ${rec.lintId} failed: ${rec.error}; with the 4090 down, direct --no-lint stores without it`,
+      `lint ${rec.lintId} failed: ${rec.error}; if the 4090 is down, direct --no-lint stores without it`,
     );
   }
   console.log([...lintReport(rec), ...timingLines(rec.timings)].join("\n"));
@@ -702,7 +702,7 @@ const lintRecord = async (
   });
   if (!posted.ok) {
     die(
-      `POST /api/daily/lint: ${posted.json.error ?? posted.status}; with the 4090 down, direct --no-lint stores without it`,
+      `POST /api/daily/lint: ${posted.json.error ?? posted.status}; if the 4090 is down, direct --no-lint stores without it`,
     );
   }
   const { lintId } = posted.json;

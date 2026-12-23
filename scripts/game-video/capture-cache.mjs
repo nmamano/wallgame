@@ -151,7 +151,7 @@ export function readCaptureCache(dir, inputs) {
   ])) {
     if (meta.inputs[key] !== inputs[key]) {
       throw new Error(
-        `the capture cache at ${dir} was made with ${key}=${JSON.stringify(meta.inputs[key])}, and this render needs ${JSON.stringify(inputs[key])}`,
+        `the capture cache at ${dir} was made with ${key}=${JSON.stringify(meta.inputs[key])}, and this render needs ${JSON.stringify(inputs[key])}: for a new capture, crew.mjs direct --no-lint, then render --live (one view)`,
       );
     }
   }
