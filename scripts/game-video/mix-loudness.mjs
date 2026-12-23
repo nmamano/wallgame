@@ -56,6 +56,15 @@ export const CUT_FADE_SECONDS = 0.25;
  */
 export const cueEnd = (cue, end) =>
   cue.cut === undefined ? end : Math.min(end, cue.at + cue.cut);
+/**
+ * Whether `cue` ends before it is loud: its loud part, which starts at
+ * `loudAt` in the video's seconds, starts in the cut's fade or after it
+ * (VR1, review 232 N1).
+ * @param {{ at: number, cut?: number }} cue
+ * @param {number} loudAt
+ */
+export const cutBeforeLoud = (cue, loudAt) =>
+  cue.cut !== undefined && loudAt >= cue.at + cue.cut - CUT_FADE_SECONDS;
 
 /**
  * The cues with their `duck` spans: each meme sound that starts before a

@@ -198,6 +198,7 @@
  *            knock or a flashback) ends the event's sound that long after
  *            its start, with a short fade (Wall Game Director, 2026-12-23:
  *            clang-1 rings 2.7 s at full level, over the laugh after it).
+ *            The lint warns when that is before the sound's loud part.
  *     zoom    the camera punches in to fit every cell and wall in `frame`
  *             (at most `scale`), holds for `holdSeconds`, and lets go.
  *             A window that would cut a pawn grows (down to 1.0) or
@@ -658,6 +659,7 @@ export const LINT_KINDS = {
   "name-covers-number": "stops",
   "finish-cut": "warns",
   "sounds-together": "warns",
+  "sound-cut-quiet": "warns",
   "race-small": "warns",
   "explain-mismatch": "stops",
   "end-reason": "stops",

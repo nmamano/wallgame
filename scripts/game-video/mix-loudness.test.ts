@@ -25,6 +25,7 @@ import {
   soundSeconds,
   withDucks,
   cueEnd,
+  cutBeforeLoud,
   mixIntegrated,
   parseMomentary,
 } from "./mix-loudness.mjs";
@@ -242,6 +243,15 @@ describe("ducking under an overlay clip's own sound (42f09bf8)", () => {
       "[0:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo," +
         "atrim=0:1.200,afade=t=out:st=0.950:d=0.25,adelay=8800:all=1,volume=1[a0]",
     );
+  });
+
+  test("cutBeforeLoud: a cut that ends a sound before its loud part", () => {
+    const cue = { at: 10, cut: 1.2 };
+    expect(cutBeforeLoud(cue, 10.1)).toBe(false);
+    // In the fade, and after the end.
+    expect(cutBeforeLoud(cue, 11)).toBe(true);
+    expect(cutBeforeLoud(cue, 11.5)).toBe(true);
+    expect(cutBeforeLoud({ at: 10 }, 11.5)).toBe(false);
   });
 
   test("mixGraph turns a ducked cue down over its spans, ramped", () => {

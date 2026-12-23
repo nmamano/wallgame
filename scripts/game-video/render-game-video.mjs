@@ -232,6 +232,7 @@ import { siteMove } from "./site-move.mjs";
 import { askEdge, stampSpot } from "./stamp-spot.mjs";
 import {
   cueEnd,
+  cutBeforeLoud,
   MASTER_AAC_BITRATE,
   masterFault,
   masterFilters,
@@ -9817,7 +9818,17 @@ const renderStyle = async (styleName) => {
       const body = peak * 10 ** (SOUND_BODY_DB / 20);
       let i = first;
       while (Math.abs(x[i]) < body) i += 1;
-      memeStarts.push({ name: c.name, at: c.at + i / 8000 / c.rate });
+      const loudAt = c.at + i / 8000 / c.rate;
+      if (cutBeforeLoud(c, loudAt)) {
+        fault(
+          "sound-cut-quiet",
+          plyAt(c.at),
+          `soundSeconds ${c.cut} ends ${c.name} before its loud part, which starts ${(loudAt - c.at).toFixed(1)} s after the sound: give it more seconds, or pick another sound`,
+          c.at,
+        );
+      } else {
+        memeStarts.push({ name: c.name, at: loudAt });
+      }
     }
     // The video's end cuts a long finish sound: the end fade only softens
     // the cut (Wall Game Director, 2026-10-29: VX's trombone-1 was cut
