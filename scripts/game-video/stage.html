@@ -458,6 +458,7 @@
         object-fit: fill;
       }
       #trapSvg,
+      #handSvg,
       #pathSvg,
       #namesSvg {
         position: absolute;
@@ -1482,6 +1483,12 @@
               <div id="cellEmoji"></div>
               <div id="cellBadge"></div>
             </div>
+            <svg
+              id="handSvg"
+              class="hidden"
+              viewBox="0 0 1000 1000"
+              preserveAspectRatio="none"
+            ></svg>
             <svg
               id="resignFlag0"
               class="resignFlag hidden"
@@ -3860,6 +3867,200 @@
             .join("") +
           "</g>";
       };
+      /*
+        The hands that set the walls (hand.mjs handAt, C110), our
+        own drawing. h.list = [{ x, y: the fingertips, turn, mirror, lift:
+        0..1 over the board, open: 0..1, color, held: the wall in the hand
+        or null, set: walls on the board that the screenshot does not show
+        yet }]. The hand's own units: 100 a cell, the arm to +y. The held
+        wall runs between the finger behind it and the thumb over it.
+      */
+      const paintHands = (hs) => {
+        const svg = $("handSvg");
+        show(svg, !!hs);
+        if (!hs) return;
+        const shade = (rgb, k) =>
+          "rgb(" +
+          rgb
+            .match(/\d+/g)
+            .map((v) => Math.round(+v * k))
+            .join(",") +
+          ")";
+        const wallOf = ([x1, y1, x2, y2], color, grow, extra) =>
+          '<line x1="' +
+          x1 * 1000 +
+          '" y1="' +
+          y1 * 1000 +
+          '" x2="' +
+          x2 * 1000 +
+          '" y2="' +
+          y2 * 1000 +
+          '" stroke="' +
+          color +
+          '" stroke-width="' +
+          (x1 === x2 ? hs.groove.x : hs.groove.y) * 1000 * grow +
+          '" stroke-linecap="round" ' +
+          (extra ?? "") +
+          "/>";
+        const [bx0, by0, bx1, by1] = hs.box.map((v) => v * 1000);
+        const setWalls = hs.list
+          .flatMap((h) => h.set.map((w) => wallOf(w, h.wall, 1)))
+          .join("");
+        const hand = (h) => {
+          const o = h.open;
+          const u = (h.pitch.x * 1000) / 100;
+          const grow = 1 + 0.12 * h.lift;
+          const place =
+            "translate(" +
+            h.x * 1000 +
+            " " +
+            h.y * 1000 +
+            ") rotate(" +
+            h.turn +
+            ") scale(" +
+            u * grow * h.mirror +
+            " " +
+            u * grow +
+            ")";
+          const dark = shade(h.color, 0.6);
+          // Five fingers, each from its root through a bend to its tip, held
+          // (the finger and the thumb pinch the wall) and open.
+          const finger = (from, held, spread, w) => {
+            const [c, e] = held.map((p, k) =>
+              p.map((v, i) => v + (spread[k][i] - v) * o),
+            );
+            return {
+              d:
+                "M " + from.join(" ") + " Q " + c.join(" ") + " " + e.join(" "),
+              w,
+            };
+          };
+          const index = finger(
+            [16, 76],
+            [
+              [34, 34],
+              [9, 9],
+            ],
+            [
+              [12, 40],
+              [6, 2],
+            ],
+            23,
+          );
+          const others = [
+            finger(
+              [32, 76],
+              [
+                [48, 48],
+                [42, 24],
+              ],
+              [
+                [34, 38],
+                [34, -4],
+              ],
+              23,
+            ),
+            finger(
+              [46, 82],
+              [
+                [64, 62],
+                [62, 38],
+              ],
+              [
+                [56, 48],
+                [62, 10],
+              ],
+              22,
+            ),
+            finger(
+              [54, 92],
+              [
+                [76, 80],
+                [78, 60],
+              ],
+              [
+                [72, 72],
+                [84, 40],
+              ],
+              20,
+            ),
+          ];
+          const thumb = finger(
+            [0, 96],
+            [
+              [-30, 66],
+              [-7, 17],
+            ],
+            [
+              [-26, 84],
+              [-38, 48],
+            ],
+            25,
+          );
+          const palm = { d: "M 12 88 L 34 88 L 32 98 L 14 98 Z", w: 46 };
+          const cuff = { d: "M 4 128 L 44 128", w: 24 };
+          const line = (f, w, c) =>
+            '<path d="' +
+            f.d +
+            '" fill="none" stroke="' +
+            c +
+            '" stroke-width="' +
+            w +
+            '" stroke-linecap="round" stroke-linejoin="round"/>';
+          // White all round (as the pawns), then each finger in its colour
+          // with a dark line round it.
+          const edge = (fs) =>
+            fs.map((f) => line(f, f.w + 13, "#fff")).join("");
+          const inked = (f) =>
+            line(f, f.w + 1, dark) + line(f, f.w - 6, h.color);
+          const back =
+            edge([...others, index, palm, cuff]) +
+            line(cuff, cuff.w, dark) +
+            line(cuff, cuff.w - 6, "#fff") +
+            [...others].reverse().map(inked).join("") +
+            inked(index) +
+            line(palm, palm.w, h.color);
+          const front =
+            edge([thumb]) + inked(thumb) + line(palm, palm.w - 12, h.color);
+          const shadow =
+            "drop-shadow(0 " +
+            (3 + 14 * h.lift) +
+            "px " +
+            (3 + 8 * h.lift) +
+            "px rgba(0,0,0,.55))";
+          return (
+            '<g style="filter:' +
+            shadow +
+            '"><g transform="' +
+            place +
+            '">' +
+            back +
+            "</g>" +
+            (h.held
+              ? wallOf(h.held, "#fff", grow * 1.5) +
+                wallOf(h.held, h.wall, grow)
+              : "") +
+            '<g transform="' +
+            place +
+            '">' +
+            front +
+            "</g></g>"
+          );
+        };
+        svg.innerHTML =
+          '<defs><clipPath id="handBox"><rect x="' +
+          bx0 +
+          '" y="' +
+          by0 +
+          '" width="' +
+          (bx1 - bx0) +
+          '" height="' +
+          (by1 - by0) +
+          '"/></clipPath></defs><g clip-path="url(#handBox)">' +
+          setWalls +
+          "</g>" +
+          hs.list.map(hand).join("");
+      };
       // A lit wall's width, in grooves, and how far it goes toward white.
       const TRAP_THICK = 1.6;
       const TRAP_LIGHTER = 0.35;
@@ -4642,6 +4843,7 @@
           paintErase(s.erase);
           paintFlashback(s.flashback);
           paintTrap(s.trap);
+          paintHands(s.hands);
           paintPath(s.path);
           paintNames(s.names);
           paintOverlay(s.overlay);

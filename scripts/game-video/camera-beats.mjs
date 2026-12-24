@@ -27,10 +27,18 @@ const framesOf = (seconds, fps) => Math.round(seconds * fps);
  * goes back out over `out` s as the grey fades, and the whole board settles
  * in colour; then the move lands (it used to cut in, zoomed out, on the
  * frame after the hold).
+ * `settle`: how long, when the move needs more (a hand brings its walls).
  * @returns {{ phase: "push" | "hold" | "out" | "settle", t: number, scale: number, fade: number }[]}
  *   `t` seconds into the freeze; `fade` 0 = the freeze's full grey, 1 = none.
  */
-export function freezeCamera({ scale, push, hold, out, fps }) {
+export function freezeCamera({
+  scale,
+  push,
+  hold,
+  out,
+  fps,
+  settle = CAMERA_SETTLE_SECONDS,
+}) {
   const frames = [];
   const pushHold = framesOf(push + hold, fps);
   for (let i = 0; i < pushHold; i += 1) {
@@ -52,8 +60,8 @@ export function freezeCamera({ scale, push, hold, out, fps }) {
       fade: x,
     });
   }
-  const settle = framesOf(CAMERA_SETTLE_SECONDS, fps);
-  for (let i = 0; i < settle; i += 1) {
+  const settleFrames = framesOf(settle, fps);
+  for (let i = 0; i < settleFrames; i += 1) {
     frames.push({
       phase: "settle",
       t: (pushHold + outFrames + i) / fps,
@@ -68,9 +76,15 @@ export function freezeCamera({ scale, push, hold, out, fps }) {
  * A lead zoom's push before its move: the camera pushes in to `scale` over
  * `push` s on the position before the move, and holds still there; then the
  * move lands inside the zoom (Nil, 2026-10-26: "the bye right as it moves").
+ * `settle` as in freezeCamera.
  * @returns {{ phase: "push" | "settle", scale: number }[]}
  */
-export function leadPushCamera({ scale, push, fps }) {
+export function leadPushCamera({
+  scale,
+  push,
+  fps,
+  settle = CAMERA_SETTLE_SECONDS,
+}) {
   const frames = [];
   const pushFrames = framesOf(push, fps);
   for (let i = 0; i < pushFrames; i += 1) {
@@ -79,8 +93,10 @@ export function leadPushCamera({ scale, push, fps }) {
       scale: 1 + (scale - 1) * easeOut((i + 1) / pushFrames),
     });
   }
-  const settle = framesOf(CAMERA_SETTLE_SECONDS, fps);
-  for (let i = 0; i < settle; i += 1) frames.push({ phase: "settle", scale });
+  const settleFrames = framesOf(settle, fps);
+  for (let i = 0; i < settleFrames; i += 1) {
+    frames.push({ phase: "settle", scale });
+  }
   return frames;
 }
 

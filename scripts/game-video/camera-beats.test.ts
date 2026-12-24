@@ -91,4 +91,19 @@ describe("C101: the camera moves only after the walls landed", () => {
     ).toBe(0);
     expect(zoomWaitAfterLanding({ landedAt: 10, now: 11 })).toBe(0);
   });
+
+  test("a landing that needs more time gets a longer settle, on one camera (C110)", () => {
+    const settle = 0.62;
+    const n = Math.round(settle * FPS);
+    const freeze = { scale: 1.6, push: 0.25, hold: 0.8, out: 0.25, fps: FPS };
+    const push = { scale: 1.5, push: 0.35, fps: FPS };
+    expect(freezeCamera({ ...freeze, settle })).toHaveLength(
+      freezeCamera(freeze).length + n - SETTLE,
+    );
+    const lead = leadPushCamera({ ...push, settle });
+    expect(lead).toHaveLength(leadPushCamera(push).length + n - SETTLE);
+    expect(
+      lead.slice(-n).every((f) => f.phase === "settle" && f.scale === 1.5),
+    ).toBe(true);
+  });
 });

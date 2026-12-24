@@ -955,6 +955,42 @@ describe("introPaths", () => {
   });
 });
 
+describe("wallHand", () => {
+  // C110 (2026-12-24): a hand sets each wall down.
+  test("is stored only when the list sets it", () => {
+    expect(accept(base)).not.toHaveProperty("wallHand");
+    expect(accept({ ...base, wallHand: true })).toMatchObject({
+      wallHand: true,
+    });
+    expect(accept({ ...base, wallHand: false })).toMatchObject({
+      wallHand: false,
+    });
+    expect(validateEdl({ ...base, wallHand: 1 }).errors).toEqual([
+      "wallHand must be true or false",
+    ]);
+  });
+  test("is refused with a cold open, a puzzle and a callback, each by name", () => {
+    const said = (raw: object) =>
+      (
+        (validateEdl({ ...base, ...raw, wallHand: true }).errors ??
+          []) as string[]
+      ).filter((e) => e.includes("wallHand"));
+    expect(said({ coldOpenPly: 2 })).toEqual([
+      "wallHand does not go with coldOpenPly: drop one of them",
+    ]);
+    expect(
+      said({ puzzle: { ply: 3, n: 1, cta: "solve it: wallgame.io/go/1" } }),
+    ).toEqual(["wallHand does not go with a puzzle: drop one of them"]);
+    const explain = { ply: 8, kind: "explain" };
+    expect(
+      said({ events: [{ ...explain, callback: { wall: ">e4" } }] }),
+    ).toEqual([
+      "events[0]: wallHand does not go with an explain's callback (ply 8): drop one of them",
+    ]);
+    expect(said({ events: [explain] })).toEqual([]);
+  });
+});
+
 describe("variety", () => {
   // Nil, 2026-10-28: "the exclamation mark and sweat is overused. 3 times.
   // add a rule that variety is important."

@@ -275,6 +275,18 @@ import {
   leadPushCamera,
   zoomWaitAfterLanding,
 } from "./camera-beats.mjs";
+import {
+  HAND_IN,
+  HAND_IN_LEAST,
+  HAND_OUT,
+  HAND_PAWN_SLIVER,
+  SITE_WALL_RGB,
+  handAt,
+  handRoom,
+  planHand,
+  viewOf,
+  wallTerms,
+} from "./hand.mjs";
 import { fileUrlsIn, isRestShot, partsOf } from "./shoot-workers.mjs";
 import {
   pruneCaptureCaches,
@@ -585,6 +597,8 @@ const PLY_WINDOW = (() => {
 const START_PLY = PLY_WINDOW?.from ?? EDL?.startPly ?? 0;
 /** Whether this render plays the video's opening: the cold open and VS. */
 const PLAYS_OPENING = START_PLY === (EDL?.startPly ?? 0);
+/** The walls the move of this ply places, in notation. */
+const wallsOf = (plyIndex) => wallTerms(history[plyIndex]?.notation);
 /**
  * The events that play after their move lands, in list order. A freeze, an
  * explain and a lead zoom start before the move; the move loop places them. An overlay
@@ -600,6 +614,12 @@ const landingEventsAt = (plyIndex) =>
       !(e.kind === "zoom" && e.lead) &&
       !(e.kind === "path" && e.lead),
   );
+/**
+ * The seconds a hand takes before the move of this ply lands (edl.mjs
+ * `wallHand`, hand.mjs): 0 with no hand, or for a move with no wall.
+ */
+const handSeconds = (plyIndex) =>
+  EDL?.wallHand ? (HAND_IN[wallsOf(plyIndex).length] ?? 0) : 0;
 /** The ply's lead zoom (edl.mjs "lead": true), if it has one. */
 const leadZoomAt = (plyIndex) =>
   eventsAt(plyIndex).find((e) => e.kind === "zoom" && e.lead);
@@ -916,6 +936,8 @@ const MOVE_CLICK_VARIANTS = [
   { rate: 0.95, gain: 0.94 },
   { rate: 1.03, gain: 0.84 },
 ];
+/** The click of the first of a move's two walls under a hand: 6 dB softer. */
+const FIRST_WALL_STEP = 10 ** (-6 / 20);
 /**
  * The clicks of a fastForward range (edl.mjs) come 3 to 5 a second, so they
  * are one step quieter, -6 dB (Wall Game PM, 2026-10-26).
@@ -7741,6 +7763,7 @@ const renderStyle = async (styleName) => {
       hold: ev.holdSeconds,
       out: ZOOM_OUT,
       fps: FPS,
+      settle: Math.max(CAMERA_SETTLE_SECONDS, handSeconds(plyIndex)),
     });
     const mid = Math.round((FREEZE_PUSH + ev.holdSeconds / 2) * FPS);
     for (const [i, f] of frames.entries()) {
@@ -7760,7 +7783,7 @@ const renderStyle = async (styleName) => {
           fastForward: null,
         }),
         1 / FPS,
-        { kind: "freeze", ply: plyIndex },
+        { kind: "freeze", ply: plyIndex, hand: f.phase === "settle" },
       );
     }
     spanOf(ev, start);
@@ -7873,7 +7896,8 @@ const renderStyle = async (styleName) => {
           fastForward: null,
         }),
         1 / FPS,
-        { kind: "explain", ply: plyIndex },
+        // The old walk is drawn and rests: a hand may come in.
+        { kind: "explain", ply: plyIndex, hand: i / FPS >= drawBefore },
       );
     }
     /*
@@ -7946,8 +7970,22 @@ const renderStyle = async (styleName) => {
             },
             fastForward: null,
           }),
-          CAMERA_SETTLE_SECONDS,
-          { kind: "explain", ply: plyIndex },
+          Math.max(CAMERA_SETTLE_SECONDS, handSeconds(plyIndex)),
+          { kind: "explain", ply: plyIndex, hand: true },
+        );
+      } else if (handSeconds(plyIndex) > 0) {
+        // The camera holds still in the zoom while the hand comes in.
+        await emit(
+          playState(ply - 1, {
+            zoom: { ...build, scale: build.scale },
+            path: {
+              cell: GRID.pitchX,
+              lines: oldWalk ? [line(f.before, 1, 1)] : [],
+            },
+            fastForward: null,
+          }),
+          handSeconds(plyIndex),
+          { kind: "explain", ply: plyIndex, hand: true },
         );
       }
     }
@@ -7958,6 +7996,21 @@ const renderStyle = async (styleName) => {
     // the build-up's camera goes back out meanwhile (unless it is out
     // already: an overlay at "build").
     land(plyIndex);
+    // The hand lets go and leaves before the walls glow.
+    if (handSeconds(plyIndex) > 0) {
+      await emit(
+        playState(ply, {
+          ...(landIn ? { zoom: { ...landIn, scale: landIn.scale } } : {}),
+          ...beforeNumbers,
+          path: {
+            cell: GRID.pitchX,
+            lines: oldWalk ? [line(f.before, 1, EXPLAIN_GHOST)] : [],
+          },
+        }),
+        HAND_OUT,
+        { kind: "explain", ply: plyIndex, hand: true },
+      );
+    }
     const landed = elapsed;
     explainOverlays(plyIndex, "land").forEach(openOverlay);
     const landLive = explainOverlays(plyIndex, "land").length
@@ -8392,7 +8445,7 @@ const renderStyle = async (styleName) => {
       await emit(
         playState(ply, { ...hold, race: raceHud(ply, i / FPS) }),
         1 / FPS,
-        meta,
+        { ...meta, hand: true },
       );
     }
     // 2. REWIND: back through every position to the one before the move.
@@ -8576,6 +8629,7 @@ const renderStyle = async (styleName) => {
       scale: z.scale,
       push: LEAD_PUSH,
       fps: FPS,
+      settle: Math.max(CAMERA_SETTLE_SECONDS, handSeconds(plyIndex)),
     })) {
       await emit(
         playState(ply - 1, {
@@ -8583,7 +8637,7 @@ const renderStyle = async (styleName) => {
           fastForward: null,
         }),
         1 / FPS,
-        { kind: "lead-zoom", ply: plyIndex },
+        { kind: "lead-zoom", ply: plyIndex, hand: f.phase === "settle" },
       );
     }
     land(plyIndex);
@@ -8604,7 +8658,7 @@ const renderStyle = async (styleName) => {
       await emit(
         playState(ply, { zoom: zoomFor(t), race: raceHud(ply, t) }),
         1 / FPS,
-        { kind: "swing-zoom", ply: plyIndex },
+        { kind: "swing-zoom", ply: plyIndex, hand: true },
       );
     }
     spanOf(ev, start);
@@ -8985,6 +9039,13 @@ const renderStyle = async (styleName) => {
       { kind: "intro-path", ply: START_PLY - 1 },
     );
   }
+  // The first move's walls come in a hand, once the last walk is gone.
+  if (introFrames > 0 && handSeconds(START_PLY) > 0) {
+    await emit(playState(START_PLY), handSeconds(START_PLY), {
+      kind: "initial",
+      ply: START_PLY - 1,
+    });
+  }
   // With no opening, the starting position gets a beat of its own. With a
   // startPly, it is the position before that ply; it is labelled as that
   // earlier ply, which the video never plays on its own.
@@ -9062,14 +9123,45 @@ const renderStyle = async (styleName) => {
     } else if (explain) {
       await playExplain(ply, plyIndex, explain);
     } else {
+      if (leadPath && handSeconds(plyIndex) > 0) {
+        await emit(
+          playState(ply - 1, { fastForward: null }),
+          handSeconds(plyIndex),
+          { kind: "hand", ply: plyIndex, hand: true },
+        );
+      }
       land(plyIndex);
     }
+    /*
+      The hand is gone before the ply's own first effect or picture: they
+      wait HAND_OUT, which the counter's tick fills when it has one. A
+      fast-forward plays no effects, and its one picture lies over the hand.
+    */
+    const handLeaves =
+      handSeconds(plyIndex) > 0 &&
+      !lead &&
+      !explain &&
+      !flashback &&
+      !fastRangeOf(plyIndex) &&
+      (landingEventsAt(plyIndex).length > 0 ||
+        plyOverlays(plyIndex).length > 0) &&
+      paceAt(plyIndex) > HAND_OUT + 1 / FPS;
     if (wallz) {
       // A fast-forward's overlay closes as the move after its range lands.
       const live = liveOverlay();
       if (live && live.closesOnBoard !== null && ply >= live.closesOnBoard) {
         closeOverlay();
       }
+    }
+    let leftSeconds = 0;
+    if (handLeaves) {
+      leftSeconds = await playRaceTick(ply, plyIndex, RACE_TICK_SECONDS);
+      if (leftSeconds === 0) {
+        await emit(playState(ply), HAND_OUT, { kind: "move", ply: plyIndex });
+        leftSeconds = HAND_OUT;
+      }
+    }
+    if (wallz) {
       // Some open after a landing event instead (playEvents).
       if (!overlaysOpenAfter(plyIndex)) await openPlyOverlays(ply, plyIndex);
     }
@@ -9081,8 +9173,9 @@ const renderStyle = async (styleName) => {
       wallz && !isLast && landingEventsAt(plyIndex).length === 0;
     // A lead zoom, an explain and a flashback tick the counter in their own
     // frames.
-    const ticked =
-      wallz && !lead && !explain && !flashback
+    const ticked = handLeaves
+      ? leftSeconds
+      : wallz && !lead && !explain && !flashback
         ? await playRaceTick(
             ply,
             plyIndex,
@@ -9743,6 +9836,104 @@ const renderStyle = async (styleName) => {
       }
     });
   }
+  /*
+    The hands (edl.mjs `wallHand`, hand.mjs), one for each move with a wall,
+    from the landings and the frames there are: a frame may show one when it
+    is a plain position (the counter may tick, a picture may lie over it),
+    or when the scene that shot it says so (`hand` in its meta). In and
+    right after a fast-forward the move before is too short, so the hand
+    comes in over the one before it too, once this seat's last hand is gone.
+  */
+  /** @type {(ReturnType<typeof planHand> & { color: string, wall: string })[]} */
+  const hands = [];
+  const handFree = (i) =>
+    timeline[i].hand ??
+    ["move", "initial", "race-tick", "overlay"].includes(timeline[i].kind);
+  for (const { ply, at: landed } of EDL?.wallHand ? moveTimes : []) {
+    const terms = wallsOf(ply);
+    if (terms.length === 0) continue;
+    // The wall that the ply's one glow is about goes down last.
+    const glows = eventsAt(ply).filter((e) => e.kind === "plant");
+    if (glows.length === 1 && terms[0] === glows[0].wall) terms.reverse();
+    const fast = fastRangeOf(ply) ?? fastRangeOf(ply - 1);
+    const color = seatColors[REPLAYED.movers[ply]];
+    const first = starts.findIndex((t) => t >= landed - 1e-6);
+    let a = first;
+    while (
+      a > 0 &&
+      handFree(a - 1) &&
+      timeline[a - 1].ply >= ply - (fast ? 2 : 1)
+    ) {
+      a -= 1;
+    }
+    let b = first;
+    while (b < timeline.length && handFree(b) && timeline[b].ply === ply) {
+      b += 1;
+    }
+    const mine = hands.findLast((h) => h.color === color);
+    const from = Math.max(
+      handRoom({ landed, free: starts[a], pictures: overlayWindows }),
+      mine?.end ?? 0,
+    );
+    const least = HAND_IN_LEAST[terms.length];
+    const lead = Math.max(0, Math.min(HAND_IN[terms.length], landed - from));
+    if (!fast && lead < least - 1e-6) {
+      const before = moveTimes.findLast((m) => m.at < landed - 1e-6);
+      const hold = landed - (before?.at ?? 0) + least - (landed - from);
+      fault(
+        "hand-short",
+        ply,
+        `the hand has ${lead.toFixed(2)} s to bring ${terms.join(" and ")} and needs ${least.toFixed(2)} s: give ply ${ply - 1} ${(Math.ceil(hold * 20 - 1e-6) / 20).toFixed(2)} secondsPerMove`,
+        landed,
+      );
+    }
+    // Under 0.1 s a wall it would only flash: the walls appear.
+    if (lead < 0.1 * terms.length - 1e-6) continue;
+    const out = Math.min(HAND_OUT, (starts[b] ?? videoSeconds) - landed);
+    const plan = planHand({
+      lines: terms.map(wallLine),
+      landed,
+      lead,
+      out,
+      before: pawnSpots.get(ply) ?? [],
+      after: pawnSpots.get(ply + 1) ?? [],
+      named: pointerLines
+        .filter((p) => p.start < landed + out && p.end > landed - lead)
+        .map((p) => pawnCell(REPLAYED.states[ply].pawns, p.player, p.piece))
+        .filter(Boolean)
+        .map((cell) => ({
+          ...cellAt(cell),
+          w: 0.6 * GRID.pitchX,
+          h: 0.6 * GRID.pitchY,
+        })),
+      pitch: { x: GRID.pitchX, y: GRID.pitchY },
+      view: viewOf(shots[first].state.zoom),
+    });
+    hands.push({
+      ...plan,
+      color,
+      hand: `rgb(${accents[REPLAYED.movers[ply]].join(",")})`,
+      wall: SITE_WALL_RGB[color],
+    });
+    log(
+      `hand on ply ${ply}: ${terms.join(" ")} from the ${plan.side}, ${lead.toFixed(2)} s in, ${out.toFixed(2)} s out`,
+    );
+    if (plan.pawnShare > HAND_PAWN_SLIVER) {
+      fault(
+        "hand-covers-pawn",
+        ply,
+        `the hand covers ${(plan.pawnShare * 100).toFixed(0)}% of a pawn as it sets ${terms.join(" and ")}: no side is free`,
+        landed,
+      );
+    }
+    // The first of two walls gets the move's click too, softer.
+    if (plan.setAt.length > 1) {
+      const click = moveClick(ply);
+      cue({ ...click, gain: click.gain * FIRST_WALL_STEP }, "tick", {
+        at: plan.setAt[0],
+      });
+    }
+  }
   /** The narration's part of the mix (mix-loudness.mjs mixGraph). */
   const narrationMix =
     narrationLines.length > 0 && narrationLines.every((l) => !l.missing)
@@ -10068,6 +10259,61 @@ const renderStyle = async (styleName) => {
     throw new Error(
       `image ${unplaced} carries an overlay that was never placed: it was composed after placeOverlays()`,
     );
+  }
+  /*
+    The hands (hand.mjs): an image under one is cut into single frames, each
+    with the hands of its second. They are no plain positions (rest), so no
+    worker starts on one, as with the rings below.
+  */
+  if (hands.length > 0) {
+    const cutShots = [];
+    const cutTimeline = [];
+    timeline.forEach((f, i) => {
+      const from = starts[i];
+      const to = from + f.seconds;
+      const mine = hands.filter((h) => h.start < to && h.end > from);
+      const edges = [from];
+      if (mine.length > 0) {
+        const last = Math.round(to * FPS);
+        for (let n = Math.round(from * FPS) + 1; n < last; n += 1) {
+          edges.push(n / FPS);
+        }
+      }
+      edges.push(to);
+      for (let k = 0; k + 1 < edges.length; k += 1) {
+        const t = Math.round(edges[k] * FPS) / FPS;
+        const list = mine.flatMap((h) => {
+          const at = handAt(h, t);
+          return at
+            ? [{ ...at, color: h.hand, wall: h.wall, pitch: h.pitch }]
+            : [];
+        });
+        const on = list.length > 0;
+        const file =
+          k === 0
+            ? shots[i].file
+            : shots[i].file.replace(/\.png$/, `-h${k}.png`);
+        cutShots.push({
+          state: on
+            ? {
+                ...shots[i].state,
+                hands: { list, groove: GROOVE, box: GRID_BOX },
+              }
+            : shots[i].state,
+          file,
+          rest: !on && shots[i].rest && k === 0,
+        });
+        cutTimeline.push({
+          ...f,
+          // As a ringed plain position (below): not the encode check's.
+          kind: on && ["move", "initial"].includes(f.kind) ? "hand" : f.kind,
+          file,
+          seconds: edges[k + 1] - edges[k],
+        });
+      }
+    });
+    shots.splice(0, shots.length, ...cutShots);
+    timeline.splice(0, timeline.length, ...cutTimeline);
   }
   /*
     The narration's pawn rings (pointerLines): an image a line starts or

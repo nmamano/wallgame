@@ -79,6 +79,14 @@
  *            to each mouse"), and in the daily look the side's name shows
  *            over its cat as its walk starts (Nil, 2026-11-05, C56). false:
  *            none, and no names. A variant where no side hunts shows none.
+ *   wallHand optional, true: a cartoon hand in the seat's colour sets each
+ *            wall down (hand.mjs; C110, Nil, 2026-12-24). It comes in at the
+ *            end of the move before and is gone before the ply's own
+ *            effects, so a wall move needs 0.3 to 0.4 s before it: the lint
+ *            warns "hand-short" with the hold that is missing. A freeze, a
+ *            lead zoom and an explain take the time they need themselves.
+ *            Not with a cold open, a puzzle or an explain's callback
+ *            (refused). Absent or false: walls appear as on the site.
  *   vsSound, finishSound
  *            optional: the meme sound as the opening's first name shows
  *            (the daily look; the VS mark's punch in the current look) and
@@ -652,6 +660,10 @@ export const LINT_KINDS = {
   silence: "warns",
   "still-before-ending": "warns",
   "danger-over-save": "warns",
+  // hand.mjs (wallHand): no time for the hand before a move's landing.
+  "hand-short": "warns",
+  // No side is free: the hand covers part of a pawn as a wall goes down.
+  "hand-covers-pawn": "note",
   "zoom-cuts-pawn": "warns",
   "knock-standoff": "stops",
   "stamp-covers": "warns",
@@ -945,6 +957,7 @@ export const validateEdl = (raw) => {
       "startPly",
       "coldOpenPly",
       "introPaths",
+      "wallHand",
       "vsSound",
       "finishSound",
       "finishAt",
@@ -1085,6 +1098,28 @@ export const validateEdl = (raw) => {
   const introPaths = raw.introPaths ?? true;
   if (typeof introPaths !== "boolean") {
     fail("introPaths must be true or false");
+  }
+  if (raw.wallHand !== undefined && typeof raw.wallHand !== "boolean") {
+    fail("wallHand must be true or false");
+  }
+  if (raw.wallHand === true) {
+    // What the hand does not know yet: a wall lands there in its own way.
+    if ((raw.coldOpenPly ?? null) !== null) {
+      fail("wallHand does not go with coldOpenPly: drop one of them");
+    }
+    if ((raw.puzzle ?? null) !== null) {
+      fail("wallHand does not go with a puzzle: drop one of them");
+    }
+    for (const [i, e] of (Array.isArray(raw.events)
+      ? raw.events
+      : []
+    ).entries()) {
+      if (e?.kind === "explain" && (e.callback ?? null) !== null) {
+        fail(
+          `events[${i}]: wallHand does not go with an explain's callback (ply ${e.ply}): drop one of them`,
+        );
+      }
+    }
   }
   const evalStrip = raw.evalStrip ?? null;
   if (
@@ -2032,6 +2067,7 @@ export const validateEdl = (raw) => {
       introPaths,
       ...slots,
       // Only when set, so a list without one stores the same bytes as before.
+      ...(raw.wallHand !== undefined ? { wallHand: raw.wallHand } : {}),
       ...(cta !== null ? { cta } : {}),
       ...(bro !== null ? { bro } : {}),
       ...(skins !== null ? { skins } : {}),
