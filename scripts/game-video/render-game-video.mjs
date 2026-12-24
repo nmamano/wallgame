@@ -620,6 +620,9 @@ const landingEventsAt = (plyIndex) =>
  */
 const handSeconds = (plyIndex) =>
   EDL?.wallHand ? (HAND_IN[wallsOf(plyIndex).length] ?? 0) : 0;
+/** The least of those seconds that still reads (hand.mjs), or 0. */
+const handLeastSeconds = (plyIndex) =>
+  EDL?.wallHand ? (HAND_IN_LEAST[wallsOf(plyIndex).length] ?? 0) : 0;
 /** The ply's lead zoom (edl.mjs "lead": true), if it has one. */
 const leadZoomAt = (plyIndex) =>
   eventsAt(plyIndex).find((e) => e.kind === "zoom" && e.lead);
@@ -8894,7 +8897,11 @@ const renderStyle = async (styleName) => {
           landedAt,
           pace: paceAt(plyIndex),
           now: elapsed,
-          minRest: EFFECT_REST_SECONDS,
+          // The next move's hand comes in over this rest.
+          minRest: Math.max(
+            EFFECT_REST_SECONDS,
+            handLeastSeconds(plyIndex + 1),
+          ),
         }),
         { kind: "move", ply: plyIndex },
       );
@@ -9872,18 +9879,26 @@ const renderStyle = async (styleName) => {
     }
     const mine = hands.findLast((h) => h.color === color);
     const from = Math.max(
-      handRoom({ landed, free: starts[a], pictures: overlayWindows }),
+      handRoom({
+        landed,
+        free: starts[a],
+        // A card in the caption's place is not on the board.
+        pictures: overlayWindows.filter((w) => w.place.where !== "caption"),
+      }),
       mine?.end ?? 0,
     );
-    const least = HAND_IN_LEAST[terms.length];
+    const least = handLeastSeconds(ply);
     const lead = Math.max(0, Math.min(HAND_IN[terms.length], landed - from));
     if (!fast && lead < least - 1e-6) {
       const before = moveTimes.findLast((m) => m.at < landed - 1e-6);
-      const hold = landed - (before?.at ?? 0) + least - (landed - from);
+      const hold =
+        Math.ceil(
+          (landed - (before?.at ?? 0) + least - (landed - from)) * 20 - 1e-6,
+        ) / 20;
       fault(
         "hand-short",
         ply,
-        `the hand has ${lead.toFixed(2)} s to bring ${terms.join(" and ")} and needs ${least.toFixed(2)} s: give ply ${ply - 1} ${(Math.ceil(hold * 20 - 1e-6) / 20).toFixed(2)} secondsPerMove`,
+        `the hand has ${lead.toFixed(2)} s to bring ${terms.join(" and ")} and needs ${least.toFixed(2)} s: ${hold > EDL_LIMITS.secondsPerMove[1] ? `shorten what plays on ply ${ply - 1}` : `give ply ${ply - 1} ${hold.toFixed(2)} secondsPerMove`}`,
         landed,
       );
     }
