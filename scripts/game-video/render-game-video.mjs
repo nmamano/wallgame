@@ -10434,7 +10434,24 @@ const renderStyle = async (styleName) => {
           );
         }
         for (let i = from; i < to; i += 1) {
-          await page.evaluate((s) => window.__stage(s), toShoot[i].state);
+          /*
+            A picture whose src this frame sets can still be undecoded, also
+            a preloaded one, and Chromium then paints nothing there, or the
+            picture before it: on a busy 4090, 2 of 4 drafts of
+            lab-2026-12-20-32 had such frames (2026-12-24: the REC clip gone
+            for 2, an older board in 1). So each frame waits for the
+            pictures it shows.
+          */
+          await page.evaluate(async (s) => {
+            window.__stage(s);
+            await Promise.all(
+              [...document.images]
+                .filter(
+                  (img) => img.getAttribute("src") && img.checkVisibility(),
+                )
+                .map((img) => img.decode()),
+            );
+          }, toShoot[i].state);
           await screenshot(toShoot[i].file);
         }
       } finally {
