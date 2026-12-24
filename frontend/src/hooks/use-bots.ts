@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   Variant,
-  GameConfiguration,
   PlayerAppearance,
 } from "../../../shared/domain/game-types";
 import type {
@@ -10,6 +9,7 @@ import type {
 } from "../../../shared/contracts/custom-bot-protocol";
 import type { CreateBotGameResponse } from "../../../shared/contracts/games";
 import { fetchBots, fetchRecommendedBots, playVsBot } from "@/lib/api";
+import type { BotGameSetup } from "@/lib/bot-offers";
 import { refetchWhileBotsAway } from "@/lib/bots-availability";
 
 /** V3: Bot query settings - no timeControl (bot games are untimed) */
@@ -52,7 +52,7 @@ export const usePlayVsBotMutation = () => {
     Error,
     {
       botId: string;
-      config: GameConfiguration;
+      config: BotGameSetup;
       hostDisplayName?: string;
       hostAppearance?: PlayerAppearance;
     }

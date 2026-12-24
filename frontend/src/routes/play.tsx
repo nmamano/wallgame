@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BotsPanel } from "@/components/game-setup/bots-panel";
+import { OfficialBotCards } from "@/components/bot-cards";
+import { OtherBots } from "@/components/game-setup/other-bots";
 import {
   HumanGamesPanel,
   type GameWithMatchStatus,
@@ -13,8 +14,11 @@ import type {
   Variant,
 } from "../../../shared/domain/game-types";
 import type { LobbyGame } from "../../../shared/contracts/games";
+import { variantDisplayName } from "../../../shared/domain/game-types";
 import { timeControlConfigFromPreset } from "../../../shared/domain/game-utils";
 import { BoardSizePicker } from "@/components/game-setup/board-size-picker";
+import { boardSizeLabel } from "@/lib/board-size-label";
+import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import {
@@ -24,14 +28,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2 } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { userQueryOptions, fetchMatchmakingGames } from "@/lib/api";
 import { useSettings } from "@/hooks/use-settings";
 import { createGameSession, joinGameSession } from "@/lib/api";
 import { saveGameHandshake, clearGameHandshake } from "@/lib/game-session";
-import { usePlayVsBotMutation } from "@/hooks/use-bots";
+import { useStartBotGame } from "@/hooks/use-start-bot-game";
 import { isEmbedded, PORTAL_RATED_UNAVAILABLE } from "@/lib/embedded-mode";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
@@ -97,8 +101,7 @@ function GameSetup() {
   const settings = useSettings(isLoggedIn, userPending);
   const [isCreatingGame, setIsCreatingGame] = useState(false);
   const [createGameError, setCreateGameError] = useState<string | null>(null);
-  const [botGameError, setBotGameError] = useState<string | null>(null);
-  const playVsBotMutation = usePlayVsBotMutation();
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const isSmallScreen = useMediaQuery("(max-width: 639px)");
 
   // Game configuration state - initialize from user settings
@@ -106,15 +109,19 @@ function GameSetup() {
     () => settings.gameConfig,
   );
 
-  // Update game config when settings are loaded (only once on initial load)
+  // Update game config when settings are loaded (only once on initial load).
+  // Not while the user is unknown: until then the settings are the guest's, and
+  // taking those here kept a member's own setup out on a direct load of /play.
   const [hasInitialized, setHasInitialized] = useState(false);
   useEffect(() => {
-    if (!hasInitialized && !settings.isLoadingSettings) {
+    if (!hasInitialized && !userPending && !settings.isLoadingSettings) {
       setGameConfig(settings.gameConfig);
       setHasInitialized(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.isLoadingSettings, hasInitialized]);
+  }, [userPending, settings.isLoadingSettings, hasInitialized]);
+
+  const botGameStarter = useStartBotGame(settings, hasInitialized);
 
   // Rated games only available on find-others and invite-friend tabs
   const canRatedGame =
@@ -146,7 +153,6 @@ function GameSetup() {
   // Create game handler - match type is determined by the active tab
   const handleCreateGame = async () => {
     setCreateGameError(null);
-    setBotGameError(null);
     const effectiveConfig = getEffectiveConfig();
 
     if (activeTab === "local-play") {
@@ -362,7 +368,6 @@ function GameSetup() {
     if (isJoiningGame) return;
     setIsJoiningGame(gameId);
     setCreateGameError(null);
-    setBotGameError(null);
 
     try {
       const response = await joinGameSession({
@@ -404,52 +409,10 @@ function GameSetup() {
     }
   };
 
-  const handlePlayBot = async (args: {
-    botId: string;
-    config: GameConfiguration;
-  }) => {
-    if (playVsBotMutation.isPending) return;
-    setBotGameError(null);
-    try {
-      const response = await playVsBotMutation.mutateAsync({
-        botId: args.botId,
-        config: args.config,
-        hostDisplayName: settings.displayName,
-        hostAppearance: {
-          pawnColor: settings.pawnColor,
-          dogSkin: settings.dogPawn,
-          catSkin: settings.catPawn,
-          mouseSkin: settings.mousePawn,
-          elephantSkin: settings.elephantPawn,
-          homeSkin: settings.homePawn,
-        },
-      });
-
-      saveGameHandshake({
-        gameId: response.gameId,
-        token: response.token,
-        socketToken: response.socketToken,
-        role: response.role,
-        playerId: response.playerId,
-        shareUrl: response.shareUrl,
-      });
-      void navigate({ to: `/game/${response.gameId}` });
-    } catch (error) {
-      setBotGameError(
-        error instanceof Error
-          ? error.message
-          : "Unable to start a bot game right now.",
-      );
-    }
-  };
-
-  // --- Disabled state flags ---
-  // All settings are always visible, but some are disabled depending on the tab/variant.
-
-  const timeControlDisabled = activeTab === "vs-ai";
-  const ratedDisabled =
-    !isLoggedIn || activeTab === "vs-ai" || activeTab === "local-play";
-  const hideDisabledAIControls = isSmallScreen && activeTab === "vs-ai";
+  // Bot games are untimed and unrated: that tab has no Time Control and no
+  // Rated, and it keeps the other settings behind "Game options".
+  const isVsAi = activeTab === "vs-ai";
+  const ratedDisabled = !isLoggedIn || activeTab === "local-play";
 
   // --- Render ---
 
@@ -505,187 +468,211 @@ function GameSetup() {
           <div
             className={isSmallScreen ? "px-3 py-3 space-y-4" : "p-5 space-y-4"}
           >
-            {/* Config section - settings vary per tab */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
-              {/* Variant (all tabs) */}
-              <div className="space-y-2">
-                <div className="flex items-center gap-3">
-                  <Label htmlFor="variant" className="min-w-[120px]">
-                    Variant
-                  </Label>
-                  <Select
-                    value={gameConfig.variant}
-                    onValueChange={(value: Variant) =>
-                      handleGameConfigChange({
-                        ...gameConfig,
-                        variant: value,
-                        randomStart: true,
-                      } as GameConfiguration)
-                    }
-                  >
-                    <SelectTrigger
-                      id="variant"
-                      className="bg-background w-[200px]"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="standard">Standard</SelectItem>
-                      <SelectItem value="animal-cycle">Animal Cycle</SelectItem>
-                      <SelectItem value="classic">Classic</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {gameConfig.variant === "standard" &&
-                    "Catch the mouse first."}
-                  {gameConfig.variant === "animal-cycle" &&
-                    "Bigger beats smaller, except the mouse scares the elephant. First capture wins."}
-                  {gameConfig.variant === "classic" &&
-                    "Reach the corner first."}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center gap-3">
-                  <Label htmlFor="random-start" className="min-w-[120px]">
-                    Random Start
-                  </Label>
-                  <Switch
-                    id="random-start"
-                    checked={gameConfig.randomStart}
-                    onCheckedChange={(checked) =>
-                      handleGameConfigChange({
-                        ...gameConfig,
-                        randomStart: checked,
-                      })
-                    }
-                    aria-describedby="random-start-description"
+            {isVsAi && (
+              <>
+                <div className="pt-3">
+                  <OfficialBotCards
+                    setup={gameConfig}
+                    starter={botGameStarter}
                   />
                 </div>
-                <p
-                  id="random-start-description"
-                  className="text-sm text-muted-foreground"
+                <button
+                  type="button"
+                  onClick={() => setOptionsOpen((open) => !open)}
+                  aria-expanded={optionsOpen}
+                  aria-controls={optionsOpen ? "game-options" : undefined}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[10px] border px-3.5 py-3 text-sm transition-colors outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring sm:px-[18px] sm:py-3.5 sm:text-[15px]"
                 >
-                  Start from a fresh randomized position.
-                </p>
-              </div>
+                  <span className="flex shrink-0 items-center gap-1">
+                    Game options
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`size-4 transition-transform ${optionsOpen ? "rotate-180" : ""}`}
+                    />
+                  </span>
+                  <span className="text-right text-muted-foreground">
+                    {variantDisplayName(gameConfig.variant)}
+                    {gameConfig.randomStart && (
+                      // A phone's line has no room to show it.
+                      <span className="sr-only sm:not-sr-only">
+                        {" · Random Start"}
+                      </span>
+                    )}
+                    {` · ${boardSizeLabel(gameConfig.boardWidth, gameConfig.boardHeight)}`}
+                  </span>
+                </button>
+              </>
+            )}
 
-              {isSmallScreen && boardSizeControl}
-
-              {/* Mobile bot setup keeps the bot choice central by omitting this
-                  disabled control. Other tabs and desktop remain unchanged. */}
-              {!hideDisabledAIControls && (
+            {/* Config section - settings vary per tab */}
+            {(!isVsAi || optionsOpen) && (
+              <div
+                id="game-options"
+                className={cn(
+                  "grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4",
+                  isVsAi && "px-3.5 sm:px-[18px]",
+                )}
+              >
+                {/* Variant (all tabs) */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
-                    <Label htmlFor="time-control" className="min-w-[120px]">
-                      Time Control
+                    <Label htmlFor="variant" className="min-w-[120px]">
+                      Variant
                     </Label>
                     <Select
-                      value={
-                        timeControlDisabled
-                          ? "none"
-                          : (gameConfig.timeControl.preset ?? "blitz")
-                      }
-                      onValueChange={(value: string) => {
-                        if (timeControlDisabled) return;
+                      value={gameConfig.variant}
+                      onValueChange={(value: Variant) =>
                         handleGameConfigChange({
                           ...gameConfig,
-                          timeControl: timeControlConfigFromPreset(
-                            value as TimeControlPreset,
-                          ),
-                        });
-                      }}
-                      disabled={timeControlDisabled}
+                          variant: value,
+                          randomStart: true,
+                        } as GameConfiguration)
+                      }
                     >
                       <SelectTrigger
-                        id="time-control"
+                        id="variant"
                         className="bg-background w-[200px]"
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {timeControlDisabled && (
-                          <SelectItem value="none">None</SelectItem>
-                        )}
-                        <SelectItem value="bullet">Bullet (1+0)</SelectItem>
-                        <SelectItem value="blitz">Blitz (3+2)</SelectItem>
-                        <SelectItem value="rapid">Rapid (10+2)</SelectItem>
-                        <SelectItem value="classical">
-                          Classical (30+0)
+                        <SelectItem value="standard">Standard</SelectItem>
+                        <SelectItem value="animal-cycle">
+                          Animal Cycle
                         </SelectItem>
+                        <SelectItem value="classic">Classic</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {timeControlDisabled && "Bot games are untimed."}
-                    {!timeControlDisabled &&
-                      gameConfig.timeControl.preset === "bullet" &&
-                      "1 minute, no increment."}
-                    {!timeControlDisabled &&
-                      gameConfig.timeControl.preset === "blitz" &&
-                      "3 minutes, 2 second increment."}
-                    {!timeControlDisabled &&
-                      gameConfig.timeControl.preset === "rapid" &&
-                      "10 minutes, 2 second increment."}
-                    {!timeControlDisabled &&
-                      gameConfig.timeControl.preset === "classical" &&
-                      "30 minutes, no increment."}
+                    {gameConfig.variant === "standard" &&
+                      "Catch the mouse first."}
+                    {gameConfig.variant === "animal-cycle" &&
+                      "Bigger beats smaller, except the mouse scares the elephant. First capture wins."}
+                    {gameConfig.variant === "classic" &&
+                      "Reach the corner first."}
                   </p>
                 </div>
-              )}
 
-              {/* Mobile bot setup omits this disabled control for the same reason. */}
-              {!hideDisabledAIControls && (
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
-                    <Label htmlFor="rated" className="min-w-[120px]">
-                      Rated
+                    <Label htmlFor="random-start" className="min-w-[120px]">
+                      Random Start
                     </Label>
                     <Switch
-                      id="rated"
-                      checked={ratedDisabled ? false : gameConfig.rated}
-                      onCheckedChange={(checked) => {
-                        if (ratedDisabled) return;
+                      id="random-start"
+                      checked={gameConfig.randomStart}
+                      onCheckedChange={(checked) =>
                         handleGameConfigChange({
                           ...gameConfig,
-                          rated: checked,
-                        });
-                      }}
-                      disabled={ratedDisabled}
+                          randomStart: checked,
+                        })
+                      }
+                      aria-describedby="random-start-description"
                     />
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    {/* Telling a framed player to log in points at a door that
-                      is not there; see lib/embedded-mode.ts. */}
-                    {!isLoggedIn &&
-                      (isEmbedded()
-                        ? PORTAL_RATED_UNAVAILABLE
-                        : "Log in to play rated games.")}
-                    {isLoggedIn &&
-                      (activeTab === "vs-ai" || activeTab === "local-play") &&
-                      "Rated games are only available vs other players."}
-                    {isLoggedIn &&
-                      canRatedGame &&
-                      (gameConfig.rated
-                        ? "The game will affect your rating."
-                        : "The game will not affect your rating.")}
+                  <p
+                    id="random-start-description"
+                    className="text-sm text-muted-foreground"
+                  >
+                    Start from a fresh randomized position.
                   </p>
                 </div>
-              )}
 
-              {!isSmallScreen && boardSizeControl}
-            </div>
+                {isSmallScreen && boardSizeControl}
+
+                {!isVsAi && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3">
+                      <Label htmlFor="time-control" className="min-w-[120px]">
+                        Time Control
+                      </Label>
+                      <Select
+                        value={gameConfig.timeControl.preset ?? "blitz"}
+                        onValueChange={(value: string) => {
+                          handleGameConfigChange({
+                            ...gameConfig,
+                            timeControl: timeControlConfigFromPreset(
+                              value as TimeControlPreset,
+                            ),
+                          });
+                        }}
+                      >
+                        <SelectTrigger
+                          id="time-control"
+                          className="bg-background w-[200px]"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="bullet">Bullet (1+0)</SelectItem>
+                          <SelectItem value="blitz">Blitz (3+2)</SelectItem>
+                          <SelectItem value="rapid">Rapid (10+2)</SelectItem>
+                          <SelectItem value="classical">
+                            Classical (30+0)
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {gameConfig.timeControl.preset === "bullet" &&
+                        "1 minute, no increment."}
+                      {gameConfig.timeControl.preset === "blitz" &&
+                        "3 minutes, 2 second increment."}
+                      {gameConfig.timeControl.preset === "rapid" &&
+                        "10 minutes, 2 second increment."}
+                      {gameConfig.timeControl.preset === "classical" &&
+                        "30 minutes, no increment."}
+                    </p>
+                  </div>
+                )}
+
+                {!isVsAi && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3">
+                      <Label htmlFor="rated" className="min-w-[120px]">
+                        Rated
+                      </Label>
+                      <Switch
+                        id="rated"
+                        checked={ratedDisabled ? false : gameConfig.rated}
+                        onCheckedChange={(checked) => {
+                          if (ratedDisabled) return;
+                          handleGameConfigChange({
+                            ...gameConfig,
+                            rated: checked,
+                          });
+                        }}
+                        disabled={ratedDisabled}
+                      />
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {/* Telling a framed player to log in points at a door that
+                      is not there; see lib/embedded-mode.ts. */}
+                      {!isLoggedIn &&
+                        (isEmbedded()
+                          ? PORTAL_RATED_UNAVAILABLE
+                          : "Log in to play rated games.")}
+                      {isLoggedIn &&
+                        activeTab === "local-play" &&
+                        "Rated games are only available vs other players."}
+                      {isLoggedIn &&
+                        canRatedGame &&
+                        (gameConfig.rated
+                          ? "The game will affect your rating."
+                          : "The game will not affect your rating.")}
+                    </p>
+                  </div>
+                )}
+
+                {!isSmallScreen && boardSizeControl}
+              </div>
+            )}
 
             {/* --- Tab-specific content --- */}
 
-            {activeTab === "vs-ai" && (
-              <BotsPanel
-                config={gameConfig}
-                onPlayBot={(args) => void handlePlayBot(args)}
-                isPlaying={playVsBotMutation.isPending}
-                errorMessage={botGameError}
-              />
+            {isVsAi && (
+              <OtherBots setup={gameConfig} starter={botGameStarter} />
             )}
 
             {(activeTab === "find-others" ||

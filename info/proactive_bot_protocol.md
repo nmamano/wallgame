@@ -481,6 +481,8 @@ Bots can support any subset or combination.
 
 ## Bots Table
 
+**Replaced on 2026-12-24:** `/play` no longer has this table or its two tabs, here and in the rest of this document. An official bot that plays the chosen options has a card. Every other offer has a row below the options: the unofficial bots that play them, and each bot at its recommended sizes (`frontend/src/lib/bot-offers.ts`).
+
 There will be a new table, "Bots", with two tabs: "Recommended" and "Matching settings".
 
 Both tabs are filtered by global settings (variant and time control).

@@ -1,20 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { useQuery } from "@tanstack/react-query";
+import { OfficialBotCards } from "@/components/bot-cards";
 import { GameShowcase } from "@/components/game-showcase";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useSettings } from "@/hooks/use-settings";
+import { useStartBotGame } from "@/hooks/use-start-bot-game";
+import { userQueryOptions } from "@/lib/api";
+import { HOME_BOT_GAME } from "@/lib/bot-offers";
 import { DISCORD_INVITE_URL, SOCIAL_ACCOUNTS } from "@/lib/external-links";
 import { SocialLogo } from "@/components/social-logo";
 import { isEmbedded } from "@/lib/embedded-mode";
-import { Brain, Bot, Users, UserPlus } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   component: Index,
 });
+
+const SMALL_LINK =
+  "flex items-center justify-center rounded-xl border-2 border-border bg-card px-0.5 py-[11px] text-center font-serif text-[15px] font-semibold text-card-foreground transition-colors outline-none hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring sm:px-1.5 sm:py-[17px] sm:text-[19px]";
 
 function Index() {
   const embedded = isEmbedded();
@@ -22,123 +24,55 @@ function Index() {
   const showcaseContainerClass = isSmallScreen
     ? ""
     : "max-w-2xl mx-auto xl:max-w-none";
+  // The player's own name and look go into a game that starts here; their saved
+  // game setup does not.
+  const { data: userData, isPending: userPending } = useQuery(userQueryOptions);
+  const settings = useSettings(!!userData?.user, userPending);
+  const starter = useStartBotGame(
+    settings,
+    !userPending && !settings.isLoadingSettings,
+  );
 
   return (
     <div className="bg-background">
       <div className="container mx-auto px-4 py-4 md:py-8 lg:py-12">
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 lg:gap-12 xl:gap-16 items-start">
           {/* Left Column */}
-          <div className="space-y-6 lg:space-y-20">
-            {/* Single-player Fun */}
+          <div>
+            {/* Play vs AI */}
             <section>
-              <div className="text-center mb-3 lg:mb-12">
+              <div className="text-center mb-6 lg:mb-12">
                 <h2 className="font-serif text-2xl sm:text-4xl md:text-5xl font-bold text-foreground">
-                  Single-player Fun
+                  Play vs AI
                 </h2>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:gap-6 max-w-2xl mx-auto">
-                <Link
-                  to="/play"
-                  onClick={() => {
-                    if (typeof window !== "undefined") {
-                      sessionStorage.setItem("play-mode", "vs-ai");
+              <div className="max-w-2xl mx-auto">
+                <OfficialBotCards setup={HOME_BOT_GAME} starter={starter} />
+
+                <div className="mt-4 sm:mt-7 grid grid-cols-3 gap-2.5 sm:gap-5">
+                  <Link to="/puzzles" className={SMALL_LINK}>
+                    Puzzles
+                  </Link>
+                  <Link
+                    to="/play"
+                    onClick={() =>
+                      sessionStorage.setItem("play-mode", "with-others")
                     }
-                  }}
-                  className="group min-w-0"
-                >
-                  <Card className="h-full border-2 border-border bg-card transition-all duration-300 hover:border-primary hover:shadow-lg hover:-translate-y-1 hover:shadow-[0_0_30px_rgba(217,153,74,0.3)] dark:hover:shadow-[0_0_30px_rgba(217,153,74,0.2)] py-2 sm:py-6">
-                    <CardHeader className="flex items-center sm:flex-col sm:items-start sm:gap-1.5 px-3 py-1 sm:p-6">
-                      <CardTitle className="flex items-center gap-2 sm:gap-3 font-serif text-base sm:text-xl text-card-foreground">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-primary/20 flex items-center justify-center group-hover:bg-primary/30 transition-colors flex-shrink-0">
-                          <Bot className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
-                        </div>
-                        Play vs AI
-                      </CardTitle>
-                      <CardDescription className="hidden sm:block">
-                        Challenge our AI opponent from easy to hard difficulty.
-                      </CardDescription>
-                    </CardHeader>
-                  </Card>
-                </Link>
-
-                <Link to="/puzzles" className="group min-w-0">
-                  <Card className="h-full border-2 border-border bg-card transition-all duration-300 hover:border-primary hover:shadow-lg hover:-translate-y-1 hover:shadow-[0_0_30px_rgba(217,153,74,0.3)] dark:hover:shadow-[0_0_30px_rgba(217,153,74,0.2)] py-2 sm:py-6">
-                    <CardHeader className="flex items-center sm:flex-col sm:items-start sm:gap-1.5 px-3 py-1 sm:p-6">
-                      <CardTitle className="flex items-center gap-2 sm:gap-3 font-serif text-base sm:text-xl text-card-foreground">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-primary/20 flex items-center justify-center group-hover:bg-primary/30 transition-colors flex-shrink-0">
-                          <Brain className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
-                        </div>
-                        Puzzles
-                      </CardTitle>
-                      <CardDescription className="hidden sm:block">
-                        Test your tactical prowess with mind-bending positional
-                        challenges.
-                      </CardDescription>
-                    </CardHeader>
-                  </Card>
-                </Link>
-              </div>
-            </section>
-
-            {/* Play with Others */}
-            <section>
-              <div className="text-center mb-3 lg:mb-12">
-                <h2 className="font-serif text-2xl sm:text-4xl md:text-5xl font-bold text-foreground">
-                  Play with Others
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:gap-6 max-w-2xl mx-auto">
-                <Link
-                  to="/play"
-                  onClick={() => {
-                    if (typeof window !== "undefined") {
-                      sessionStorage.setItem("play-mode", "with-others");
+                    className={SMALL_LINK}
+                  >
+                    Find Others
+                  </Link>
+                  <Link
+                    to="/play"
+                    onClick={() =>
+                      sessionStorage.setItem("play-mode", "invite-friend")
                     }
-                  }}
-                  className="group min-w-0"
-                >
-                  <Card className="h-full border-2 border-border bg-card transition-all duration-300 hover:border-primary hover:shadow-lg hover:-translate-y-1 hover:shadow-[0_0_30px_rgba(217,153,74,0.3)] dark:hover:shadow-[0_0_30px_rgba(217,153,74,0.2)] py-2 sm:py-6">
-                    <CardHeader className="flex items-center sm:flex-col sm:items-start sm:gap-1.5 px-3 py-1 sm:p-6">
-                      <CardTitle className="flex items-center gap-2 sm:gap-3 font-serif text-base sm:text-xl text-card-foreground">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-primary/20 flex items-center justify-center group-hover:bg-primary/30 transition-colors flex-shrink-0">
-                          <Users className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
-                        </div>
-                        Find Others
-                      </CardTitle>
-                      <CardDescription className="hidden sm:block">
-                        Get matched with players of similar skill level for
-                        competitive rated games.
-                      </CardDescription>
-                    </CardHeader>
-                  </Card>
-                </Link>
-
-                <Link
-                  to="/play"
-                  onClick={() => {
-                    if (typeof window !== "undefined") {
-                      sessionStorage.setItem("play-mode", "invite-friend");
-                    }
-                  }}
-                  className="group min-w-0"
-                >
-                  <Card className="h-full border-2 border-border bg-card transition-all duration-300 hover:border-primary hover:shadow-lg hover:-translate-y-1 hover:shadow-[0_0_30px_rgba(217,153,74,0.3)] dark:hover:shadow-[0_0_30px_rgba(217,153,74,0.2)] py-2 sm:py-6">
-                    <CardHeader className="flex items-center sm:flex-col sm:items-start sm:gap-1.5 px-3 py-1 sm:p-6">
-                      <CardTitle className="flex items-center gap-2 sm:gap-3 font-serif text-base sm:text-xl text-card-foreground">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-primary/20 flex items-center justify-center group-hover:bg-primary/30 transition-colors flex-shrink-0">
-                          <UserPlus className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
-                        </div>
-                        Invite Friend
-                      </CardTitle>
-                      <CardDescription className="hidden sm:block">
-                        Share a link and play casual or competitive games with
-                        friends.
-                      </CardDescription>
-                    </CardHeader>
-                  </Card>
-                </Link>
+                    className={SMALL_LINK}
+                  >
+                    Invite Friend
+                  </Link>
+                </div>
               </div>
             </section>
           </div>

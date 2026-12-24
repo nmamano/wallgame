@@ -95,7 +95,8 @@ rememberVideoItem(window.location.search, browserStorage("session"));
  * Except the game page's code (the largest chunk, with the game's sounds):
  * it loads in idle time only on a page that starts a game, where the next
  * click is likely to open one (task 42c3ae3a, Wall Game PM 2026-11-26). The
- * home page and the other pages load no game code until a game opens.
+ * home page and the other pages load no game code until a game opens; a bot
+ * card on the home page fetches it with the tap (use-start-bot-game.ts).
  */
 type RouteId = keyof typeof router.routesById;
 // Typed by the router's own ids, so a renamed route is a compile error here.

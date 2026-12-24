@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { boardSizeLabel } from "@/lib/board-size-label";
 import {
   Popover,
   PopoverContent,
@@ -69,7 +70,7 @@ export function BoardSizePicker({
               : "border-border bg-background hover:bg-accent hover:text-accent-foreground cursor-pointer"
           }`}
         >
-          {height}×{width}
+          {boardSizeLabel(width, height)}
         </button>
       </PopoverTrigger>
 

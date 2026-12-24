@@ -279,19 +279,19 @@ describe("the tracked production bot config", () => {
 
   it("keeps recommendations within each variant's canonical sizes", () => {
     // 62% of our search clicks are mobile, and 12x10 does not fit a phone
-    // (Nil, 2026-08-07). The Recommended tab is what a first-time visitor
-    // clicks, so Standard and Classic stay capped at 8x8. Animal Cycle has its
-    // own canonical recommendations, 7x7 and 9x9 (Nil, 2026-08-22).
+    // (Nil, 2026-08-07), so Standard and Classic stay capped at 8x8. Animal
+    // Cycle has its own canonical recommendations, 7x7 and 9x9 (Nil,
+    // 2026-08-22).
     //
     // A recommendation is not a restriction: every bot still DECLARES the full
-    // range and 12x10 stays reachable from the board-size control and the
-    // Filtered tab. The two are pinned together on purpose, because quietly
-    // narrowing what the bots can play would be a different and much larger
-    // change wearing this one's clothes.
+    // range and 12x10 stays reachable from the board-size control. The two are
+    // pinned together on purpose, because quietly narrowing what the bots can
+    // play would be a different and much larger change wearing this one's
+    // clothes.
     //
     // Not empty, either. `getRecommendedBots` falls back to a bot's declared
     // size only when min equals max on both axes, so a bot with a range and no
-    // recommendation vanishes from the tab entirely.
+    // recommendation is not recommended at all.
     // The capability half is pinned as an EXACT range per variant, both ends.
     // An earlier version asserted only the maxima, which reads like "nothing
     // was narrowed" and is not: raising standard's minimum from 5 to 8 removes

@@ -44,6 +44,7 @@ import type {
   ListBotsResponse,
   ListRecommendedBotsResponse,
 } from "../../../shared/contracts/custom-bot-protocol";
+import type { BotGameSetup } from "@/lib/bot-offers";
 import { refetchWhileBotsAway } from "@/lib/bots-availability";
 import type {
   PawnSkinType,
@@ -508,9 +509,9 @@ export const fetchRecommendedBots = async (args: {
 
 export const playVsBot = async (args: {
   botId: string;
-  /** Full local config, or a saved puzzle's wire config (no timeControl —
+  /** A bot game's setup, or a saved puzzle's wire config (no timeControl —
    *  bot games are untimed and the server supplies it). */
-  config: GameConfiguration | SavedPuzzle["config"];
+  config: BotGameSetup | SavedPuzzle["config"];
   hostDisplayName?: string;
   hostAppearance?: PlayerAppearance;
   hostIsPlayer1?: boolean;

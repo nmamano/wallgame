@@ -38,7 +38,7 @@ export interface BoardDimensionRange {
   max: number;
 }
 
-/** Recommended settings for a variant (shown in UI "Recommended" tab) */
+/** A board size that /play offers the bot at, whatever size is chosen there */
 export interface RecommendedSettings {
   boardWidth: number;
   boardHeight: number;

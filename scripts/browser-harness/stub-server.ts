@@ -21,7 +21,7 @@ const DIST = join(import.meta.dir, "../../frontend/dist");
 export interface StubScenario {
   /**
    * Path (no query string) to a handler. Return a value to send as JSON, or
-   * a Response for full control. `undefined` falls through to a 501.
+   * a Response for full control, or a promise of either.
    */
   routes: Record<string, (req: Request) => unknown>;
   /** Artificial delay on every /api call, to make load order visible. */
@@ -54,7 +54,7 @@ export const startStubServer = (scenario: StubScenario) => {
         if (!handler) {
           return json({ error: `stub has no handler for ${path}` }, 501);
         }
-        const result = handler(req);
+        const result = await handler(req);
         return result instanceof Response ? result : json(result);
       }
 

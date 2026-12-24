@@ -14,7 +14,7 @@
     "pawns:files": "bun scripts/generate-pawn-files.ts",
     "harness:puzzles": "bun run build && bun scripts/browser-harness/drive-puzzles-page.ts",
     "harness:campaign": "bun run build && bun scripts/browser-harness/drive-campaign-progress.ts",
-    "harness:bots": "bun run build && bun scripts/browser-harness/drive-bots-empty-state.ts",
+    "harness:bots": "bun run build && bun scripts/browser-harness/drive-bot-start.ts",
     "harness:pwa": "bun run build && bun scripts/browser-harness/drive-pwa-manifest.ts",
     "harness:username": "bun run build && bun scripts/browser-harness/drive-username-picker.ts",
     "harness:game-help": "bun run build && bun scripts/browser-harness/drive-game-help.ts",
