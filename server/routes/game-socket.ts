@@ -490,8 +490,8 @@ const executeBotTurnV3 = async (sessionId: string): Promise<void> => {
     return;
   }
 
-  // Game continues - update BGS BEFORE broadcasting to human
-  // This ensures the BGS is synchronized before human can make their next move
+  // Game continues - update BGS BEFORE broadcasting to human, so that it is
+  // synchronized before the human can make their next move.
   broadcastLiveGamesUpsert(sessionId);
 
   // Apply move to BGS and get new evaluation
@@ -501,6 +501,16 @@ const executeBotTurnV3 = async (sessionId: string): Promise<void> => {
     bgs.currentPly,
     bestMoveNotation,
   );
+
+  // Show the player the move, also when the engine could not follow it: the
+  // move is in the game, and a reattach rebuild replays it without a word. A
+  // game that ended meanwhile is shown by its own finish path, once stored.
+  if (getSession(sessionId).gameState.status === "playing") {
+    broadcast(sessionId, {
+      type: "state",
+      state: getSerializedState(sessionId),
+    });
+  }
 
   if (!evalResult) {
     // If the BGS was deleted or replaced (e.g., a takeback arrived mid-turn),
@@ -528,12 +538,6 @@ const executeBotTurnV3 = async (sessionId: string): Promise<void> => {
     );
     return;
   }
-
-  // Now broadcast state update to human - BGS is fully synchronized
-  broadcast(sessionId, {
-    type: "state",
-    state: getSerializedState(sessionId),
-  });
 
   // If it's still the bot's turn (shouldn't happen in normal flow), recurse
   // This handles edge cases like "pass" moves

@@ -266,6 +266,8 @@ interface AutoBotOptions {
   officialToken?: string;
   /** Leave the evaluate_position for this ply unanswered (the test answers). */
   holdEvaluationAtPly?: number;
+  /** Leave the apply_move for this ply unanswered. */
+  holdMoveAtPly?: number;
 }
 
 function botConfigFor(botId: string, officialToken?: string): BotConfig {
@@ -399,7 +401,10 @@ async function connectAutoBot(
           success: true,
           error: "",
         });
-      } else if (msg.type === "apply_move") {
+      } else if (
+        msg.type === "apply_move" &&
+        msg.expectedPly !== options.holdMoveAtPly
+      ) {
         sendMsg({
           type: "move_applied",
           bgsId: msg.bgsId,
@@ -664,6 +669,75 @@ describe("bot connection lifecycle", () => {
     human.close();
     bot2.drop();
   }, 30000);
+
+  // The bot's move is in the game, but the client drops before the engine has
+  // followed it. The player must be shown the move without a reload.
+  it("T4b: a bot move that the client drops on is shown to the player", async () => {
+    const cases = [
+      // The bot opens; the look-ahead evaluation is lost.
+      { humanOpens: false, ply: 0, hold: { holdEvaluationAtPly: 1 } },
+      // The bot answers the first move; the engine never confirms its move.
+      { humanOpens: true, ply: 1, hold: { holdMoveAtPly: 1 } },
+      // Later in the game.
+      { humanOpens: true, ply: 3, hold: { holdEvaluationAtPly: 4 } },
+    ];
+    await Promise.all(
+      cases.map(async ({ humanOpens, ply, hold }) => {
+        const clientId = `lc-lost-${ply}`;
+        const bot1 = await openAutoBot(clientId, ["b"], hold);
+        const { body } = await playVsBot(
+          `user-t4b-${ply}`,
+          `${clientId}:b`,
+          gameConfig,
+          humanOpens,
+        );
+        const play = body as PlayVsBotResponse;
+        const human = await openHumanSocket(
+          `user-t4b-${ply}`,
+          play.gameId,
+          play.socketToken,
+        );
+        for (let n = 0; n < ply; n += 2) {
+          await humanMove(human, "---", 3, n + 1);
+          if (n + 1 < ply) {
+            await human.waitForState((s) => s.state.history.length === n + 2);
+          }
+        }
+
+        // The request that this bot leaves unanswered comes after its move.
+        const held = hold.holdMoveAtPly ?? hold.holdEvaluationAtPly;
+        await bot1.waitFor(
+          (m) =>
+            m.type ===
+              (hold.holdMoveAtPly === undefined
+                ? "evaluate_position"
+                : "apply_move") && m.expectedPly === held,
+        );
+        bot1.drop();
+        await sleep(200);
+        const bot2 = await openAutoBot(clientId, ["b"]);
+
+        const shown = await human.waitForState(
+          (s) => s.state.history.length === ply + 1,
+          3000,
+        );
+        expect(shown.state.status).toBe("playing");
+        expect(shown.state.turn).toBe(play.playerId);
+
+        // The player answers at once, while the rebuild still runs; it waits
+        // for the lost answer until the request timeout.
+        await humanMove(human, "---", 3, ply + 2);
+        await human.waitForState(
+          (s) => s.state.history.length === ply + 3,
+          20_000,
+        );
+        expect(latestState(human).status).toBe("playing");
+
+        human.close();
+        bot2.drop();
+      }),
+    );
+  }, 60_000);
 
   it("T5: a bot dropped by the replacement attach has its games resigned, kept bots carry on", async () => {
     const clientId = "lc-orphan";
