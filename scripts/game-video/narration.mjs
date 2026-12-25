@@ -5,7 +5,7 @@
  * that").
  *
  * The edit list's `narration` holds the script's lines (the director's
- * SCRIPT.md item 7: 4-6 short lines, line 1 on the VS card), and its
+ * SCRIPT.md item 7: 5-7 short lines, lines 1 and 2 the rules: C111), and its
  * `narrator` the one voice that speaks them all: a stock voice of Phonon
  * 31M (PHONON_VOICES; Nil, 2026-12-22, ask 037b1f53: "agree with D ... you
  * can try different ones for variety on the videos"), or with no
@@ -165,8 +165,11 @@ export const NARRATION_DUCK_DB = -14;
 export const NARRATION_DUCK_LEAD = 0.12;
 export const NARRATION_DUCK_TAIL = 0.15;
 export const NARRATION_DUCK_RAMP = 0.1;
-/** SCRIPT.md item 7 asks 4-6 lines; a list holds at most this many. */
-export const NARRATION_MAX_LINES = 6;
+/**
+ * SCRIPT.md item 7 asks 5-7 lines, the two rule lines among them (C111, Nil:
+ * "I'd keep that on every video"); a list holds at most this many.
+ */
+export const NARRATION_MAX_LINES = 7;
 export const NARRATION_TEXT_CHARS = 100;
 export const NARRATION_SPEED = { min: 0.8, max: 1.4 };
 /** How far a line may start from its beat's start, in seconds. */
@@ -287,7 +290,7 @@ export const narrationProblems = (raw, isPly, narrator) => {
   }
   if (raw.length > NARRATION_MAX_LINES) {
     out.push(
-      `narration has ${raw.length} lines; at most ${NARRATION_MAX_LINES} (SCRIPT.md item 7: 4-6)`,
+      `narration has ${raw.length} lines; at most ${NARRATION_MAX_LINES} (SCRIPT.md item 7: 5-7)`,
     );
   }
   raw.forEach((line, i) => {
@@ -568,7 +571,10 @@ export const innerPauses = (wav) => {
  * Phonon voice can say an extra syllable in it ("a staircase. dot. bro's
  * cat": the vet of v-2026-12-25-1, 2026-12-25, its longest pause 0.08 s).
  * Whisper on the whole line does not write that syllable. A good line can
- * run on with no pause too, so this only warns.
+ * run on with no pause too, so this only warns; and no warning does not
+ * prove a line clean (VR1 239): a long pause at a comma hides a short one at
+ * the full stop, and a syllable after a clear pause shows nothing. The vet
+ * hears each pause.
  * @param {string} text
  * @param {number[]} pauses innerPauses of its speech file
  */

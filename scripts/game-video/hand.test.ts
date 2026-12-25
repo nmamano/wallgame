@@ -12,6 +12,7 @@ import {
   viewOf,
   wallTerms,
 } from "./hand.mjs";
+import { PIECE_GAP } from "./turn.mjs";
 
 interface Box {
   x: number;
@@ -109,7 +110,8 @@ describe("a hand sets the walls (C110)", () => {
   test("of two walls, the first is down before the second comes, and stays", () => {
     const h = plan(8, [">c3", "^d4"], ["a1", "h8"]);
     const [first] = h.setAt;
-    expect(first).toBeLessThan(10 - 0.2);
+    // A turn's two landings are PIECE_GAP apart (turn.mjs, C111).
+    expect(first).toBeCloseTo(10 - PIECE_GAP, 9);
     const shown = frames(h).filter((f) => f.t < 10 - 1e-6);
     for (const f of shown) {
       expect(f.set).toHaveLength(f.t < first - 1e-6 ? 0 : 1);

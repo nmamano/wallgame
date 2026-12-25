@@ -965,28 +965,37 @@ describe("wallHand", () => {
     expect(accept({ ...base, wallHand: false })).toMatchObject({
       wallHand: false,
     });
-    expect(validateEdl({ ...base, wallHand: 1 }).errors).toEqual([
-      "wallHand must be true or false",
-    ]);
+    // Only the first plies (C111, Nil: "only for the first few seconds").
+    expect(accept({ ...base, wallHand: 5 })).toMatchObject({ wallHand: 5 });
+    for (const wallHand of [-1, 1.5, "yes"]) {
+      expect(validateEdl({ ...base, wallHand }).errors).toEqual([
+        "wallHand must be the last ply with the hand, or true (all) or false (none)",
+      ]);
+    }
   });
-  test("is refused with a cold open, a puzzle and a callback, each by name", () => {
-    const said = (raw: object) =>
+  test("ends before a cold open's and a callback's ply, and before a puzzle", () => {
+    const said = (raw: object, wallHand: true | number = true) =>
       (
-        (validateEdl({ ...base, ...raw, wallHand: true }).errors ??
-          []) as string[]
+        (validateEdl({ ...base, ...raw, wallHand }).errors ?? []) as string[]
       ).filter((e) => e.includes("wallHand"));
     expect(said({ coldOpenPly: 2 })).toEqual([
-      "wallHand does not go with coldOpenPly: drop one of them",
+      "wallHand does not go with coldOpenPly: end the hand before that ply",
     ]);
-    expect(
-      said({ puzzle: { ply: 3, n: 1, cta: "solve it: wallgame.io/go/1" } }),
-    ).toEqual(["wallHand does not go with a puzzle: drop one of them"]);
+    expect(said({ coldOpenPly: 2 }, 1)).toEqual([]);
+    const puzzle = { ply: 3, n: 1, cta: "solve it: wallgame.io/go/1" };
+    expect(said({ puzzle })).toEqual([
+      "wallHand true does not go with a puzzle: name its last ply",
+    ]);
+    expect(said({ puzzle }, 5)).toEqual([]);
     const explain = { ply: 8, kind: "explain" };
     expect(
       said({ events: [{ ...explain, callback: { wall: ">e4" } }] }),
     ).toEqual([
-      "events[0]: wallHand does not go with an explain's callback (ply 8): drop one of them",
+      "events[0]: wallHand does not go with an explain's callback (ply 8): end the hand before that ply",
     ]);
+    expect(
+      said({ events: [{ ...explain, callback: { wall: ">e4" } }] }, 7),
+    ).toEqual([]);
     expect(said({ events: [explain] })).toEqual([]);
   });
 });

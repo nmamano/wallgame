@@ -59,7 +59,7 @@ export const PHONON_DIR = join(TTS_HOME, "phonon");
 const PHONON_SCRIPT = join(HERE, "phonon/phonon.py");
 /**
  * How long one list's lines may take to make. On a busy box a Phonon line
- * took up to 44 s (Worker 1, 2026-12-22), and a list has up to 6.
+ * took up to 44 s (Worker 1, 2026-12-22), and a list has up to 7.
  */
 const SPEAK_MS = 600_000;
 

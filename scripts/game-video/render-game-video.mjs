@@ -263,6 +263,20 @@ import {
 } from "./mark-fit.mjs";
 import { pageArrows, routeNear, routesBox } from "./page-arrows.mjs";
 import {
+  HAND_WAIT,
+  PIECE_GAP,
+  TURN_GAP,
+  alongWay,
+  arrowSvg,
+  cleanPlan,
+  everyCell,
+  grownWall,
+  planTurn,
+  progressAt,
+  turnSeconds,
+} from "./turn.mjs";
+import { boardSteps, loadPictures, paintBoard } from "./turn-boards.mjs";
+import {
   allocateFrameRanges,
   captionShowsAt,
   holdAfterClip,
@@ -622,11 +636,36 @@ const landingEventsAt = (plyIndex) =>
  * The seconds a hand takes before the move of this ply lands (edl.mjs
  * `wallHand`, hand.mjs): 0 with no hand, or for a move with no wall.
  */
+const handOn = (plyIndex) =>
+  EDL?.wallHand === true ||
+  (typeof EDL?.wallHand === "number" && plyIndex <= EDL.wallHand);
 const handSeconds = (plyIndex) =>
-  EDL?.wallHand ? (HAND_IN[wallsOf(plyIndex).length] ?? 0) : 0;
-/** The least of those seconds that still reads (hand.mjs), or 0. */
-const handLeastSeconds = (plyIndex) =>
-  EDL?.wallHand ? (HAND_IN_LEAST[wallsOf(plyIndex).length] ?? 0) : 0;
+  handOn(plyIndex) ? (HAND_IN[wallsOf(plyIndex).length] ?? 0) : 0;
+/** The steps of this ply's move: one a pawn it moves, of one or two cells. */
+const stepsOf = (plyIndex) =>
+  String(history[plyIndex]?.notation ?? "")
+    .split(".")
+    .filter((t) => /^[A-Z][a-z]\d+$/.test(t)).length;
+/**
+ * The seconds the move of this ply takes to land, piece by piece (turn.mjs,
+ * C111), or its hand: a scene that lands a move leaves the position before
+ * it plain for so long.
+ */
+const leadSeconds = (plyIndex) =>
+  EDL
+    ? Math.max(
+        handSeconds(plyIndex),
+        turnSeconds(stepsOf(plyIndex), wallsOf(plyIndex).length),
+      )
+    : 0;
+/** The least of those seconds that still reads. */
+const leadLeastSeconds = (plyIndex) =>
+  EDL
+    ? Math.max(
+        handOn(plyIndex) ? (HAND_IN_LEAST[wallsOf(plyIndex).length] ?? 0) : 0,
+        turnSeconds(stepsOf(plyIndex), wallsOf(plyIndex).length),
+      )
+    : 0;
 /** The ply's lead zoom (edl.mjs "lead": true), if it has one. */
 const leadZoomAt = (plyIndex) =>
   eventsAt(plyIndex).find((e) => e.kind === "zoom" && e.lead);
@@ -943,8 +982,12 @@ const MOVE_CLICK_VARIANTS = [
   { rate: 0.95, gain: 0.94 },
   { rate: 1.03, gain: 0.84 },
 ];
-/** The click of the first of a move's two walls under a hand: 6 dB softer. */
-const FIRST_WALL_STEP = 10 ** (-6 / 20);
+/**
+ * One piece of a turn gets the full click, the other a tap: 10 dB softer,
+ * another take, a little higher, so a pair sounds like one gesture (C111,
+ * Nil: "the double clack sound cuold also get repetitive and drilling").
+ */
+const SECOND_TAP = { gain: 10 ** (-10 / 20), rate: 1.18 };
 /**
  * The clicks of a fastForward range (edl.mjs) come 3 to 5 a second, so they
  * are one step quieter, -6 dB (Wall Game PM, 2026-10-26).
@@ -3785,6 +3828,162 @@ const RACE_DISTANCES =
     : null;
 
 /**
+ * The pawns the page drew on board `i`, each with its owner, type and cell:
+ * the page draws the pawns of one cell in the order of the state's list.
+ */
+const pawnsOn = (i) => {
+  const taken = new Map();
+  const spots = pawnSpots.get(i) ?? [];
+  return boardPawns(REPLAYED.states[i].pawns).flatMap((p) => {
+    const at = cellAt(p.cell);
+    const here = spots.filter(
+      (s) =>
+        Math.abs(s.x - at.x) < GRID.pitchX / 2 &&
+        Math.abs(s.y - at.y) < GRID.pitchY / 2,
+    );
+    const n = taken.get(p.cell.join()) ?? 0;
+    taken.set(p.cell.join(), n + 1);
+    return here[n]
+      ? [{ player: p.playerId, type: p.type, cell: p.cell, ...here[n] }]
+      : [];
+  });
+};
+/**
+ * Each ply's steps (turn.mjs, C111): the pawn, its way in points, its box
+ * on the board before and after, and its art. Empty for a move of walls.
+ */
+const TURN_STEPS = REPLAYED
+  ? REPLAYED.movers.map((_, k) => {
+      const [before, after] = [pawnsOn(k), pawnsOn(k + 1)];
+      return pageArrows(
+        REPLAYED.states[k],
+        REPLAYED.states[k + 1],
+        replay.state.config.variant,
+      ).map((a) => {
+        const mine = (p) => p.player === a.playerId && p.type === a.type;
+        const way = everyCell(a.routes[a.routes.length - 1]);
+        return {
+          player: a.playerId,
+          type: a.type,
+          way,
+          points: way.map(cellAt),
+          from: before.find(mine),
+          to: after.find(mine),
+        };
+      });
+    })
+  : [];
+const pawnKey = (p) => `p${p.player}-${p.type}`;
+/** Each pawn's art as a file (TURN_BOARDS), by pawnKey. */
+const PAWN_FILES = new Map();
+/**
+ * The board pictures in the look of C111 (turn-boards.mjs), and
+ * `boardFrames` with the strong arrows: null without an edit list, or when
+ * the capture kept no pawn art (then the lint stops, turn-art).
+ */
+const TURN_BOARDS = await (async () => {
+  if (!REPLAYED) return null;
+  const page = await newComposePage(browser, portraitPageOptions);
+  try {
+    if (TURN_STEPS.flat().some((s) => !s.from || !s.to)) return null;
+    for (const p of pawnsOn(0)) {
+      const found = seatPawnArt(p.player, p.type);
+      if (found.length !== 1) return null;
+      const file = join(WORK, `pawn-${pawnKey(p)}.png`);
+      await composeLayers(page, found[0].layers, file);
+      PAWN_FILES.set(pawnKey(p), file);
+    }
+    const last = REPLAYED.movers.length;
+    const routes = [[], ...TURN_STEPS.map((steps) => steps.map((s) => s.way))];
+    const pawns = Array.from({ length: last + 1 }, (_, i) => pawnsOn(i));
+    const clean = cleanPlan(
+      pawns.map((list) => ({ cells: list.map((p) => p.cell) })),
+      routes,
+    );
+    const data = (file) =>
+      `data:image/png;base64,${readFileSync(file).toString("base64")}`;
+    await page.evaluate(
+      loadPictures,
+      Object.fromEntries([
+        ...boardFrames.map((f, i) => [`board${i}`, data(f)]),
+        ...[...PAWN_FILES].map(([key, f]) => [key, data(f)]),
+      ]),
+    );
+    const drawn = (list) => list.map((p) => ({ ...p, src: pawnKey(p) }));
+    const paint = async (name, board, what) => {
+      const png = await page.evaluate(paintBoard, {
+        board,
+        steps: boardSteps({
+          clean,
+          at: cellAt,
+          cell: { x: GRID.cellX, y: GRID.cellX },
+          pitch: { x: GRID.pitchX, y: GRID.pitchY },
+          ...what,
+        }),
+      });
+      const file = join(WORK, `board-${name}-${board}.png`);
+      writeFileSync(file, Buffer.from(png, "base64"));
+      return file;
+    };
+    const shown = new Set(
+      Array.from({ length: last + 1 }, (_, i) => i).filter(
+        (i) => i >= START_PLY - 1 && i <= LAST_BOARD,
+      ),
+    );
+    const plain = [];
+    const gone = [];
+    const arrow = [];
+    for (let i = 0; i <= last; i += 1) {
+      const ways = { cells: clean.cells(i), gaps: clean.gaps(i) };
+      if (i > 0 && routes[i].length > 0) {
+        plain[i] = await paint("plain", i, {
+          ...ways,
+          arrows: [],
+          pawns: drawn(pawns[i]),
+        });
+        arrow[i] = await paint("arrow", i, {
+          ...ways,
+          arrows: TURN_STEPS[i - 1].map((s) =>
+            arrowSvg({
+              points: s.points,
+              color: side(s.player).hex,
+              pitch: GRID.pitchX,
+            }),
+          ),
+          pawns: drawn(pawns[i]),
+        });
+      }
+      const next = TURN_STEPS[i] ?? [];
+      if (next.length > 0 && shown.has(i)) {
+        const left = next.map((s) => s.from.cell);
+        const all = [...ways.cells, ...left];
+        gone[i] = await paint("gone", i, {
+          cells: [...new Map(all.map((c) => [c.join(), c])).values()],
+          gaps: ways.gaps,
+          arrows: [],
+          // Those that stay: as after the move in a cell a pawn leaves.
+          pawns: drawn(
+            pawns[i]
+              .filter((p) => !next.some((s) => pawnKey(s) === pawnKey(p)))
+              .map((p) =>
+                left.some((c) => c.join() === p.cell.join())
+                  ? (pawns[i + 1].find((q) => pawnKey(q) === pawnKey(p)) ?? p)
+                  : p,
+              ),
+          ),
+        });
+      }
+    }
+    arrow.forEach((f, i) => {
+      if (f) boardFrames[i] = f;
+    });
+    return { plain, gone };
+  } finally {
+    await page.close();
+  }
+})();
+
+/**
  * Each path event's walks (edl.mjs "path"), keyed by the event: the hunt
  * whose hunter stands on its cell after the move, its walk in the position
  * after the move, and with `compare` its walk in the position before it.
@@ -5212,6 +5411,8 @@ const renderStyle = async (styleName) => {
   };
   /** For RESULT.timeline: the second each move lands, and each event's span. */
   const moveTimes = [];
+  /** Each move's click, which goes to its first piece's landing (turn.mjs). */
+  const landCues = new Map();
   const eventSpans = [];
   /**
    * The evaluation strip over the position after `boardIndex` plies, now:
@@ -5456,6 +5657,11 @@ const renderStyle = async (styleName) => {
     then the stage paints an overlay without a place as nothing.
   */
   const boardIndexOf = new Map(boardFrames.map((f, i) => [fileUrl(f), i]));
+  // The same positions without the last arrow, and without the pawns that
+  // move next (TURN_BOARDS): only the late pass shows them.
+  for (const files of [TURN_BOARDS?.plain, TURN_BOARDS?.gone]) {
+    files?.forEach((f, i) => f && boardIndexOf.set(fileUrl(f), i));
+  }
   const overlayWindows = [];
   /** The overlay on screen now, or null. */
   const liveOverlay = () => {
@@ -5583,7 +5789,7 @@ const renderStyle = async (styleName) => {
     const rest = holdAfterClip({
       end: last.end,
       now: elapsed,
-      least: ending ? 0 : handLeastSeconds(plyIndex + 1),
+      least: ending ? 0 : leadLeastSeconds(plyIndex + 1),
       fps: FPS,
     });
     if (rest > 0) {
@@ -6836,12 +7042,12 @@ const renderStyle = async (styleName) => {
   });
 
   /** The site's own click for a turn: one sound per turn, wall wins. */
-  const moveClick = (plyIndex) => {
-    const terms = String(history[plyIndex].notation ?? "")
-      .split(".")
-      .filter(Boolean);
-    const hasWall = terms.some((s) => s.startsWith(">") || s.startsWith("^"));
-    const take = MOVE_CLICK_VARIANTS[plyIndex % MOVE_CLICK_VARIANTS.length];
+  const moveClick = (
+    plyIndex,
+    hasWall = wallsOf(plyIndex).length > 0,
+    variant = plyIndex,
+  ) => {
+    const take = MOVE_CLICK_VARIANTS[variant % MOVE_CLICK_VARIANTS.length];
     return {
       name: hasWall ? "wall" : "pawn",
       file: join(AUDIO_DIR, hasWall ? "wall.wav" : "pawn.wav"),
@@ -6905,6 +7111,7 @@ const renderStyle = async (styleName) => {
   const land = (plyIndex) => {
     dangerOverSave(plyIndex);
     cue(moveClick(plyIndex), "move");
+    landCues.set(plyIndex, cues[cues.length - 1]);
     moveTimes.push({ ply: plyIndex, at: elapsed });
     if (plyIndex === LAST_BOARD - 1) captureLandAt = elapsed;
   };
@@ -7785,7 +7992,7 @@ const renderStyle = async (styleName) => {
       hold: ev.holdSeconds,
       out: ZOOM_OUT,
       fps: FPS,
-      settle: Math.max(CAMERA_SETTLE_SECONDS, handSeconds(plyIndex)),
+      settle: Math.max(CAMERA_SETTLE_SECONDS, leadSeconds(plyIndex)),
     });
     const mid = Math.round((FREEZE_PUSH + ev.holdSeconds / 2) * FPS);
     for (const [i, f] of frames.entries()) {
@@ -7992,11 +8199,11 @@ const renderStyle = async (styleName) => {
             },
             fastForward: null,
           }),
-          Math.max(CAMERA_SETTLE_SECONDS, handSeconds(plyIndex)),
+          Math.max(CAMERA_SETTLE_SECONDS, leadSeconds(plyIndex)),
           { kind: "explain", ply: plyIndex, hand: true },
         );
-      } else if (handSeconds(plyIndex) > 0) {
-        // The camera holds still in the zoom while the hand comes in.
+      } else {
+        // The camera holds still in the zoom while the turn lands.
         await emit(
           playState(ply - 1, {
             zoom: { ...build, scale: build.scale },
@@ -8006,7 +8213,7 @@ const renderStyle = async (styleName) => {
             },
             fastForward: null,
           }),
-          handSeconds(plyIndex),
+          leadSeconds(plyIndex),
           { kind: "explain", ply: plyIndex, hand: true },
         );
       }
@@ -8651,7 +8858,7 @@ const renderStyle = async (styleName) => {
       scale: z.scale,
       push: LEAD_PUSH,
       fps: FPS,
-      settle: Math.max(CAMERA_SETTLE_SECONDS, handSeconds(plyIndex)),
+      settle: Math.max(CAMERA_SETTLE_SECONDS, leadSeconds(plyIndex)),
     })) {
       await emit(
         playState(ply - 1, {
@@ -8916,10 +9123,10 @@ const renderStyle = async (styleName) => {
           landedAt,
           pace: paceAt(plyIndex),
           now: elapsed,
-          // The next move's hand comes in over this rest.
+          // The next turn lands over the end of this rest.
           minRest: Math.max(
             EFFECT_REST_SECONDS,
-            handLeastSeconds(plyIndex + 1),
+            leadLeastSeconds(plyIndex + 1),
           ),
         }),
         { kind: "move", ply: plyIndex },
@@ -9065,9 +9272,9 @@ const renderStyle = async (styleName) => {
       { kind: "intro-path", ply: START_PLY - 1 },
     );
   }
-  // The first move's walls come in a hand, once the last walk is gone.
-  if (introFrames > 0 && handSeconds(START_PLY) > 0) {
-    await emit(playState(START_PLY), handSeconds(START_PLY), {
+  // The first move lands piece by piece, once the last walk is gone.
+  if (introFrames > 0 && leadSeconds(START_PLY) > 0) {
+    await emit(playState(START_PLY), leadSeconds(START_PLY), {
       kind: "initial",
       ply: START_PLY - 1,
     });
@@ -9149,10 +9356,10 @@ const renderStyle = async (styleName) => {
     } else if (explain) {
       await playExplain(ply, plyIndex, explain);
     } else {
-      if (leadPath && handSeconds(plyIndex) > 0) {
+      if (leadPath && leadSeconds(plyIndex) > 0) {
         await emit(
           playState(ply - 1, { fastForward: null }),
-          handSeconds(plyIndex),
+          leadSeconds(plyIndex),
           { kind: "hand", ply: plyIndex, hand: true },
         );
       }
@@ -9890,7 +10097,92 @@ const renderStyle = async (styleName) => {
   const handFree = (i) =>
     timeline[i].hand ??
     ["move", "initial", "race-tick", "overlay"].includes(timeline[i].kind);
-  for (const { ply, at: landed } of EDL?.wallHand ? moveTimes : []) {
+  /*
+    Each turn lands piece by piece (turn.mjs, C111): the steps, then the
+    walls, the last one on the move's landing. All of it is painted over the
+    frames before that landing, as the hand is.
+  */
+  /** @type {{ ply: number, landed: number, start: number, pieces: ReturnType<typeof planTurn>["pieces"], walls: { line: number[], color: string }[] }[]} */
+  const turns = [];
+  if (EDL && !TURN_BOARDS) {
+    fault(
+      "turn-art",
+      START_PLY,
+      "this game's capture was made before the board's pawn art was kept, so no pawn can glide: the render must capture the game live (one view; direct marks the list so)",
+      0,
+    );
+  }
+  for (const { ply, at: landed } of TURN_BOARDS ? moveTimes : []) {
+    const terms = wallsOf(ply);
+    const steps = TURN_STEPS[ply];
+    const last = moveTimes.findLast((m) => m.at < landed - 1e-6);
+    const speeds = fastRangeOf(ply) ?? fastRangeOf(ply - 1);
+    const count = steps.length + terms.length;
+    // The end of the ply before, where it shows the plain position.
+    let open = starts.findIndex((t) => t >= landed - 1e-6);
+    while (
+      open > 0 &&
+      handFree(open - 1) &&
+      boardIndexOf.get(shots[open - 1].state.board) === ply &&
+      starts[open - 1] >= (last?.at ?? 0) - 1e-6
+    ) {
+      open -= 1;
+    }
+    const plan = planTurn({
+      steps: steps.length,
+      walls: terms.length,
+      landed,
+      // One frame of the position before stays.
+      room: Math.max(0, landed - starts[open] - 1 / FPS),
+    });
+    if (last && !speeds) {
+      const gap = plan.pieces[0] ? plan.pieces[0].land - last.at : TURN_GAP;
+      if (gap < TURN_GAP - 1e-6) {
+        const pace =
+          Math.ceil((paceAt(last.ply) + TURN_GAP - gap) * 20 - 1e-6) / 20;
+        fault(
+          "turn-short",
+          last.ply,
+          `ply ${ply} starts to land ${gap.toFixed(2)} s after ply ${last.ply}, and a new turn needs ${TURN_GAP.toFixed(2)} s to read as one (C111): give ply ${last.ply} ${pace.toFixed(2)} secondsPerMove${count > 1 ? ` (ply ${ply} has ${count} pieces, ${PIECE_GAP} s apart)` : ""}`,
+          landed,
+        );
+      }
+    }
+    const color = seatColors[REPLAYED.movers[ply]];
+    turns.push({
+      ply,
+      landed,
+      ...plan,
+      walls: terms.map((t) => ({
+        line: wallLine(t),
+        color: SITE_WALL_RGB[color],
+      })),
+    });
+    // The move's click goes to its first piece, a tap to the other one; of a
+    // step and a wall, the wall has the click, as on the site.
+    const main = plan.pieces.find((p) => p.kind === "wall") ?? plan.pieces[0];
+    const click = landCues.get(ply);
+    if (main && click) {
+      const early = landed - main.land;
+      click.at = Math.max(0, click.at - early);
+      click.hit -= early;
+    }
+    for (const p of plan.pieces.filter((q) => q !== main)) {
+      const tap = moveClick(ply, p.kind === "wall", ply + 1);
+      cue(
+        {
+          ...tap,
+          gain: tap.gain * SECOND_TAP.gain,
+          rate: tap.rate * SECOND_TAP.rate,
+        },
+        "tick",
+        { at: p.land },
+      );
+    }
+  }
+  for (const { ply, at: landed } of turns
+    .filter((t) => handOn(t.ply))
+    .map((t) => ({ ply: t.ply, at: t.landed }))) {
     const terms = wallsOf(ply);
     if (terms.length === 0) continue;
     // The wall that the ply's one glow is about goes down last.
@@ -9923,8 +10215,13 @@ const renderStyle = async (styleName) => {
         ),
       }),
       mine?.end ?? 0,
+      // A pause after the turn before (C111): its side is done.
+      fast
+        ? 0
+        : (moveTimes.findLast((m) => m.at < landed - 1e-6)?.at ?? -1) +
+            HAND_WAIT,
     );
-    const least = handLeastSeconds(ply);
+    const least = HAND_IN_LEAST[terms.length];
     const lead = Math.max(0, Math.min(HAND_IN[terms.length], landed - from));
     if (!fast && lead < least - 1e-6) {
       // The first move comes after the starting position, whose beat has
@@ -9964,6 +10261,8 @@ const renderStyle = async (styleName) => {
       ordered,
     });
     if (plan.swapped) terms.reverse();
+    // The hand brings this turn's walls.
+    turns.find((t) => t.ply === ply).walls = [];
     hands.push({
       ...plan,
       color,
@@ -9980,13 +10279,6 @@ const renderStyle = async (styleName) => {
         `the hand covers ${(plan.pawnShare * 100).toFixed(0)}% of a pawn as it sets ${terms.join(" and ")}: no side is free`,
         landed,
       );
-    }
-    // The first of two walls gets the move's click too, softer.
-    if (plan.setAt.length > 1) {
-      const click = moveClick(ply);
-      cue({ ...click, gain: click.gain * FIRST_WALL_STEP }, "tick", {
-        at: plan.setAt[0],
-      });
     }
   }
   /** The narration's part of the mix (mix-loudness.mjs mixGraph). */
@@ -10320,15 +10612,99 @@ const renderStyle = async (styleName) => {
     with the hands of its second. They are no plain positions (rest), so no
     worker starts on one, as with the rings below.
   */
-  if (hands.length > 0) {
+  /**
+   * What a frame at second `t` shows of a turn that lands: the board without
+   * the pawns that move (or with no old arrow), the steps' ways so far, the
+   * walls as far as they have grown, and the pawns on their way.
+   */
+  const turnFrame = (turn, t) => {
+    const steps = TURN_STEPS[turn.ply];
+    const ofKind = (kind) => turn.pieces.filter((p) => p.kind === kind);
+    const moving = ofKind("step").map((p) => {
+      const s = steps[p.index];
+      const k = progressAt(p, t);
+      const { at, way } = alongWay(s.points, k);
+      const middle = cellAt(s.way[0]);
+      const goal = cellAt(s.way[s.way.length - 1]);
+      const mix = (a, b) => a + (b - a) * k;
+      return {
+        arrow:
+          k > 0
+            ? arrowSvg({
+                points: k < 1 ? way : s.points,
+                color: side(s.player).hex,
+                pitch: GRID.pitchX,
+                head: k >= 1,
+              })
+            : "",
+        // Off the middle of a cell that two pawns share.
+        pawn: {
+          src: fileUrl(PAWN_FILES.get(pawnKey(s))),
+          x: at.x + mix(s.from.x - middle.x, s.to.x - goal.x),
+          y: at.y + mix(s.from.y - middle.y, s.to.y - goal.y),
+          w: mix(s.from.w, s.to.w),
+          h: mix(s.from.h, s.to.h),
+        },
+      };
+    });
+    const board =
+      TURN_BOARDS?.gone[turn.ply] ??
+      TURN_BOARDS?.plain[turn.ply] ??
+      boardFrames[turn.ply];
+    return {
+      board: fileUrl(board),
+      turn: {
+        arrows: moving.map((m) => m.arrow),
+        // The pawns it passes stand over its arrow, as they do at rest.
+        pawns: [
+          ...pawnsOn(turn.ply + 1)
+            .filter(
+              (p) =>
+                !steps.some((s) => pawnKey(s) === pawnKey(p)) &&
+                steps.some((s) =>
+                  s.way.slice(0, -1).some((c) => c.join() === p.cell.join()),
+                ),
+            )
+            .map(({ x, y, w, h, ...p }) => ({
+              src: fileUrl(PAWN_FILES.get(pawnKey(p))),
+              x,
+              y,
+              w,
+              h,
+            })),
+          ...moving.map((m) => m.pawn),
+        ],
+        walls: ofKind("wall").flatMap((p) => {
+          const wall = turn.walls[p.index];
+          const k = progressAt(p, t);
+          return wall && k > 0
+            ? [{ line: grownWall(wall.line, k), color: wall.color }]
+            : [];
+        }),
+        groove: GROOVE,
+        box: GRID_BOX,
+      },
+    };
+  };
+  // A walk drawn on a board stands for itself: no old arrow beside it.
+  for (const s of shots) {
+    const i = s.state.path && boardIndexOf.get(s.state.board);
+    if (i && TURN_BOARDS?.plain[i] && !s.state.erase) {
+      s.state = { ...s.state, board: fileUrl(TURN_BOARDS.plain[i]) };
+    }
+  }
+  if (turns.length > 0) {
     const cutShots = [];
     const cutTimeline = [];
     timeline.forEach((f, i) => {
       const from = starts[i];
       const to = from + f.seconds;
       const mine = hands.filter((h) => h.start < to && h.end > from);
+      const turn = turns.find(
+        (u) => u.start < to - 1e-6 && u.landed > from + 1e-6,
+      );
       const edges = [from];
-      if (mine.length > 0) {
+      if (mine.length > 0 || turn) {
         const last = Math.round(to * FPS);
         for (let n = Math.round(from * FPS) + 1; n < last; n += 1) {
           edges.push(n / FPS);
@@ -10343,7 +10719,15 @@ const renderStyle = async (styleName) => {
             ? [{ ...at, color: h.hand, wall: h.wall, pitch: h.pitch }]
             : [];
         });
-        const on = list.length > 0;
+        // The turn starts with its hand, or with its first piece.
+        const lands =
+          turn &&
+          boardIndexOf.get(shots[i].state.board) === turn.ply &&
+          t < turn.landed - 1e-6 &&
+          (t >= turn.start - 1e-6 || list.length > 0)
+            ? turnFrame(turn, t)
+            : null;
+        const on = list.length > 0 || lands !== null;
         const file =
           k === 0
             ? shots[i].file
@@ -10352,7 +10736,10 @@ const renderStyle = async (styleName) => {
           state: on
             ? {
                 ...shots[i].state,
-                hands: { list, groove: GROOVE, box: GRID_BOX },
+                ...lands,
+                ...(list.length > 0 && {
+                  hands: { list, groove: GROOVE, box: GRID_BOX },
+                }),
               }
             : shots[i].state,
           file,

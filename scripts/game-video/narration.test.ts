@@ -132,7 +132,7 @@ describe("narrationProblems", () => {
       isPly,
     );
     expect(problems).toEqual([
-      "narration has 8 lines; at most 6 (SCRIPT.md item 7: 4-6)",
+      "narration has 8 lines; at most 7 (SCRIPT.md item 7: 5-7)",
       'narration[0].ply must be a 0-based ply, "vs" or "puzzle"',
       "narration[1].text must be one line of 1 to 100 characters",
       'narration[2].until must be a ply at or after the line\'s ply (a line on a ply or on "vs")',

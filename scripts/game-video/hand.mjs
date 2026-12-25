@@ -15,6 +15,8 @@
  * are seconds of the video.
  */
 
+import { PIECE_GAP } from "./turn.mjs";
+
 /**
  * A point; a pawn's box round its centre; a wall as [x1, y1, x2, y2].
  * @typedef {{ x: number, y: number }} Point
@@ -37,7 +39,7 @@
  */
 
 /** Seconds a hand takes before the landing, for one wall and for two. */
-export const HAND_IN = { 1: 0.4, 2: 0.62 };
+export const HAND_IN = { 1: 0.4, 2: 0.55 };
 /** The least that still reads; a ply with less room is a WARN. */
 export const HAND_IN_LEAST = { 1: 0.3, 2: 0.4 };
 /** Seconds the hand takes to let go and leave, after the landing. */
@@ -59,8 +61,15 @@ const FPS = 30;
 const FRAME = 1 / FPS;
 /** Seconds an open hand rests on a wall it has just set. */
 const LET_GO = 2 * FRAME;
-/** When the first of two walls is down: this share of the way in is left. */
+/** The first of two walls is down PIECE_GAP before the second (turn.mjs), or
+ * with little time when this share of the way in is left. */
 const SECOND_WALL = 0.42;
+/**
+ * The hand's size: it was a cell wide and more, and "too distracting after a
+ * while", with the pawns' moves "really subtle compared to the giant hands"
+ * (C111, Nil, 2026-12-25).
+ */
+export const HAND_SIZE = 0.7;
 /**
  * The hand's drawing round its fingertips (stage.html paintHands), 100 units
  * a cell, the arm to +y. Each finger goes from its root through a bend to
@@ -238,8 +247,9 @@ const handParts = (open) => {
   };
 };
 
-/** The hand's size: a little bigger when it is lifted over the board. */
-const growOf = (lift) => 1 + 0.12 * lift;
+/** A little bigger when it is lifted over the board: the held wall, the hand. */
+const liftOf = (lift) => 1 + 0.12 * lift;
+const growOf = (lift) => HAND_SIZE * liftOf(lift);
 
 /** The points of a finger's curve (root, bend, tip). */
 const curve = ([a, b, c]) =>
@@ -374,7 +384,9 @@ export function planHand({
   const times = {
     start: landed - lead,
     setAt:
-      lines.length === 1 ? [landed] : [landed - lead * SECOND_WALL, landed],
+      lines.length === 1
+        ? [landed]
+        : [landed - Math.min(PIECE_GAP, lead * SECOND_WALL), landed],
     end: landed + out,
   };
   const worst = (spots, boxes) =>
@@ -444,7 +456,7 @@ export function planHand({
         );
         const cut = Math.max(
           ...h.grips.map((g) =>
-            Math.max(0, 1.1 - wayOut(g, side, pitch, view)),
+            Math.max(0, 1.1 - wayOut(g, side, pitch, view) / HAND_SIZE),
           ),
         );
         return {
@@ -534,7 +546,7 @@ export function planHand({
  * @param {number} t
  * @returns {Point & {
  *   turn: number, mirror: number, lift: number, open: number,
- *   grow: number, parts: ReturnType<typeof handParts>,
+ *   grow: number, wallGrow: number, parts: ReturnType<typeof handParts>,
  *   held: WallLine | null, set: WallLine[],
  * } | null}
  */
@@ -542,7 +554,7 @@ export function handAt(h, t) {
   if (t < h.start - 1e-6 || t >= h.end - 1e-6) return null;
   const away = (g, edge) => {
     const { dx, dy } = SIDES[edge];
-    const d = wayOut(g, edge, h.pitch, h.view) + 1.05;
+    const d = wayOut(g, edge, h.pitch, h.view) + 1.05 * HAND_SIZE;
     return { x: g.x + dx * d * h.pitch.x, y: g.y + dy * d * h.pitch.y };
   };
   const last = h.setAt.length - 1;
@@ -599,6 +611,7 @@ export function handAt(h, t) {
     lift,
     open,
     grow: growOf(lift),
+    wallGrow: liftOf(lift),
     parts: handParts(open),
     held:
       holds === null

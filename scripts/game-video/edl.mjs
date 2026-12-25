@@ -79,14 +79,24 @@
  *            to each mouse"), and in the daily look the side's name shows
  *            over its cat as its walk starts (Nil, 2026-11-05, C56). false:
  *            none, and no names. A variant where no side hunts shows none.
- *   wallHand optional, true: a cartoon hand in the seat's colour sets each
- *            wall down (hand.mjs; C110, Nil, 2026-12-24). It comes in at the
- *            end of the move before and is gone before the ply's own
- *            effects, so a wall move needs 0.3 to 0.4 s before it: the lint
- *            warns "hand-short" with the hold that is missing. A freeze, a
- *            lead zoom and an explain take the time they need themselves.
- *            Not with a cold open, a puzzle or an explain's callback
- *            (refused). Absent or false: walls appear as on the site.
+ *   wallHand optional: the last ply whose walls a cartoon hand in the seat's
+ *            colour sets down (hand.mjs; C110, Nil, 2026-12-24), or true for
+ *            all: "I'd consider showing them only for the first few seconds"
+ *            (C111, 2026-12-25). It comes in at the end of the move before
+ *            and is gone before the ply's own effects, so a wall move needs
+ *            0.3 to 0.4 s before it: the lint warns "hand-short" with the
+ *            hold that is missing. A freeze, a lead zoom and an explain take
+ *            the time they need themselves. A cold open's or a callback's
+ *            ply comes after it, and a puzzle needs a last ply (refused
+ *            otherwise). Later walls, and all with none, grow into their
+ *            slots.
+ *
+ *            In every list a turn lands piece by piece (turn.mjs, C111): the
+ *            last piece on its ply's landing, the one before it 0.15 s
+ *            earlier; pawns glide under a strong arrow. From a turn's last
+ *            landing to the next one's first there is 0.5 s or more, but not
+ *            in a fast-forward: the lint stops with "turn-short" and the
+ *            secondsPerMove that is missing.
  *   vsSound, finishSound
  *            optional: the meme sound as the opening's first name shows
  *            (the daily look; the VS mark's punch in the current look) and
@@ -663,6 +673,10 @@ export const LINT_KINDS = {
   "danger-over-save": "warns",
   // hand.mjs (wallHand): no time for the hand before a move's landing.
   "hand-short": "warns",
+  // turn.mjs: a turn's first landing too soon after the turn before it.
+  "turn-short": "stops",
+  // An old capture kept no pawn art, so no pawn can glide (turn-boards.mjs).
+  "turn-art": "stops",
   // No side is free: the hand covers part of a pawn as a wall goes down.
   "hand-covers-pawn": "note",
   "zoom-cuts-pawn": "warns",
@@ -726,7 +740,7 @@ export const LINT_KINDS = {
  * render can make (2026-10-29: v-lQeZ8T needed a list with no reactor,
  * rendered live, before its real list could be directed).
  */
-export const RECAPTURE_KINDS = ["reactor-capture"];
+export const RECAPTURE_KINDS = ["reactor-capture", "turn-art"];
 export const EVENT_KINDS = [
   "zoom",
   "scared",
@@ -1105,24 +1119,43 @@ export const validateEdl = (raw) => {
   if (typeof introPaths !== "boolean") {
     fail("introPaths must be true or false");
   }
-  if (raw.wallHand !== undefined && typeof raw.wallHand !== "boolean") {
-    fail("wallHand must be true or false");
+  if (
+    raw.wallHand !== undefined &&
+    typeof raw.wallHand !== "boolean" &&
+    !isPly(raw.wallHand)
+  ) {
+    fail(
+      "wallHand must be the last ply with the hand, or true (all) or false (none)",
+    );
   }
-  if (raw.wallHand === true) {
-    // What the hand does not know yet: a wall lands there in its own way.
-    if ((raw.coldOpenPly ?? null) !== null) {
-      fail("wallHand does not go with coldOpenPly: drop one of them");
+  // The last ply with the hand; past it, a list may have what the hand does
+  // not know: a wall lands there in its own way.
+  const handTo =
+    raw.wallHand === true
+      ? Infinity
+      : typeof raw.wallHand === "number"
+        ? raw.wallHand
+        : -1;
+  if (handTo >= 0) {
+    if ((raw.coldOpenPly ?? null) !== null && raw.coldOpenPly <= handTo) {
+      fail(
+        "wallHand does not go with coldOpenPly: end the hand before that ply",
+      );
     }
-    if ((raw.puzzle ?? null) !== null) {
-      fail("wallHand does not go with a puzzle: drop one of them");
+    if ((raw.puzzle ?? null) !== null && handTo === Infinity) {
+      fail("wallHand true does not go with a puzzle: name its last ply");
     }
     for (const [i, e] of (Array.isArray(raw.events)
       ? raw.events
       : []
     ).entries()) {
-      if (e?.kind === "explain" && (e.callback ?? null) !== null) {
+      if (
+        e?.kind === "explain" &&
+        (e.callback ?? null) !== null &&
+        e.ply <= handTo
+      ) {
         fail(
-          `events[${i}]: wallHand does not go with an explain's callback (ply ${e.ply}): drop one of them`,
+          `events[${i}]: wallHand does not go with an explain's callback (ply ${e.ply}): end the hand before that ply`,
         );
       }
     }

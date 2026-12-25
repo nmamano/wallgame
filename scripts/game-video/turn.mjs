@@ -1,0 +1,204 @@
+/**
+ * One turn as the viewer sees it (CASES C111, Nil, 2026-12-25: "placing the
+ * walls one by one instead of both at once is a good improvement. i think we
+ * can keep that forever"; "Make sure that there's some separation between
+ * each player's turn"; "its easy to miss that a pawn is moving"). A turn has
+ * one or two pieces: a pawn's step (of one or two cells) or a wall. Each
+ * lands alone, the steps first: a wall never opens a way, so that order is
+ * always legal. A pawn glides to its cell, and a wall that no hand brings
+ * (hand.mjs) grows into its slot.
+ *
+ * The last piece lands on the move's own landing, so the counter, the
+ * payoff and the memes keep their time; the first one lands PIECE_GAP
+ * before it, over the end of the position before the move.
+ *
+ * Pure: no page, no files. Points are fractions of the board image, times
+ * are seconds of the video.
+ */
+
+/** @typedef {{ x: number, y: number }} Point */
+
+/** Seconds between the two landings of one turn. */
+export const PIECE_GAP = 0.15;
+/** The least from a turn's last landing to the next turn's first one. */
+export const TURN_GAP = 0.5;
+/** The next turn's hand comes on the board this long after a landing. */
+export const HAND_WAIT = 0.2;
+/** Seconds a pawn glides, and a wall grows into its slot. */
+export const GLIDE_SECONDS = 0.25;
+export const GROW_SECONDS = 0.1;
+
+const takes = (steps, walls) => [
+  ...Array(steps).fill(GLIDE_SECONDS),
+  ...Array(walls).fill(GROW_SECONDS),
+];
+/** How long before the last landing each piece starts. */
+const starts = (seconds) =>
+  seconds.map((s, i) => s + PIECE_GAP * (seconds.length - 1 - i));
+
+/** The seconds a turn of `steps` steps and `walls` walls takes to land. */
+export const turnSeconds = (steps, walls) =>
+  Math.max(0, ...starts(takes(steps, walls)));
+
+/**
+ * When each piece of a turn starts and lands: the steps, then the walls, the
+ * last at `landed`. With less `room` than it takes (a fast-forward), all of
+ * it is shorter by the same share.
+ * @param {{ steps: number, walls: number, landed: number, room: number }} turn
+ * @returns {{ start: number, pieces: { kind: "step" | "wall", index: number, start: number, land: number }[] }}
+ */
+export const planTurn = ({ steps, walls, landed, room }) => {
+  const seconds = takes(steps, walls);
+  const whole = turnSeconds(steps, walls);
+  const k = whole > 0 ? Math.max(0, Math.min(1, room / whole)) : 0;
+  const pieces = seconds.map((s, i) => {
+    const land = landed - PIECE_GAP * k * (seconds.length - 1 - i);
+    return {
+      kind: /** @type {"step" | "wall"} */ (i < steps ? "step" : "wall"),
+      index: i < steps ? i : i - steps,
+      start: land - s * k,
+      land,
+    };
+  });
+  return { start: Math.min(landed, ...pieces.map((p) => p.start)), pieces };
+};
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const easeInOut = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+const easeOut = (x) => 1 - (1 - x) ** 2;
+
+/** How far a piece is at `t`: 0 before it starts, 1 once it has landed. */
+export const progressAt = ({ kind, start, land }, t) => {
+  if (t >= land - 1e-6) return 1;
+  const x = clamp01((t - start) / Math.max(1e-6, land - start));
+  return kind === "step" ? easeInOut(x) : easeOut(x);
+};
+
+/**
+ * The point `k` (0..1) of the way along `points`, and the way to it.
+ * @param {Point[]} points
+ * @param {number} k
+ * @returns {{ at: Point, way: Point[] }}
+ */
+export const alongWay = (points, k) => {
+  const legs = points
+    .slice(1)
+    .map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+  let left = legs.reduce((a, b) => a + b, 0) * clamp01(k);
+  const way = [points[0]];
+  for (let i = 0; i < legs.length; i += 1) {
+    const [a, b] = [points[i], points[i + 1]];
+    if (left <= legs[i] || i === legs.length - 1) {
+      const f = legs[i] > 0 ? Math.min(1, left / legs[i]) : 1;
+      way.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
+      break;
+    }
+    way.push(b);
+    left -= legs[i];
+  }
+  return { at: way[way.length - 1], way };
+};
+
+/**
+ * A pawn's way with each cell it crosses: a straight step of two has one.
+ * @param {number[][]} way
+ * @returns {number[][]}
+ */
+export const everyCell = (way) =>
+  way.flatMap((cell, i) => {
+    if (i === 0) return [cell];
+    const [a, b] = way[i - 1];
+    const n = Math.max(Math.abs(cell[0] - a), Math.abs(cell[1] - b));
+    return Array.from({ length: n }, (_, j) => [
+      a + ((cell[0] - a) * (j + 1)) / n,
+      b + ((cell[1] - b) * (j + 1)) / n,
+    ]);
+  });
+
+/**
+ * A wall's line ([x1, y1, x2, y2]) grown to `k` from its middle.
+ * @param {number[]} line
+ * @param {number} k
+ * @returns {number[]}
+ */
+export const grownWall = ([x1, y1, x2, y2], k) => {
+  const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2];
+  const at = (v, m) => m + (v - m) * k;
+  return [at(x1, mx), at(y1, my), at(x2, mx), at(y2, my)];
+};
+
+/**
+ * The arrow of a pawn's step, in cells (C111: the page's own arrow is 0.1
+ * wide and faint, "really subtle compared to the giant hands"): its shaft,
+ * the white line round it (as the hand has), its head, and how far from the
+ * new cell's middle it ends, so the pawn's art stays free.
+ */
+const ARROW = { shaft: 0.22, edge: 0.07, head: 0.5, length: 0.3, clear: 0.3 };
+
+/**
+ * A step's arrow as SVG, in a picture 1000 wide and high: from the old
+ * cell's middle to the new cell's near side. `head` false: only the way so
+ * far, behind a pawn that still glides.
+ * @param {{ points: Point[], color: string, pitch: number, head?: boolean }} arrow
+ */
+export const arrowSvg = ({ points, color, pitch, head = true }) => {
+  const u = pitch * 1000;
+  const p = points.map(({ x, y }) => [x * 1000, y * 1000]);
+  const [end, from] = [p[p.length - 1], p[p.length - 2]];
+  const run = Math.hypot(end[0] - from[0], end[1] - from[1]);
+  if (run < 1e-6) return "";
+  const dir = [(end[0] - from[0]) / run, (end[1] - from[1]) / run];
+  const back = (d) => [end[0] - dir[0] * d, end[1] - dir[1] * d];
+  const base = head ? back((ARROW.clear + ARROW.length) * u) : end;
+  const way = `M ${[...p.slice(0, -1), base].map((q) => q.map((v) => v.toFixed(1)).join(" ")).join(" L ")}`;
+  const tip = back(ARROW.clear * u);
+  const side = (s) => [
+    base[0] - dir[1] * s * (ARROW.head / 2) * u,
+    base[1] + dir[0] * s * (ARROW.head / 2) * u,
+  ];
+  const tri = `M ${[side(1), tip, side(-1)].map((q) => q.map((v) => v.toFixed(1)).join(" ")).join(" L ")} Z`;
+  const line = (w, c) =>
+    `<path d="${way}" fill="none" stroke="${c}" stroke-width="${(w * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const point = (w, c) =>
+    `<path d="${tri}" fill="${c}" stroke="${c}" stroke-width="${(w * u).toFixed(1)}" stroke-linejoin="round"/>`;
+  const round = 0.04;
+  return (
+    line(ARROW.shaft + 2 * ARROW.edge, "#fff") +
+    (head ? point(round + 2 * ARROW.edge, "#fff") : "") +
+    line(ARROW.shaft, color) +
+    (head ? point(round, color) : "")
+  );
+};
+
+/**
+ * What the board pictures need so that a pawn can glide and its strong
+ * arrow can stand for the page's faint one: for each board (0 = the start),
+ * the cells to clean, each from a board where that cell is empty and no
+ * arrow crosses it (null: none is), and the gaps between two cells of the
+ * way, from the start board. Walls are only added, so a gap that a pawn
+ * walked through is clean there.
+ * @param {{ cells: number[][] }[]} boards the pawns' cells on each board
+ * @param {number[][][][]} routes per board, the ways of the move that led to it
+ */
+export const cleanPlan = (boards, routes) => {
+  const key = (c) => c.join();
+  const busy = boards.map(
+    (b, i) =>
+      new Set([...b.cells.map(key), ...(routes[i] ?? []).flat().map(key)]),
+  );
+  const from = (cell) => {
+    const i = busy.findIndex((set) => !set.has(key(cell)));
+    return i === -1 ? null : i;
+  };
+  return {
+    from,
+    /** The gaps [cell, next cell] a board's ways cross. */
+    gaps: (i) =>
+      (routes[i] ?? []).flatMap((way) =>
+        way.slice(1).map((cell, j) => [way[j], cell]),
+      ),
+    cells: (i) => [
+      ...new Map((routes[i] ?? []).flat().map((c) => [key(c), c])).values(),
+    ],
+  };
+};

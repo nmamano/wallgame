@@ -458,6 +458,7 @@
         object-fit: fill;
       }
       #trapSvg,
+      #turnSvg,
       #handSvg,
       #pathSvg,
       #namesSvg {
@@ -465,6 +466,11 @@
         inset: 0;
         width: 100%;
         height: 100%;
+      }
+      /* A gliding pawn, as the page draws one in its box (paintTurn). */
+      .turnPawn {
+        position: absolute;
+        object-fit: contain;
       }
       #freezeBadge {
         position: absolute;
@@ -1438,6 +1444,16 @@
           <div id="boardCam">
             <img id="boardImg" />
             <img id="boardPrev" class="hidden" />
+            <svg
+              id="turnSvg"
+              class="hidden"
+              viewBox="0 0 1000 1000"
+              preserveAspectRatio="none"
+            ></svg>
+            <img id="turnPawn0" class="turnPawn hidden" />
+            <img id="turnPawn1" class="turnPawn hidden" />
+            <img id="turnPawn2" class="turnPawn hidden" />
+            <img id="turnPawn3" class="turnPawn hidden" />
             <div id="eraseFx" class="hidden">
               <img id="eraseOld" />
               <img id="eraseCap0" />
@@ -3867,6 +3883,58 @@
             .join("") +
           "</g>";
       };
+      /**
+       * A turn that lands (turn.mjs, C111), over the board before it
+       * without the pawns that move:
+       *   s = { arrows: the svg of each step's way so far, walls: [{ line:
+       *         [x1, y1, x2, y2], color }] as far as they have grown,
+       *         pawns: [{ src, x, y: its middle, w, h }], at most 4 (those
+       *         that it passes, then those that move), groove, box }
+       */
+      const paintTurn = (s) => {
+        const svg = $("turnSvg");
+        show(svg, !!s);
+        [0, 1, 2, 3].forEach((i) => {
+          const img = $("turnPawn" + i);
+          const p = s?.pawns[i];
+          show(img, !!p);
+          if (!p) return;
+          if (img.getAttribute("src") !== p.src) img.setAttribute("src", p.src);
+          img.style.left = (p.x - p.w / 2) * 100 + "%";
+          img.style.top = (p.y - p.h / 2) * 100 + "%";
+          img.style.width = p.w * 100 + "%";
+          img.style.height = p.h * 100 + "%";
+        });
+        if (!s) return;
+        const [x0, y0, x1, y1] = s.box.map((v) => v * 1000);
+        svg.innerHTML =
+          s.arrows.join("") +
+          '<defs><clipPath id="turnBox"><rect x="' +
+          [x0, '" y="', y0, '" width="', x1 - x0, '" height="', y1 - y0].join(
+            "",
+          ) +
+          '"/></clipPath></defs><g clip-path="url(#turnBox)">' +
+          s.walls
+            .map(({ line: [ax, ay, bx, by], color }) =>
+              [
+                '<line x1="',
+                ax * 1000,
+                '" y1="',
+                ay * 1000,
+                '" x2="',
+                bx * 1000,
+                '" y2="',
+                by * 1000,
+                '" stroke="',
+                color,
+                '" stroke-width="',
+                (ax === bx ? s.groove.x : s.groove.y) * 1000,
+                '" stroke-linecap="round"/>',
+              ].join(""),
+            )
+            .join("") +
+          "</g>";
+      };
       /*
         The hands that set the walls (hand.mjs handAt, C110), our
         own drawing. h.list = [{ x, y: the fingertips, turn, mirror, lift:
@@ -3986,8 +4054,8 @@
             back +
             "</g>" +
             (h.held
-              ? wallOf(h.held, "#fff", grow * 1.5) +
-                wallOf(h.held, h.wall, grow)
+              ? wallOf(h.held, "#fff", h.wallGrow * 1.5) +
+                wallOf(h.held, h.wall, h.wallGrow)
               : "") +
             '<g transform="' +
             place +
@@ -4792,6 +4860,7 @@
           paintErase(s.erase);
           paintFlashback(s.flashback);
           paintTrap(s.trap);
+          paintTurn(s.turn);
           paintHands(s.hands);
           paintPath(s.path);
           paintNames(s.names);

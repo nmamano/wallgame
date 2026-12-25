@@ -1,0 +1,169 @@
+import { describe, expect, test } from "bun:test";
+import {
+  GLIDE_SECONDS,
+  GROW_SECONDS,
+  PIECE_GAP,
+  alongWay,
+  arrowSvg,
+  cleanPlan,
+  everyCell,
+  grownWall,
+  planTurn,
+  progressAt,
+  turnSeconds,
+} from "./turn.mjs";
+import { boardSteps } from "./turn-boards.mjs";
+
+const close = (a: number[], b: number[]) =>
+  a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 9));
+
+describe("a turn lands piece by piece (C111)", () => {
+  test("the steps first, then the walls, the last one on the move's landing", () => {
+    const { pieces, start } = planTurn({
+      steps: 1,
+      walls: 1,
+      landed: 10,
+      room: 5,
+    });
+    expect(pieces.map((p) => p.kind)).toEqual(["step", "wall"]);
+    close(
+      pieces.map((p) => p.land),
+      [10 - PIECE_GAP, 10],
+    );
+    close(
+      pieces.map((p) => p.land - p.start),
+      [GLIDE_SECONDS, GROW_SECONDS],
+    );
+    expect(start).toBeCloseTo(10 - PIECE_GAP - GLIDE_SECONDS, 9);
+    expect(turnSeconds(1, 1)).toBeCloseTo(10 - start, 9);
+  });
+
+  test("one piece lands on the move's landing, and a move of nothing takes no time", () => {
+    const one = planTurn({ steps: 0, walls: 1, landed: 4, room: 1 });
+    expect(one.pieces.map((p) => p.land)).toEqual([4]);
+    expect(planTurn({ steps: 0, walls: 0, landed: 4, room: 1 })).toEqual({
+      start: 4,
+      pieces: [],
+    });
+    expect(turnSeconds(0, 0)).toBe(0);
+  });
+
+  test("with little room (a fast-forward) all of it is shorter, still one by one", () => {
+    const { pieces, start } = planTurn({
+      steps: 0,
+      walls: 2,
+      landed: 1,
+      room: 0.125,
+    });
+    expect(start).toBeCloseTo(0.875, 9);
+    expect(pieces[0].land).toBeCloseTo(1 - PIECE_GAP / 2, 9);
+    expect(pieces[1].land).toBe(1);
+    // With none, the pieces appear with the move, as before.
+    const none = planTurn({ steps: 1, walls: 1, landed: 1, room: 0 });
+    expect(none.start).toBe(1);
+    expect(none.pieces.map((p) => progressAt(p, 1))).toEqual([1, 1]);
+  });
+
+  test("a piece goes from 0 at its start to 1 at its landing", () => {
+    const [step] = planTurn({ steps: 1, walls: 0, landed: 2, room: 1 }).pieces;
+    expect(progressAt(step, step.start)).toBe(0);
+    expect(progressAt(step, 2 - GLIDE_SECONDS / 2)).toBeCloseTo(0.5, 9);
+    expect(progressAt(step, 2)).toBe(1);
+  });
+});
+
+describe("the glide and the arrow", () => {
+  const way = [
+    { x: 0, y: 0 },
+    { x: 0.2, y: 0 },
+    { x: 0.2, y: 0.2 },
+  ];
+  test("a step of two cells goes round its corner", () => {
+    expect(alongWay(way, 0).at).toEqual({ x: 0, y: 0 });
+    const half = alongWay(way, 0.5).at;
+    close([half.x, half.y], [0.2, 0]);
+    const late = alongWay(way, 0.75);
+    close([late.at.x, late.at.y], [0.2, 0.1]);
+    expect(late.way).toHaveLength(3);
+    expect(alongWay(way, 1).way).toEqual(way);
+  });
+
+  test("a straight step of two cells crosses the one between them", () => {
+    expect(
+      everyCell([
+        [2, 7],
+        [2, 5],
+      ]),
+    ).toEqual([
+      [2, 7],
+      [2, 6],
+      [2, 5],
+    ]);
+    expect(
+      everyCell([
+        [2, 1],
+        [2, 0],
+        [3, 0],
+      ]),
+    ).toEqual([
+      [2, 1],
+      [2, 0],
+      [3, 0],
+    ]);
+  });
+
+  test("the arrow has its head only when the pawn has landed, and stops before it", () => {
+    const arrow = { points: way, color: "rgb(1,2,3)", pitch: 0.2 };
+    expect(arrowSvg(arrow)).toContain(" Z");
+    expect(arrowSvg({ ...arrow, head: false })).not.toContain(" Z");
+    // The tip: 0.3 of a cell before the new cell's middle, at 1000 a picture.
+    expect(arrowSvg(arrow)).toContain("200.0 140.0");
+    expect(arrowSvg({ ...arrow, points: [way[0], way[0]] })).toBe("");
+  });
+
+  test("a wall grows from its middle to its whole line", () => {
+    close(grownWall([0, 0.5, 0.2, 0.5], 0.5), [0.05, 0.5, 0.15, 0.5]);
+    close(grownWall([0, 0.5, 0.2, 0.5], 1), [0, 0.5, 0.2, 0.5]);
+  });
+});
+
+describe("the clean board pictures", () => {
+  // A cat goes a1 -> b1 -> c1 on a row; a mouse never leaves d1.
+  const cell = (c: number) => [0, c];
+  const boards = [0, 1, 2].map((c) => ({ cells: [cell(c), cell(3)] }));
+  const routes = [[], [[cell(0), cell(1)]], [[cell(1), cell(2)]]];
+  const clean = cleanPlan(boards, routes);
+
+  test("a cell comes from the first board where it is empty and has no arrow", () => {
+    expect(clean.from(cell(0))).toBe(2);
+    expect(clean.from(cell(1))).toBe(0);
+    expect(clean.from(cell(3))).toBeNull();
+  });
+
+  test("a board's steps: its cells, its gaps from the start board, the arrow, then the pawns", () => {
+    expect(clean.cells(1)).toEqual([cell(0), cell(1)]);
+    const steps = boardSteps({
+      clean,
+      cells: clean.cells(1),
+      gaps: clean.gaps(1),
+      arrows: ["<path/>"],
+      pawns: [
+        { cell: cell(1), src: "cat", x: 1.5, y: 0.5, w: 0.6, h: 0.6 },
+        { cell: cell(3), src: "mouse", x: 3.5, y: 0.5, w: 0.6, h: 0.6 },
+      ],
+      at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
+      cell: { x: 0.8, y: 0.8 },
+      pitch: { x: 1, y: 1 },
+    });
+    // The mouse stands on no cell that is painted, so it stays the page's.
+    expect(steps.map((s) => s.do)).toEqual([
+      "cell",
+      "cell",
+      "gap",
+      "svg",
+      "pawn",
+    ]);
+    expect(steps[2]).toMatchObject({ from: 0 });
+    close((steps[2] as { box: number[] }).box, [0.9, 0.25, 0.2, 0.5]);
+  });
+});
