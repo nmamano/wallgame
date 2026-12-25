@@ -3872,7 +3872,8 @@
         own drawing. h.list = [{ x, y: the fingertips, turn, mirror, lift:
         0..1 over the board, open: 0..1, color, held: the wall in the hand
         or null, set: walls on the board that the screenshot does not show
-        yet }]. The hand's own units: 100 a cell, the arm to +y. The held
+        yet, parts, grow: its shape and size (hand.mjs handParts, growOf)
+        }]. The hand's own units: 100 a cell, the arm to +y. The held
         wall runs between the finger behind it and the thumb over it.
       */
       const paintHands = (hs) => {
@@ -3907,9 +3908,8 @@
           .flatMap((h) => h.set.map((w) => wallOf(w, h.wall, 1)))
           .join("");
         const hand = (h) => {
-          const o = h.open;
           const u = (h.pitch.x * 1000) / 100;
-          const grow = 1 + 0.12 * h.lift;
+          const grow = h.grow;
           const place =
             "translate(" +
             h.x * 1000 +
@@ -3923,82 +3923,31 @@
             u * grow +
             ")";
           const dark = shade(h.color, 0.6);
-          // Five fingers, each from its root through a bend to its tip, held
-          // (the finger and the thumb pinch the wall) and open.
-          const finger = (from, held, spread, w) => {
-            const [c, e] = held.map((p, k) =>
-              p.map((v, i) => v + (spread[k][i] - v) * o),
-            );
-            return {
-              d:
-                "M " + from.join(" ") + " Q " + c.join(" ") + " " + e.join(" "),
-              w,
-            };
-          };
-          const index = finger(
-            [16, 76],
-            [
-              [34, 34],
-              [9, 9],
-            ],
-            [
-              [12, 40],
-              [6, 2],
-            ],
-            23,
-          );
-          const others = [
-            finger(
-              [32, 76],
-              [
-                [48, 48],
-                [42, 24],
-              ],
-              [
-                [34, 38],
-                [34, -4],
-              ],
-              23,
-            ),
-            finger(
-              [46, 82],
-              [
-                [64, 62],
-                [62, 38],
-              ],
-              [
-                [56, 48],
-                [62, 10],
-              ],
-              22,
-            ),
-            finger(
-              [54, 92],
-              [
-                [76, 80],
-                [78, 60],
-              ],
-              [
-                [72, 72],
-                [84, 40],
-              ],
-              20,
-            ),
-          ];
-          const thumb = finger(
-            [0, 96],
-            [
-              [-30, 66],
-              [-7, 17],
-            ],
-            [
-              [-26, 84],
-              [-38, 48],
-            ],
-            25,
-          );
-          const palm = { d: "M 12 88 L 34 88 L 32 98 L 14 98 Z", w: 46 };
-          const cuff = { d: "M 4 128 L 44 128", w: 24 };
+          // Each part's way, bent between the held and the open hand
+          // (hand.mjs handParts).
+          const d = ([[x, y], ...way], close) =>
+            "M " +
+            x +
+            " " +
+            y +
+            way.map((p) => " L " + p.join(" ")).join("") +
+            (close ? " Z" : "");
+          const finger = ([from, bend, tip], w) => ({
+            d:
+              "M " +
+              from.join(" ") +
+              " Q " +
+              bend.join(" ") +
+              " " +
+              tip.join(" "),
+            w,
+          });
+          const p = h.parts;
+          const index = finger(p.index.way, p.index.w);
+          const others = p.others.map((f) => finger(f.way, f.w));
+          const thumb = finger(p.thumb.way, p.thumb.w);
+          const palm = { d: d(p.palm.way, true), w: p.palm.w };
+          const cuff = { d: d(p.cuff.way, false), w: p.cuff.w };
           const line = (f, w, c) =>
             '<path d="' +
             f.d +
@@ -4010,7 +3959,7 @@
           // White all round (as the pawns), then each finger in its colour
           // with a dark line round it.
           const edge = (fs) =>
-            fs.map((f) => line(f, f.w + 13, "#fff")).join("");
+            fs.map((f) => line(f, f.w + p.edge, "#fff")).join("");
           const inked = (f) =>
             line(f, f.w + 1, dark) + line(f, f.w - 6, h.color);
           const back =

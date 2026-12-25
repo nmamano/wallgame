@@ -3,8 +3,10 @@ import {
   HAND_IN,
   HAND_OUT,
   HAND_PAWN_SLIVER,
+  OUTER,
   handAt,
   handRoom,
+  outlineOf,
   planHand,
   viewOf,
   wallTerms,
@@ -43,7 +45,12 @@ const plan = (
   size: number,
   walls: string[],
   pawns: string[],
-  more: { named?: string[]; view?: number[]; lead?: number } = {},
+  more: {
+    named?: string[];
+    view?: number[];
+    lead?: number;
+    ordered?: boolean;
+  } = {},
 ) => {
   const b = board(size);
   return planHand({
@@ -56,6 +63,7 @@ const plan = (
     named: (more.named ?? []).map(b.pawn),
     pitch: b.pitch,
     view: more.view,
+    ordered: more.ordered,
   });
 };
 
@@ -162,13 +170,40 @@ describe("a hand sets the walls (C110)", () => {
       expect(h.wayShare).toBeLessThanOrEqual(HAND_PAWN_SLIVER);
       expect(h.pawnShare).toBeLessThanOrEqual(HAND_PAWN_SLIVER);
     }
+    // Ply 5: a straight way out grazed the cat on h6; a bowed one is free.
+    const five = plan(8, ["^g4", "^h4"], ["c5", "a5", "h6", "h4"]);
+    expect(five.wayShare).toBe(0);
     // With nothing in the way it stays with its arm, straight.
     const free = plan(8, [">c3", "^d4"], []);
-    expect([free.enter, free.leave, free.bow]).toEqual([
+    expect([free.enter, free.leave, ...free.bows]).toEqual([
       free.side,
       free.side,
       0,
+      0,
+      0,
     ]);
+    // A move whose walls have an order (a glow comes on the last) keeps it.
+    expect(
+      plan(8, ["^g4", "^h4"], ["c5", "a5", "h6"], { ordered: true }).swapped,
+    ).toBe(false);
+  });
+
+  test("what covers a pawn is the drawn hand, open fingers too", () => {
+    for (const open of [0, 0.5, 1]) {
+      for (const { from, to, reach } of outlineOf(open)) {
+        for (const [u, v] of [from, to]) {
+          expect(u - reach).toBeGreaterThan(OUTER.u[0]);
+          expect(u + reach).toBeLessThan(OUTER.u[1]);
+          expect(v - reach).toBeGreaterThan(OUTER.v[0]);
+          expect(v + reach).toBeLessThan(OUTER.v[1]);
+        }
+      }
+    }
+    // The open fingertips reach past the held ones (the Director's find on
+    // ply 5 of lab-2026-12-24-44: they covered the cat's tail).
+    const tip = (open: number) =>
+      Math.min(...outlineOf(open).map(({ to: [, v], reach }) => v - reach));
+    expect(tip(1)).toBeLessThan(tip(0) - 0.1);
   });
 
   test("the shortest hand still sets both walls, in order", () => {

@@ -9861,7 +9861,8 @@ const renderStyle = async (styleName) => {
     if (terms.length === 0) continue;
     // The wall that the ply's one glow is about goes down last.
     const glows = eventsAt(ply).filter((e) => e.kind === "plant");
-    if (glows.length === 1 && terms[0] === glows[0].wall) terms.reverse();
+    const ordered = glows.length === 1;
+    if (ordered && terms[0] === glows[0].wall) terms.reverse();
     const fast = fastRangeOf(ply) ?? fastRangeOf(ply - 1);
     const color = seatColors[REPLAYED.movers[ply]];
     const first = starts.findIndex((t) => t >= landed - 1e-6);
@@ -9926,7 +9927,9 @@ const renderStyle = async (styleName) => {
         })),
       pitch: { x: GRID.pitchX, y: GRID.pitchY },
       view: viewOf(shots[first].state.zoom),
+      ordered,
     });
+    if (plan.swapped) terms.reverse();
     hands.push({
       ...plan,
       color,
@@ -9934,7 +9937,7 @@ const renderStyle = async (styleName) => {
       wall: SITE_WALL_RGB[color],
     });
     log(
-      `hand on ply ${ply}: ${terms.join(" ")} from the ${plan.enter} to the ${plan.leave}, arm ${plan.side}, ${lead.toFixed(2)} s in, ${out.toFixed(2)} s out${plan.wayShare > HAND_PAWN_SLIVER ? `, over ${(plan.wayShare * 100).toFixed(0)}% of a pawn on its way` : ""}`,
+      `hand on ply ${ply}: ${terms.join(" ")} from the ${plan.enter} to the ${plan.leave}, arm ${plan.side} ${plan.turn}, ${lead.toFixed(2)} s in, ${out.toFixed(2)} s out${plan.wayShare > HAND_PAWN_SLIVER ? `, over ${(plan.wayShare * 100).toFixed(0)}% of a pawn on its way` : ""}`,
     );
     if (plan.pawnShare > HAND_PAWN_SLIVER) {
       fault(

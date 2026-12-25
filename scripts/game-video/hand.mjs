@@ -23,13 +23,14 @@
  * @typedef {"bottom" | "left" | "top" | "right"} Side
  * One move's hand (planHand): its walls and grips in the order they go
  * down, the edge its arm points to, the edges it comes from and leaves to,
- * the bow of its way between two walls in cells, its turn in degrees, when
+ * the bows of its way in, between two walls and out, in cells, its turn in
+ * degrees, when
  * it starts, sets
  * each wall and is gone, and the largest share of a pawn it covers as a
  * wall goes down, of a named pawn on its way, and of any pawn on its way.
  * @typedef {{
  *   lines: WallLine[], grips: Point[],
- *   side: Side, enter: Side, leave: Side, bow: number,
+ *   swapped: boolean, side: Side, enter: Side, leave: Side, bows: number[],
  *   mirror: number, turn: number, pitch: Point, view: number[],
  *   start: number, setAt: number[], end: number,
  *   pawnShare: number, namedShare: number, wayShare: number, score: number,
@@ -60,11 +61,99 @@ const FRAME = 1 / 30;
 const LET_GO = 2 * FRAME;
 /** When the first of two walls is down: this share of the way in is left. */
 const SECOND_WALL = 0.42;
-/** The hand's box round its fingertips, in cells; the arm goes to +y. */
-const BOX = { x0: -0.3, x1: 0.85, y0: 0.05, y1: 1.4 };
+/**
+ * The hand's drawing round its fingertips (stage.html paintHands), 100 units
+ * a cell, the arm to +y. Each finger goes from its root through a bend to
+ * its tip: held (the finger and the thumb pinch the wall) and open. `covers`
+ * reads the same shape, so what it calls free is free on the picture (Wall
+ * Game Director, 2026-12-25: a box of the held hand missed the open
+ * fingers, and they crossed a cat).
+ */
+const FINGERS = {
+  index: {
+    root: [16, 76],
+    held: [
+      [34, 34],
+      [9, 9],
+    ],
+    open: [
+      [12, 40],
+      [6, 2],
+    ],
+    w: 23,
+  },
+  others: [
+    {
+      root: [32, 76],
+      held: [
+        [48, 48],
+        [42, 24],
+      ],
+      open: [
+        [34, 38],
+        [34, -4],
+      ],
+      w: 23,
+    },
+    {
+      root: [46, 82],
+      held: [
+        [64, 62],
+        [62, 38],
+      ],
+      open: [
+        [56, 48],
+        [62, 10],
+      ],
+      w: 22,
+    },
+    {
+      root: [54, 92],
+      held: [
+        [76, 80],
+        [78, 60],
+      ],
+      open: [
+        [72, 72],
+        [84, 40],
+      ],
+      w: 20,
+    },
+  ],
+  thumb: {
+    root: [0, 96],
+    held: [
+      [-30, 66],
+      [-7, 17],
+    ],
+    open: [
+      [-26, 84],
+      [-38, 48],
+    ],
+    w: 25,
+  },
+};
+const PALM = {
+  way: [
+    [12, 88],
+    [34, 88],
+    [32, 98],
+    [14, 98],
+  ],
+  w: 46,
+};
+const CUFF = {
+  way: [
+    [4, 128],
+    [44, 128],
+  ],
+  w: 24,
+};
+/** The white line round it all adds this much to each width. */
+const EDGE = 13;
 /** How far it leans, in degrees: a little, or more to get off a pawn. */
 const TILTS = [10, 40];
-/** How far its way between two walls may bow, in cells, to miss a pawn. */
+/** How far a part of its way may bow, in cells, to miss a pawn. */
 const BOWS = [0, 1, -1];
 /** The whole board: what the camera shows with no zoom. */
 const WHOLE = [0, 0, 1, 1];
@@ -130,6 +219,71 @@ const edgesFor = (side) => [
   ),
 ];
 
+/** The hand's parts, `open` 0..1 of the way from held to open. */
+const handParts = (open) => {
+  const finger = ({ root, held, open: spread, w }) => ({
+    way: [
+      root,
+      ...held.map((p, k) => p.map((v, i) => mix(v, spread[k][i], open))),
+    ],
+    w,
+  });
+  return {
+    index: finger(FINGERS.index),
+    others: FINGERS.others.map(finger),
+    thumb: finger(FINGERS.thumb),
+    palm: PALM,
+    cuff: CUFF,
+    edge: EDGE,
+  };
+};
+
+/** The hand's size: a little bigger when it is lifted over the board. */
+const growOf = (lift) => 1 + 0.12 * lift;
+
+/** The points of a finger's curve (root, bend, tip). */
+const curve = ([a, b, c]) =>
+  [0, 0.25, 0.5, 0.75, 1].map((t) =>
+    a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[i] + t * t * c[i]),
+  );
+
+/** @type {Map<number, { from: number[], to: number[], reach: number }[]>} */
+const outlines = new Map();
+/** The drawn hand as lines with a reach each, in cells; one for each pose. */
+export const outlineOf = (open) => {
+  const known = outlines.get(open);
+  if (known) return known;
+  const { index, others, thumb, palm, cuff, edge } = handParts(open);
+  const lines = [
+    ...[index, ...others, thumb].map((f) => ({ way: curve(f.way), w: f.w })),
+    { way: [...palm.way, palm.way[0]], w: palm.w },
+    cuff,
+  ].flatMap(({ way, w }) =>
+    way.slice(1).map((to, i) => ({
+      from: way[i].map((v) => v / 100),
+      to: to.map((v) => v / 100),
+      reach: (w + edge) / 200,
+    })),
+  );
+  outlines.set(open, lines);
+  return lines;
+};
+
+/** The square of the distance from (u, v) to a line of the outline. */
+const distance2 = (u, v, { from, to }) => {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const k = clamp01(
+    ((u - from[0]) * dx + (v - from[1]) * dy) / (dx * dx + dy * dy || 1),
+  );
+  return (u - from[0] - k * dx) ** 2 + (v - from[1] - k * dy) ** 2;
+};
+
+/** A box round every pose, for a quick no; hand.test.ts checks it. */
+export const OUTER = { u: [-0.6, 1.05], v: [-0.25, 1.5] };
+/** How far a hand and its held wall reach from the fingertips, in cells,
+ * with half a pawn. */
+const REACH = 2.6;
+
 /** The way from a grip to the edge of the view on `side`, in cells. */
 const wayOut = (grip, side, pitch, [x0, y0, x1, y1]) =>
   ({
@@ -143,7 +297,11 @@ const wayOut = (grip, side, pitch, [x0, y0, x1, y1]) =>
  * The share of a pawn's box ({ x, y: its centre, w, h }) under a hand whose
  * fingertips are at `x`, `y`, or under the wall `held` in it.
  */
-const covers = ({ turn, mirror, held, pitch, ...at }, pawn) => {
+const covers = ({ turn, mirror, held, open, lift, pitch, ...at }, pawn) => {
+  const far = Math.hypot((pawn.x - at.x) / pitch.x, (pawn.y - at.y) / pitch.y);
+  if (far > REACH) return 0;
+  const grow = growOf(lift);
+  const outline = outlineOf(open);
   const a = (-turn * Math.PI) / 180;
   const n = 6;
   let hit = 0;
@@ -153,9 +311,14 @@ const covers = ({ turn, mirror, held, pitch, ...at }, pawn) => {
       const y = pawn.y + ((j + 0.5) / n - 0.5) * pawn.h;
       const px = (x - at.x) / pitch.x;
       const py = (y - at.y) / pitch.y;
-      const u = (px * Math.cos(a) - py * Math.sin(a)) * mirror;
-      const v = px * Math.sin(a) + py * Math.cos(a);
-      const inHand = u > BOX.x0 && u < BOX.x1 && v > BOX.y0 && v < BOX.y1;
+      const u = ((px * Math.cos(a) - py * Math.sin(a)) * mirror) / grow;
+      const v = (px * Math.sin(a) + py * Math.cos(a)) / grow;
+      const inHand =
+        u > OUTER.u[0] &&
+        u < OUTER.u[1] &&
+        v > OUTER.v[0] &&
+        v < OUTER.v[1] &&
+        outline.some((l) => distance2(u, v, l) < l.reach ** 2);
       const inWall =
         held &&
         x > held[0] - pitch.x * 0.1 &&
@@ -170,21 +333,24 @@ const covers = ({ turn, mirror, held, pitch, ...at }, pawn) => {
 
 /**
  * One move's hand. `lines`: its walls ([x1, y1, x2, y2]), in the order they
- * go down; `landed`: the move's landing; `lead`: the seconds it has before
- * it, `out` after it; `before`, `after`: the boxes of the pawns before and
- * after the move; `named`: those of the pawns a narration line rings meanwhile;
- * `view`: the part of the board the camera shows.
+ * go down, which the hand may swap unless they are `ordered`; `landed`: the
+ * move's landing; `lead`: the seconds it has before it, `out` after it;
+ * `before`, `after`: the boxes of the pawns before and after the move;
+ * `named`: those of the pawns a narration line rings meanwhile; `view`: the
+ * part of the board the camera shows.
  *
  * Its arm points to the edge where, in this order of weight: it covers no
- * pawn as a wall goes down, it does not cross a named pawn on its way, the
- * view does not cut it off, it crosses no other pawn, it leans little, and
- * its way is short. For each arm, each part of its way (in, between two
- * walls, out) is the one that is best by the same order (Wall Game
- * Director, 2026-12-25, the vet of v-2026-12-24-1: it crossed 2 pawns).
+ * pawn as a wall goes down, it does not cross a named pawn on its way, it
+ * crosses no other pawn and the view does not cut it off (weighed against
+ * each other: a crossing is worth a cut of 0.6 cell or more), it leans
+ * little, and its way is short. For each arm, each part of its way (in,
+ * between two walls, out; straight or bowed) is the one that is best by the
+ * same order (Wall Game Director, 2026-12-25, the vet of v-2026-12-24-1: it
+ * crossed 2 pawns).
  * @param {{
  *   lines: WallLine[], landed: number, lead: number, out: number,
  *   before: PawnBox[], after: PawnBox[], named?: PawnBox[],
- *   pitch: Point, view?: number[],
+ *   pitch: Point, view?: number[], ordered?: boolean,
  * }} move
  * @returns {Hand}
  */
@@ -198,6 +364,7 @@ export function planHand({
   named = [],
   pitch,
   view = WHOLE,
+  ordered = false,
 }) {
   const times = {
     start: landed - lead,
@@ -220,10 +387,12 @@ export function planHand({
     return {
       wayShare,
       namedShare,
-      // A crossing costs more than the longest way and lean.
+      // A crossing costs more than the longest way and lean; a graze a
+      // little, so a way that is quite free wins.
       cost:
         over(namedShare) * 100 +
-        (wayShare > HAND_PAWN_SLIVER ? 12 + wayShare * 20 : 0) +
+        (wayShare > HAND_PAWN_SLIVER ? 12 : 0) +
+        wayShare * 20 +
         extra,
     };
   };
@@ -233,73 +402,120 @@ export function planHand({
       .map((value) => ({ value, ...partOf(value) }))
       .reduce((a, b) => (b.cost < a.cost ? b : a));
   const sides = /** @type {Side[]} */ (Object.keys(SIDES));
-  const options = sides.flatMap((side) =>
-    [1, -1, 2, -2].map((lean) => {
-      const mirror = Math.sign(lean);
-      const h = {
-        lines,
-        side,
-        enter: side,
-        leave: side,
-        bow: 0,
-        mirror,
-        turn: SIDES[side].turn + TILTS[Math.abs(lean) - 1] * mirror,
-        grips: lines.map((l) => gripOf(l, side)),
-        pitch,
-        view,
-        ...times,
-      };
-      const first = h.grips[0];
-      const last = h.grips[h.grips.length - 1];
-      const down = h.grips.map((at) => ({
-        ...at,
-        turn: h.turn,
-        mirror,
-        pitch,
-      }));
-      // The board changes to the position after the move at the landing.
-      const pawnShare = Math.max(
-        worst(down.slice(0, -1), before),
-        worst(down.slice(-1), after),
-      );
-      const cut = Math.max(
-        ...h.grips.map((g) => Math.max(0, 1.1 - wayOut(g, side, pitch, view))),
-      );
-      const wayTo = (g, edge) =>
-        wayOut(g, edge, pitch, view) + (edge === side ? 0 : 2);
-      const enter = cheapest(edgesFor(side), (edge) =>
-        part(
-          { ...h, enter: edge },
-          h.start,
-          h.setAt[0],
-          before,
-          wayTo(first, edge),
-        ),
-      );
-      const between = cheapest(lines.length > 1 ? BOWS : [0], (bow) =>
-        part({ ...h, bow }, h.setAt[0], landed, before, Math.abs(bow)),
-      );
-      const leave = cheapest(edgesFor(side), (edge) =>
-        part({ ...h, leave: edge }, landed, h.end, after, wayTo(last, edge)),
-      );
-      const parts = [enter, between, leave];
-      return {
-        ...h,
-        enter: enter.value,
-        bow: between.value,
-        leave: leave.value,
-        pawnShare,
-        namedShare: Math.max(...parts.map((p) => p.namedShare)),
-        wayShare: Math.max(...parts.map((p) => p.wayShare)),
-        score:
-          over(pawnShare) * 1000 +
-          cut * 20 +
-          Math.abs(lean) +
-          parts.reduce((sum, p) => sum + p.cost, 0),
-      };
-    }),
+  const swaps = lines.length > 1 && !ordered ? [false, true] : [false];
+  const arms = swaps.flatMap((swapped) =>
+    sides.flatMap((side) =>
+      [1, -1, 2, -2].map((lean) => {
+        const order = swapped ? [...lines].reverse() : lines;
+        const mirror = Math.sign(lean);
+        const h = {
+          lines: order,
+          swapped,
+          side,
+          enter: side,
+          leave: side,
+          bows: [0, 0, 0],
+          mirror,
+          turn: SIDES[side].turn + TILTS[Math.abs(lean) - 1] * mirror,
+          grips: order.map((l) => gripOf(l, side)),
+          pitch,
+          view,
+          ...times,
+        };
+        const down = h.grips.map((at) => ({
+          ...at,
+          turn: h.turn,
+          mirror,
+          open: 0,
+          lift: 0,
+          pitch,
+        }));
+        // The board changes to the position after the move at the landing.
+        const pawnShare = Math.max(
+          worst(down.slice(0, -1), before),
+          worst(down.slice(-1), after),
+        );
+        const cut = Math.max(
+          ...h.grips.map((g) =>
+            Math.max(0, 1.1 - wayOut(g, side, pitch, view)),
+          ),
+        );
+        return {
+          h,
+          pawnShare,
+          score:
+            over(pawnShare) * 1000 +
+            cut * 20 +
+            Math.abs(lean) +
+            (swapped ? 0.5 : 0),
+        };
+      }),
+    ),
   );
-  return options.reduce((a, b) => (b.score < a.score ? b : a));
+  /** @type {Hand | null} */
+  let best = null;
+  // The arms that start best first: one that is over the best hand's score
+  // before its way needs no way.
+  for (const { h, pawnShare, score } of arms.sort(
+    (a, b) => a.score - b.score,
+  )) {
+    if (best && score >= best.score) break;
+    const { side } = h;
+    const first = h.grips[0];
+    const last = h.grips[h.grips.length - 1];
+    const wayTo = (g, edge) =>
+      wayOut(g, edge, pitch, view) + (edge === side ? 0 : 2);
+    /** The ways past an edge: straight or bowed, along the arm or not. */
+    const waysPast = (g) =>
+      edgesFor(side).flatMap((edge) =>
+        BOWS.map((bow) => ({
+          edge,
+          bow,
+          cost: wayTo(g, edge) + Math.abs(bow),
+        })),
+      );
+    const enter = cheapest(waysPast(first), ({ edge, bow, cost }) =>
+      part(
+        { ...h, enter: edge, bows: [bow, 0, 0] },
+        h.start,
+        h.setAt[0],
+        before,
+        cost,
+      ),
+    );
+    const between = cheapest(h.lines.length > 1 ? BOWS : [0], (bow) =>
+      part(
+        { ...h, bows: [0, bow, 0] },
+        h.setAt[0],
+        landed,
+        before,
+        Math.abs(bow),
+      ),
+    );
+    const leave = cheapest(waysPast(last), ({ edge, bow, cost }) =>
+      part(
+        { ...h, leave: edge, bows: [0, 0, bow] },
+        landed,
+        h.end,
+        after,
+        cost,
+      ),
+    );
+    const parts = [enter, between, leave];
+    const whole = score + parts.reduce((sum, p) => sum + p.cost, 0);
+    if (best && whole >= best.score) continue;
+    best = {
+      ...h,
+      enter: enter.value.edge,
+      leave: leave.value.edge,
+      bows: [enter.value.bow, between.value, leave.value.bow],
+      pawnShare,
+      namedShare: Math.max(...parts.map((p) => p.namedShare)),
+      wayShare: Math.max(...parts.map((p) => p.wayShare)),
+      score: whole,
+    };
+  }
+  return /** @type {Hand} */ (best);
 }
 
 /**
@@ -310,6 +526,7 @@ export function planHand({
  * @param {number} t
  * @returns {Point & {
  *   turn: number, mirror: number, lift: number, open: number,
+ *   grow: number, parts: ReturnType<typeof handParts>,
  *   held: WallLine | null, set: WallLine[],
  * } | null}
  */
@@ -357,8 +574,8 @@ export function handAt(h, t) {
     open = t < set + letGo - 1e-6 ? 1 : 0;
     lift = Math.sin(Math.PI * x);
   }
-  // Between two walls the way may bow, square to the line between them.
-  const bow = landed || next === 0 ? 0 : h.bow * Math.sin(Math.PI * k);
+  // Each part of its way may bow, square to its straight line.
+  const bow = h.bows[landed ? 2 : next === 0 ? 0 : 1] * Math.sin(Math.PI * k);
   const run = [(to.x - from.x) / h.pitch.x, (to.y - from.y) / h.pitch.y];
   const length = Math.hypot(...run) || 1;
   const at = {
@@ -373,6 +590,8 @@ export function handAt(h, t) {
     mirror: h.mirror,
     lift,
     open,
+    grow: growOf(lift),
+    parts: handParts(open),
     held:
       holds === null
         ? null
