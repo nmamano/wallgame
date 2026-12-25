@@ -195,6 +195,14 @@ export const MEME_SOUNDS = {
   // unnamed performer, CC0 on freesound.org (meme-sounds.md), our cut
   // 1.62-2.36 s of the upload, measured 2026-12-18.
   "phew-1": { lufs: -19.7, truePeak: -7.3 },
+  // A threat or a box-in, on that mouse, the scared-1 line; the mouse steps
+  // away, the whoosh-1 line; the finish of a loser that turned it round or
+  // saved, only with a puzzle ending (Director Rewriter, meme cycle 18,
+  // 2026-12-24): a mouse squeak, a slide whistle and a muted trumpet, CC0
+  // on freesound.org (meme-sounds.md), our cuts, measured 2026-12-24.
+  "squeak-1": { lufs: -22.4, truePeak: -14.1 },
+  "swanee-1": { lufs: -8.8, truePeak: 1.5 },
+  "trumpetcry-1": { lufs: -14.6, truePeak: -4.0 },
 };
 
 /**
@@ -274,6 +282,11 @@ export const MEME_FAMILIES = {
   gong: "the VS card (only there)",
   sword: "the VS card (only there)",
   punch: "the VS card (only there)",
+  squeak:
+    "a threat or a box-in, on that mouse, with a visual on it: the mouse squeaks in fright (at most 1 video of any 3 in a row)",
+  swanee: "the prey gets away: a slide whistle zips up as the mouse steps",
+  trumpetcry:
+    "the finish, only with a puzzle ending: a loser that turned it round or saved, and still lost (a muted trumpet cries, the trombone's wah-wah joke)",
 };
 
 /**
@@ -297,7 +310,10 @@ export const MEME_FAMILIES = {
  * as scared-2), bonk-1 (a drum hit), yoshi (game sound effects, no
  * word), gameover-1 (an 8-bit tune), knock-1 (knocks on a door), tremolo-1
  * (strings), gulp-1 (a throat's gulp, no word), and the VS sounds
- * gong-1, sword-1 and punch-1 (a gong, a blade, a punch: no word). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
+ * gong-1, sword-1 and punch-1 (a gong, a blade, a punch: no word), and
+ * squeak-1 (a mouse's squeak made with the lip and teeth, no word: as
+ * chomp-1, not a vocal one either), swanee-1 (a slide whistle) and
+ * trumpetcry-1 (a trumpet). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
  * uhoh-1's sting). Not known (no source line says, and agents cannot hear): scared-3 ("Shocked sound") and pointing
  * (a part of a Spider-Man theme song). nono ("Oh no no no no") is a voice: it was
  * missing here until 2026-12-19 (the HLRQ vet). The narrator also keeps off the
@@ -407,6 +423,11 @@ export const MEME_SOURCE_NOTES = {
     "low claim risk: the uploader's own machete recording, a sword drawn, CC0",
   "punch-1":
     "low claim risk: the uploader's own glove whip layered on a kick drum, CC0; the kick's source is not named",
+  "squeak-1":
+    "low claim risk: the uploader's own mouth sound, made to imitate a mouse, CC0",
+  "swanee-1":
+    "low claim risk: the uploader's own recording of a slide whistle, CC0",
+  "trumpetcry-1": "low claim risk: the uploader's own muted trumpet, CC0",
   "phew-1":
     'low claim risk, weaker source: a man\'s "Phew!" made for a training video, CC0; the page does not name the performer',
 };
@@ -494,6 +515,15 @@ export const OUR_CUTS = {
   "uhoh-3": { end: "silence", measured: "-50 dB past 0.58 s" },
   "nooo-1": { end: "silence", measured: "-62 dB past 1.12 s" },
   "phew-1": { end: "silence", measured: "-55 dB past 2.36 s" },
+  "squeak-1": {
+    end: "silence",
+    measured: "under -80 dB for 0.1 s past 0.56 s",
+  },
+  "swanee-1": {
+    end: "file-end",
+    measured: "the upload ends at 1.23 s, 0.03 s past the cut",
+  },
+  "trumpetcry-1": { end: "silence", measured: "-72 dB past 3.70 s" },
 };
 
 /**

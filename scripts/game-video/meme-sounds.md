@@ -691,3 +691,44 @@ max, -7.3 dBTP, so memeGain holds it at the -10 dBTP ceiling (2.7 dB
 lower) and it plays at about -22.4 LUFS. Phone check (Director Rewriter,
 on the cut before encoding): -23.3 dB full band, -23.4 above 200 Hz, -25.2
 above 1 kHz.
+
+## squeak-1, swanee-1 and trumpetcry-1: fresh sounds for the ones that repeat (2026-12-24)
+
+Director Rewriter, meme cycle 18 (meme list 2ba00bc in the director repo;
+Video Script Reviewer GO after fixes, 2026-12-24). squeak-1: the scared-1
+line, a `threat` or a `box-in`, on that mouse, with a visual on it (it shows
+which mouse squeaks); one a video, in at most 1 video of any 3 in a row
+(ONE_IN_THREE_SOUNDS, daily/sounds.mjs). swanee-1: the whoosh-1 line, as the
+mouse steps away. trumpetcry-1: the finish of a loser that had a `turn`
+against it or made a `save` and still lost, only with a puzzle ending and the
+finish on the bar. None has a word, so none is a voice; squeak-1 is a mouth's
+squeak, as chomp-1 is a mouth's bite, so it is not in VOCAL_KEYS either.
+
+| Key          | Freesound title          | Length | Uploader    | Why it is safe                                                                                    | Claim risk | Source page                                             |
+| ------------ | ------------------------ | ------ | ----------- | ------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------- |
+| squeak-1     | Mouse                    | 0.6 s  | AntumDeluge | CC0 (2013-05-11); "Modified human imitation of a mouse", made with the upper teeth and bottom lip | LOW        | https://freesound.org/people/AntumDeluge/sounds/188043/ |
+| swanee-1     | FX swanee whistle up.wav | 0.8 s  | v0idation   | CC0 (2019-12-14); "ACME swanee whistle single slide up", the uploader's recording                 | LOW        | https://freesound.org/people/v0idation/sounds/497092/   |
+| trumpetcry-1 | Trumpet_Cry.wav          | 3.7 s  | sweet_niche | CC0 (2020-11-11); "A sad and crying wah wah trumpet stinger. Played with a harmon mute."          | LOW        | https://freesound.org/people/sweet_niche/sounds/543966/ |
+
+Our cuts, from the HQ previews that the Director Rewriter fetched (in the
+director repo, assets/meme-pack-replacements; sha256 19ec5dec, 6c1302d4 and
+7a7984a9). The cuts' sha256:
+
+- squeak-1: 598bcacd8d7b7b85098a1f96513fbf261fe3c638c4189299df66c4f6abb033da
+- swanee-1: 3b92751b2f5393d63025bcc9897d6a9f1012f9658ae97e0f789235521156b07c
+- trumpetcry-1: fdee05040ba77cb0ef32a606761919a8ccf70c72ea64f5b2a2d41ddef0d0eee9
+
+| Key          | Made from        | Length | Command (ffmpeg, from the downloaded preview)                                                                                       |
+| ------------ | ---------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| squeak-1     | Freesound 188043 | 0.6 s  | `-af "atrim=0:0.56,asetpts=PTS-STARTPTS,afade=t=out:st=0.53:d=0.03" -c:a libmp3lame -b:a 128k -ar 44100 -ac 1`                      |
+| swanee-1     | Freesound 497092 | 0.8 s  | `-af "atrim=0.40:1.20,asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st=0.75:d=0.05" -c:a libmp3lame -b:a 128k -ar 44100 -ac 1` |
+| trumpetcry-1 | Freesound 543966 | 3.7 s  | `-af "atrim=0.05:3.70,asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st=3.55:d=0.1" -c:a libmp3lame -b:a 128k -ar 44100 -ac 1`  |
+
+Agents cannot hear, so this is measured, not heard (2026-12-24, on the
+encoded cuts, make-sound-reel.mjs --measure): squeak-1 -22.4 LUFS momentary
+max, -14.1 dBTP; swanee-1 -8.8 LUFS, +1.5 dBTP; trumpetcry-1 -14.6 LUFS,
+-4.0 dBTP. None is under -45 dB for 0.05 s at its start, so none is in
+LEAD_INS. squeak-1 is two squeaks with 0.05 s of quiet between them (at
+0.23 s); swanee-1 is loudest in its last 0.2 s, so start it with the step;
+trumpetcry-1 is under -45 dB from 3.33 s. Past the cuts (OUR_CUTS): squeak-1
+under -80 dB, trumpetcry-1 -72 dB, swanee-1 0.03 s before the upload's end.
