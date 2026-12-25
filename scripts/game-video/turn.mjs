@@ -100,6 +100,34 @@ export const alongWay = (points, k) => {
 };
 
 /**
+ * Where the turn's steps are at `t`: each step with how far it is, its
+ * point, and the way to it.
+ * @template {{ points: Point[] }} S
+ * @param {S[]} steps
+ * @param {ReturnType<typeof planTurn>["pieces"]} pieces
+ * @param {number} t
+ */
+export const stepsAt = (steps, pieces, t) =>
+  pieces
+    .filter((p) => p.kind === "step")
+    .map((p) => {
+      const step = steps[p.index];
+      const k = progressAt(p, t);
+      return { step, k, ...alongWay(step.points, k) };
+    });
+
+/**
+ * The middle of a pawn's ring (C106): the pawn's own point while it glides,
+ * else its cell.
+ * @param {{ player: number, type: string, at: Point }[] | undefined} moving
+ * @param {{ player: number, type: string }} pawn
+ * @param {Point} cell
+ * @returns {Point}
+ */
+export const ringPoint = (moving, { player, type }, cell) =>
+  moving?.find((m) => m.player === player && m.type === type)?.at ?? cell;
+
+/**
  * A pawn's way with each cell it crosses: a straight step of two has one.
  * @param {number[][]} way
  * @returns {number[][]}

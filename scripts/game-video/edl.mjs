@@ -677,6 +677,9 @@ export const LINT_KINDS = {
   "turn-short": "stops",
   // An old capture kept no pawn art, so no pawn can glide (turn-boards.mjs).
   "turn-art": "stops",
+  // The page shows a pawn that moves, or its art, not exactly once: a new
+  // capture shows the same.
+  "turn-pawn": "stops",
   // No side is free: the hand covers part of a pawn as a wall goes down.
   "hand-covers-pawn": "note",
   "zoom-cuts-pawn": "warns",

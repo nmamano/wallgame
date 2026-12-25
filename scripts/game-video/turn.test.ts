@@ -10,6 +10,8 @@ import {
   grownWall,
   planTurn,
   progressAt,
+  ringPoint,
+  stepsAt,
   turnSeconds,
 } from "./turn.mjs";
 import { boardSteps } from "./turn-boards.mjs";
@@ -110,6 +112,29 @@ describe("the glide and the arrow", () => {
       [2, 0],
       [3, 0],
     ]);
+  });
+
+  test("the narration's ring glides with the pawn it names, and rests on its cell", () => {
+    const steps = [{ player: 1, type: "cat", points: [way[0], way[1]] }];
+    const { pieces } = planTurn({ steps: 1, walls: 1, landed: 10, room: 5 });
+    const old = way[0];
+    const ring = (t: number, type = "cat") =>
+      ringPoint(
+        stepsAt(steps, pieces, t).map((m) => ({ ...m.step, at: m.at })),
+        { player: 1, type },
+        old,
+      );
+    const { start, land } = pieces[0];
+    expect(ring(start - 0.1)).toEqual(old);
+    const mid = ring((start + land) / 2);
+    close(
+      [mid.x, mid.y],
+      [(way[0].x + way[1].x) / 2, (way[0].y + way[1].y) / 2],
+    );
+    // The step has landed, the wall has not: the board is still the old one.
+    expect(ring(land)).toEqual(way[1]);
+    expect(ring(land, "mouse")).toEqual(old);
+    expect(ringPoint(undefined, { player: 1, type: "cat" }, old)).toEqual(old);
   });
 
   test("the arrow has its head only when the pawn has landed, and stops before it", () => {

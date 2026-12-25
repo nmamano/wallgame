@@ -266,13 +266,14 @@ import {
   HAND_WAIT,
   PIECE_GAP,
   TURN_GAP,
-  alongWay,
   arrowSvg,
   cleanPlan,
   everyCell,
   grownWall,
   planTurn,
   progressAt,
+  ringPoint,
+  stepsAt,
   turnSeconds,
 } from "./turn.mjs";
 import { boardSteps, loadPictures, paintBoard } from "./turn-boards.mjs";
@@ -3878,17 +3879,35 @@ const pawnKey = (p) => `p${p.player}-${p.type}`;
 const PAWN_FILES = new Map();
 /**
  * The board pictures in the look of C111 (turn-boards.mjs), and
- * `boardFrames` with the strong arrows: null without an edit list, or when
- * the capture kept no pawn art (then the lint stops, turn-art).
+ * `boardFrames` with the strong arrows. null without an edit list;
+ * {recapture}: the capture is older than the pawn art, which a live capture
+ * mends (turn-art); {stop}: why no capture can (turn-pawn).
+ * @type {{ plain: string[], gone: string[] } | { recapture: string } | { stop: string } | null}
  */
-const TURN_BOARDS = await (async () => {
+const TURN_LOOK = await (async () => {
   if (!REPLAYED) return null;
+  if (!pawnArt) {
+    return {
+      recapture:
+        "this game's capture was made before the board's pawn art was kept, so no pawn can glide: the render must capture the game live (one view; direct marks the list so)",
+    };
+  }
+  const lost = TURN_STEPS.findIndex((l) => l.some((s) => !s.from || !s.to));
+  if (lost !== -1) {
+    const s = TURN_STEPS[lost].find((p) => !p.from || !p.to);
+    return {
+      stop: `player ${s.player}'s ${s.type} moves on ply ${lost}, and the page shows no such pawn on its cell ${s.from ? "after" : "before"} the move, so it cannot glide: a new capture will not mend it`,
+    };
+  }
   const page = await newComposePage(browser, portraitPageOptions);
   try {
-    if (TURN_STEPS.flat().some((s) => !s.from || !s.to)) return null;
     for (const p of pawnsOn(0)) {
       const found = seatPawnArt(p.player, p.type);
-      if (found.length !== 1) return null;
+      if (found.length !== 1) {
+        return {
+          stop: `the start position shows ${found.length} ${p.type} pawns in player ${p.player}'s colour, not one, so none can glide: a new capture will not mend it`,
+        };
+      }
       const file = join(WORK, `pawn-${pawnKey(p)}.png`);
       await composeLayers(page, found[0].layers, file);
       PAWN_FILES.set(pawnKey(p), file);
@@ -3975,13 +3994,15 @@ const TURN_BOARDS = await (async () => {
       }
     }
     arrow.forEach((f, i) => {
-      if (f) boardFrames[i] = f;
+      // The video opens on this position: its viewer saw no move to it.
+      if (f) boardFrames[i] = i === START_PLY ? plain[i] : f;
     });
     return { plain, gone };
   } finally {
     await page.close();
   }
 })();
+const TURN_BOARDS = TURN_LOOK && "plain" in TURN_LOOK ? TURN_LOOK : null;
 
 /**
  * Each path event's walks (edl.mjs "path"), keyed by the event: the hunt
@@ -9991,7 +10012,8 @@ const renderStyle = async (styleName) => {
     about a given pawn ... it would be good if the video highlighted it"): a
     ring in its seat's colour on its cell, on each play image while the line
     plays (pointerShots splits the images at the line's ends). The ring
-    follows the pawn from position to position. A WARN when a card or the
+    follows the pawn from position to position, and glides with it (turn.mjs
+    ringPoint). A WARN when a card or the
     ending covers the board, when the pawn is not on the board, when
     another pawn stands on its cell, or when the camera is zoomed in while
     the ring shows (one thing at a time: Wall Game Director, 2026-12-21,
@@ -10030,7 +10052,11 @@ const renderStyle = async (styleName) => {
     );
     return {
       pointer: {
-        cell: cellAt(cell),
+        cell: ringPoint(
+          st.turn?.moving,
+          { player: p.player, type: p.piece },
+          cellAt(cell),
+        ),
         size: GRID.pitchX,
         color: side(p.player).hex,
       },
@@ -10104,13 +10130,10 @@ const renderStyle = async (styleName) => {
   */
   /** @type {{ ply: number, landed: number, start: number, pieces: ReturnType<typeof planTurn>["pieces"], walls: { line: number[], color: string }[] }[]} */
   const turns = [];
-  if (EDL && !TURN_BOARDS) {
-    fault(
-      "turn-art",
-      START_PLY,
-      "this game's capture was made before the board's pawn art was kept, so no pawn can glide: the render must capture the game live (one view; direct marks the list so)",
-      0,
-    );
+  if (TURN_LOOK && "recapture" in TURN_LOOK) {
+    fault("turn-art", START_PLY, TURN_LOOK.recapture, 0);
+  } else if (TURN_LOOK && "stop" in TURN_LOOK) {
+    fault("turn-pawn", START_PLY, TURN_LOOK.stop, 0);
   }
   for (const { ply, at: landed } of TURN_BOARDS ? moveTimes : []) {
     const terms = wallsOf(ply);
@@ -10619,15 +10642,13 @@ const renderStyle = async (styleName) => {
    */
   const turnFrame = (turn, t) => {
     const steps = TURN_STEPS[turn.ply];
-    const ofKind = (kind) => turn.pieces.filter((p) => p.kind === kind);
-    const moving = ofKind("step").map((p) => {
-      const s = steps[p.index];
-      const k = progressAt(p, t);
-      const { at, way } = alongWay(s.points, k);
+    const moving = stepsAt(steps, turn.pieces, t).map((m) => {
+      const { step: s, k, at, way } = m;
       const middle = cellAt(s.way[0]);
       const goal = cellAt(s.way[s.way.length - 1]);
       const mix = (a, b) => a + (b - a) * k;
       return {
+        ring: { player: s.player, type: s.type, at },
         arrow:
           k > 0
             ? arrowSvg({
@@ -10654,6 +10675,8 @@ const renderStyle = async (styleName) => {
     return {
       board: fileUrl(board),
       turn: {
+        // Where the narration's ring finds them (pointerOn).
+        moving: moving.map((m) => m.ring),
         arrows: moving.map((m) => m.arrow),
         // The pawns it passes stand over its arrow, as they do at rest.
         pawns: [
@@ -10674,7 +10697,8 @@ const renderStyle = async (styleName) => {
             })),
           ...moving.map((m) => m.pawn),
         ],
-        walls: ofKind("wall").flatMap((p) => {
+        walls: turn.pieces.flatMap((p) => {
+          if (p.kind !== "wall") return [];
           const wall = turn.walls[p.index];
           const k = progressAt(p, t);
           return wall && k > 0
