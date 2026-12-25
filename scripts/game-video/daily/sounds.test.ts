@@ -15,6 +15,7 @@ import {
   MEME_TARGET_LUFS,
   MEME_TRUE_PEAK_CEILING,
   MEME_TRIMS_DB,
+  ONE_SOUND_PAIRS,
   levelGain,
   memeFamily,
   memeGain,
@@ -325,7 +326,7 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
     ]);
   });
 
-  test("a sound in 2 of the last 3 warns; laugh-2 or scared-1 warns in any of the last 2; the slots never", () => {
+  test("a sound in 2 of the last 3 warns; laugh-2 or scared-1 warns in any of the last 2; the VS sound never", () => {
     const recent = recentVideos(items, "v-9");
     const notes = repeatedMemeNotes(
       list(["airhorn-1", "ooh-1", "trombone-1", "laugh-2"]),
@@ -333,6 +334,8 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
     );
     expect(notes).toEqual([
       "WARNING: airhorn-1 is also in 2 of the last 3 videos (v-5, v-2): Nil hears the repeat (C33); pick another sound",
+      // The finish of all of them.
+      "WARNING: trombone-1 is also in 3 of the last 3 videos (v-5, v-3, v-2): Nil hears the repeat (C33); pick another sound",
     ]);
     // boom-3 in v-3 and v-2 (2 of the last 3).
     expect(repeatedMemeNotes(list(["boom-3"]), recent)[0]).toContain(
@@ -352,10 +355,12 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
       hour: number,
       assets: string[],
       emoji: string,
+      finishSound: string,
     ) => ({
       ...made(id, `2026-12-20T${hour}:00:00Z`, []),
       edl: {
         doc: {
+          finishSound,
           events: [
             ...assets.map((asset) => ({ kind: "overlay", asset })),
             { kind: "react", emoji },
@@ -366,9 +371,15 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
     const bars = ["ending-caption", "capture-loading", "resign-flag"];
     const recent = recentVideos(
       [
-        shows("p-1", 10, ["wasted", "gs-squidward-bm", ...bars], "skull"),
-        shows("p-2", 11, ["wasted", ...bars], "eyes"),
-        shows("p-3", 12, ["reactor-shock", ...bars], "skull"),
+        shows(
+          "p-1",
+          10,
+          ["wasted", "gs-squidward-bm", ...bars],
+          "skull",
+          "horn-1",
+        ),
+        shows("p-2", 11, ["wasted", ...bars], "eyes", "violin-1"),
+        shows("p-3", 12, ["reactor-shock", ...bars], "skull", "trombone-1"),
       ],
       null,
     );
@@ -377,6 +388,7 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
       13,
       ["wasted", "reactor-shock", "gs-squidward-bm", "gs-math", ...bars],
       "skull",
+      "shotgun-2",
     ).edl.doc;
     const said = repeatedMemeNotes(next, recent).map(
       (n) => n.split(": take")[0],
@@ -388,11 +400,87 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
     ]);
     // What the director reads before the script: the same rule.
     expect(windowLines(recent)).toEqual([
-      "p-3: none; finish shotgun-2 / reactor-shock skull emoji",
-      "p-2: none; finish shotgun-2 / wasted eyes emoji",
-      "p-1: none; finish shotgun-2 / wasted gs-squidward-bm skull emoji",
+      "p-3: none; finish trombone-1 / reactor-shock skull emoji",
+      "p-2: none; finish violin-1 / wasted eyes emoji",
+      "p-1: none; finish horn-1 / wasted gs-squidward-bm skull emoji",
       "OUT, sounds: none; pictures: reactor-shock skull emoji wasted",
     ]);
+  });
+});
+
+describe("the finish and the one-sound pairs in the window", () => {
+  const video = (id: string, sounds: string[], finish: string) => ({
+    id,
+    sounds,
+    pictures: [],
+    finish,
+  });
+  const out = (recent: ReturnType<typeof video>[]) =>
+    windowLines(recent)
+      .at(-1)
+      ?.replace(/^OUT, sounds: (.*); pictures: none$/, "$1");
+  const say = (finishSound: string, recent: ReturnType<typeof video>[]) =>
+    repeatedMemeNotes({ finishSound, events: [] }, recent).map(
+      (n) => n.split(": Nil hears")[0],
+    );
+
+  test("a finish sound counts, also with the same sound on an event", () => {
+    const recent = [
+      video("v-3", [], "violin-1"),
+      video("v-2", ["violin-1"], "horn-1"),
+      video("v-1", [], "shotgun-2"),
+    ];
+    expect(out(recent)).toBe("violin-1");
+    expect(say("violin-1", recent)).toEqual([
+      "WARNING: violin-1 is also in 2 of the last 3 videos (v-3, v-2)",
+    ]);
+    expect(say("horn-1", recent)).toEqual([]);
+  });
+
+  test("the two crowd gasps count as one sound", () => {
+    const recent = [
+      video("v-3", ["ooh-1"], "horn-1"),
+      video("v-2", ["ooh-3"], "violin-1"),
+      video("v-1", [], "shotgun-2"),
+    ];
+    expect(out(recent)).toBe("ooh-1 ooh-3");
+    expect(
+      repeatedMemeNotes(
+        { finishSound: "trombone-1", events: [{ sound: "ooh-3" }] },
+        recent,
+      ),
+    ).toEqual([
+      "WARNING: ooh-3 is also in 2 of the last 3 videos (v-3: ooh-1, which counts as the same, v-2): Nil hears the repeat (C33); pick another sound",
+    ]);
+  });
+
+  test("two trombones put trumpetcry-1 out, and not each other", () => {
+    const recent = [
+      video("v-3", [], "trombone-1"),
+      video("v-2", [], "trombone-2"),
+      video("v-1", [], "horn-1"),
+    ];
+    // trumpetcry-1 is in none of the 3, and still out.
+    expect(out(recent)).toBe("trumpetcry-1");
+    expect(say("trombone-3", recent)).toEqual([]);
+    expect(say("trumpetcry-1", recent)).toEqual([
+      "WARNING: trumpetcry-1 is also in 2 of the last 3 videos (v-3: trombone-1, which counts as the same, v-2: trombone-2, which counts as the same)",
+    ]);
+    // A trombone after a trumpet and another trombone: only the trumpet
+    // counts with it.
+    const mixed = [
+      video("v-3", [], "trumpetcry-1"),
+      video("v-2", [], "trombone-1"),
+      video("v-1", [], "horn-1"),
+    ];
+    expect(say("trombone-2", mixed)).toEqual([]);
+    expect(out(mixed)).toBe("trumpetcry-1 trombone-1");
+  });
+
+  test("every sound of a pair is in the table", () => {
+    for (const key of ONE_SOUND_PAIRS.flat()) {
+      expect(Object.keys(MEME_SOUNDS)).toContain(key);
+    }
   });
 });
 

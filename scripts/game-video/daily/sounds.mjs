@@ -34,6 +34,7 @@ import {
   memeFamily,
   memeGain,
   memeLevel,
+  oneSoundWith,
 } from "../meme-sounds.mjs";
 import { DEFAULT_SLOT_SOUNDS, eventSoundKeys } from "../edl.mjs";
 import { currentVet, writeAtomic, StepRefused } from "./store.mjs";
@@ -294,10 +295,11 @@ export const SOUNDS_PAGE = `<!doctype html>
  * event's sound that is also in REPEAT_LIMIT of the last REPEAT_WINDOW
  * videos made, or a ONE_IN_THREE sound in any of the last
  * ONE_IN_THREE_WINDOW, is a warning in the lint and the list's summary, not
- * a refusal. The two slot sounds (VS, finish) are left out: the Director's
- * rules pick them. The same for the pictures (Wall Game Director,
- * 2026-12-24, SCRIPT.md "Pictures vary ACROSS videos": reactor-shock was in
- * 7 of the 10 posted).
+ * a refusal. The finish sound counts as an event's sound does (Wall Game
+ * PM, 2026-12-24); the VS sound is left out (a narrated video has none).
+ * Two sounds of ONE_SOUND_PAIRS count as one. The same for the pictures
+ * (Wall Game Director, 2026-12-24, SCRIPT.md "Pictures vary ACROSS videos":
+ * reactor-shock was in 7 of the 10 posted).
  */
 export const REPEAT_WINDOW = 3;
 export const REPEAT_LIMIT = 2;
@@ -317,6 +319,9 @@ export const UNCOUNTED_PICTURES = [
 ];
 /** The states of a video that is made: approved and after. */
 const MADE_STATES = ["approved", "posting", "post-failed", "posted"];
+
+/** The finish sound of a list. */
+const finishOf = (edl) => edl.finishSound ?? DEFAULT_SLOT_SOUNDS.finishSound;
 
 /** The meme sounds of a list's events, each once. */
 const eventSounds = (edl) => [
@@ -375,22 +380,34 @@ export const recentVideos = (items, exceptId) =>
       id: it.id,
       sounds: eventSounds(it.edl.doc),
       pictures: eventPictures(it.edl.doc),
-      finish: it.edl.doc.finishSound ?? DEFAULT_SLOT_SOUNDS.finishSound,
+      finish: finishOf(it.edl.doc),
     }));
+
+/** What a recent video has of `field`: its finish is one of its sounds. */
+const keysOf = (r, field) =>
+  field === "sounds" ? [...new Set([...r.sounds, r.finish])] : r.pictures;
+
+/** The other keys that count as the same one as `key`. */
+const sameAs = (key, field) => (field === "sounds" ? oneSoundWith(key) : []);
 
 /**
  * The window in words, for the director's script: each of the last videos
  * with its sounds and pictures, then what 2 of them have (out), and the
- * one-in-three ones that are still out.
+ * one-in-three ones that are still out. A sound can be out and in none of
+ * them: two that count as one with it are (ONE_SOUND_PAIRS).
  * @param {RecentVideo[]} recent
  */
 export const windowLines = (recent) => {
   const words = (list) => list.join(" ") || "none";
   const out = (field, oneInThree) =>
     words(
-      [...new Set(recent.flatMap((r) => r[field]))].filter(
-        (key) => repeatOf(key, recent, field, oneInThree) !== null,
-      ),
+      [
+        ...new Set(
+          recent
+            .flatMap((r) => keysOf(r, field))
+            .flatMap((key) => [key, ...sameAs(key, field)]),
+        ),
+      ].filter((key) => repeatOf(key, recent, field, oneInThree) !== null),
     );
   return [
     ...recent.map(
@@ -409,8 +426,18 @@ export const windowLines = (recent) => {
  * @param {string[]} oneInThree the keys for at most 1 video of any 3
  */
 const repeatOf = (key, recent, field, oneInThree) => {
-  const has = (r) => r[field].includes(key);
-  const ids = (list) => list.map((r) => r.id).join(", ");
+  const same = [key, ...sameAs(key, field)];
+  const found = (r) => keysOf(r, field).filter((k) => same.includes(k));
+  const has = (r) => found(r).length > 0;
+  /** The videos, each with the sound it has when that is another one. */
+  const ids = (list) =>
+    list
+      .map((r) =>
+        found(r).includes(key)
+          ? r.id
+          : `${r.id}: ${found(r).join(", ")}, which counts as the same`,
+      )
+      .join(", ");
   const inLast = recent.filter(has);
   if (inLast.length >= REPEAT_LIMIT) {
     return `is also in ${inLast.length} of the last ${recent.length} videos (${ids(inLast)})`;
@@ -423,13 +450,13 @@ const repeatOf = (key, recent, field, oneInThree) => {
 };
 
 /**
- * One warning for each event sound and each picture of the list that the
- * last videos repeat (recentVideos, newest first).
- * @param {{ events: any[] }} edl
+ * One warning for each sound (the finish too) and each picture of the list
+ * that the last videos repeat (recentVideos, newest first).
+ * @param {{ events: any[], finishSound?: string }} edl
  * @param {RecentVideo[]} recent
  */
 export const repeatedMemeNotes = (edl, recent) => [
-  ...eventSounds(edl).flatMap((key) => {
+  ...[...new Set([...eventSounds(edl), finishOf(edl)])].flatMap((key) => {
     const how = repeatOf(key, recent, "sounds", ONE_IN_THREE_SOUNDS);
     return how
       ? [

@@ -610,6 +610,23 @@ export const SOUND_HITS = {
 /** "boom-2" -> "boom". @type {(key: string) => string} */
 export const memeFamily = (key) => key.replace(/-\d+$/, "");
 
+/**
+ * The pairs that count as one sound across videos (SCRIPT.md, "Sounds vary
+ * ACROSS videos"): one crowd gasp, and one joke. Pairs, not groups: a
+ * trombone is a fresh choice for another trombone, but trumpetcry-1 is not.
+ */
+export const ONE_SOUND_PAIRS = [
+  ["ooh-1", "ooh-3"],
+  ["trumpetcry-1", "trombone-1"],
+  ["trumpetcry-1", "trombone-2"],
+  ["trumpetcry-1", "trombone-3"],
+];
+/** The other sounds that count as the same one as `key`. */
+export const oneSoundWith = (key) =>
+  ONE_SOUND_PAIRS.filter((pair) => pair.includes(key)).map(([a, b]) =>
+    a === key ? b : a,
+  );
+
 /** Where every meme sound sits on its own, before the mix. */
 export const MEME_TARGET_LUFS = -21;
 export const MEME_TRUE_PEAK_CEILING = -10;
