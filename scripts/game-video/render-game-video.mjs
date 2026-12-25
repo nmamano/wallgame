@@ -5574,8 +5574,14 @@ const renderStyle = async (styleName) => {
     // Whole frames up to its end: the pop and fade put the end between two
     // frames, and a rounded-down hold cut the you-died card's reading time
     // by half a frame (v-2026-11-01-2 ply 63, once it waited for the skull).
-    const rest = Math.ceil((live.end - elapsed) * FPS - 1e-6) / FPS;
-    if (rest > 0.5 / FPS) {
+    const left = Math.ceil((live.end - elapsed) * FPS - 1e-6) / FPS;
+    if (left > 0.5 / FPS) {
+      // Then the next move's hand comes in, as after the ply's effects.
+      const rest =
+        left +
+        (ending
+          ? 0
+          : Math.ceil(handLeastSeconds(plyIndex + 1) * FPS - 1e-6) / FPS);
       await emit(zoom ? playState(ply, { zoom }) : playState(ply), rest, {
         kind: zoom ? "swing-zoom" : "move",
         ply: plyIndex,
