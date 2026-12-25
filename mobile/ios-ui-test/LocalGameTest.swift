@@ -15,15 +15,12 @@ final class LocalGameTest: XCTestCase {
     app.launch()
     XCTAssertTrue(app.webViews.staticTexts["Play vs AI"].waitForExistence(timeout: 90))
     screenshot("1-home")
-    tap("Find Others")
-    tap("Play Locally")
+    tap(text("Find Others"), untilExists: text("Play Locally"))
     // The first switch is Random Start, the second one is Rated.
     let randomStart = app.webViews.switches.firstMatch
-    XCTAssertTrue(randomStart.waitForExistence(timeout: 20))
+    tap(text("Play Locally"), untilExists: randomStart)
     randomStart.tap()
-    tap("Start game")
-
-    XCTAssertTrue(label("h").waitForExistence(timeout: 30))
+    tap(text("Start game"), untilExists: label("h"))
     screenshot("2-start")
     for turn in 1..<player1Cat.count {
       for cat in [player1Cat, player2Cat] where turn < cat.count {
@@ -40,10 +37,22 @@ final class LocalGameTest: XCTestCase {
     screenshot("4-end")
   }
 
-  private func tap(_ text: String) {
-    let element = app.webViews.descendants(matching: .any)[text].firstMatch
-    XCTAssertTrue(element.waitForExistence(timeout: 20), "no \(text)")
-    element.tap()
+  private func text(_ text: String) -> XCUIElement {
+    app.webViews.descendants(matching: .any)[text].firstMatch
+  }
+
+  /// Taps and waits for what the tap must bring. On a failure it leaves a
+  /// picture and the page's structure, as nobody can look at the simulator.
+  private func tap(_ element: XCUIElement, untilExists next: XCUIElement) {
+    XCTAssertTrue(element.waitForExistence(timeout: 20), "missing: \(element)")
+    for attempt in 1...2 {
+      element.tap()
+      if next.waitForExistence(timeout: 30) { return }
+      screenshot("tap-\(attempt)-brought-nothing")
+      print("TAP \(attempt) BROUGHT NOTHING: \(element)\n\(app.debugDescription)")
+      if !element.exists { break }
+    }
+    XCTFail("a tap on \(element) did not bring \(next)")
   }
 
   private func label(_ text: String) -> XCUIElement {
