@@ -856,6 +856,59 @@ describe("a green-screen clip stands next to its pawn (Nil, 2026-11-05, C59)", (
     );
   });
 
+  test("a wall on the edge of the row above moves the clip off it by the wall's half, and no more", () => {
+    // lab-2026-12-25-10 ply 11, a 6x6 board: the bot's mouse on f1, bro's
+    // cat on d1, and the move's walls >d1 and ^d1. The clip is wider than
+    // two cells, so above f1 it met ^d1.
+    const c = 1 / 6;
+    const pitch = { x: c, y: c };
+    const pawn = { x: 5.5 * c, y: 5.5 * c };
+    const wall = (x0: number, y0: number, x1: number, y1: number) => ({
+      x0: x0 * c,
+      y0: y0 * c,
+      x1: x1 * c,
+      y1: y1 * c,
+      what: "a new wall",
+      wall: true,
+    });
+    const cat = { x: 3.5 * c, y: 5.5 * c };
+    const jjj = OVERLAYS["gs-jjj-laugh"] as Parameters<typeof placeNear>[0];
+    const around = (p: { x: number; y: number }) => ({
+      x0: p.x - c / 2,
+      y0: p.y - c / 2,
+      x1: p.x + c / 2,
+      y1: p.y + c / 2,
+      what: "a pawn",
+    });
+    const busy = [
+      around(pawn),
+      around(cat),
+      wall(3.9, 5, 4.1, 6),
+      wall(3, 4.9, 4, 5.1),
+    ];
+    const place = placeNear(
+      jjj,
+      busy,
+      NO_REACH,
+      pawn,
+      [{ ...cat, what: "the cat" }],
+      pitch,
+    );
+    expect(place?.where).toBe("beside-top");
+    const off = (pawn.y - c / 2 - (place!.full.y + place!.full.h)) / c;
+    expect(off).toBeGreaterThan(0.1);
+    expect(off).toBeLessThan(0.15);
+    // With no wall there, it stands on the cell, as before.
+    const plain = placeNear(jjj, [around(pawn)], NO_REACH, pawn, [], pitch);
+    const { x0, y0 } = around(pawn);
+    expect(
+      Math.min(
+        Math.abs(plain!.full.y + plain!.full.h - y0),
+        Math.abs(plain!.full.x + plain!.full.w - x0),
+      ),
+    ).toBeLessThan(1e-9);
+  });
+
   test("with every side busy it takes no far place", () => {
     const pawn = { x: 0.4375, y: 0.5625 };
     // The pawn's neighbours, two cells deep on every side.

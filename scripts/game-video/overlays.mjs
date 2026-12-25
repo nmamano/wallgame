@@ -1942,14 +1942,16 @@ export const standsBeside = (asset) =>
  * centred on it or hanging from its top, or above or below it, centred or
  * at either end of the cell, slid along that side to stay inside the
  * board. Named "beside-<side>". placeNear ranks them; on a tie it keeps
- * this order, so above the pawn comes before below it.
+ * this order, so above the pawn comes before below it. `gap` (cells) keeps
+ * it that far off the cell.
  * @param {{ size: { w: number, h: number }, small?: { w: number, h: number } }} asset
  * @param {(scale: number) => Reach} reach
  * @param {{ x: number, y: number }} pawn its centre in the board
  * @param {{ x: number, y: number }} pitch a cell's size in the board
+ * @param {number} [gap]
  * @returns {Place[]}
  */
-export const besidePlaces = (asset, reach, pawn, pitch) => {
+export const besidePlaces = (asset, reach, pawn, pitch, gap = 0) => {
   const cell = {
     x0: pawn.x - pitch.x / 2,
     y0: pawn.y - pitch.y / 2,
@@ -1980,17 +1982,22 @@ export const besidePlaces = (asset, reach, pawn, pitch) => {
     const slideY = (fy) => clamp(fy, INSET, 1 - INSET - fh);
     const slideX = (fx) => clamp(fx, INSET, 1 - INSET - fw);
     for (const fy of [cell.y1 - fh, pawn.y - fh / 2, cell.y0]) {
-      fit("beside-left", cell.x0 - fw, slideY(fy));
-      fit("beside-right", cell.x1, slideY(fy));
+      fit("beside-left", cell.x0 - gap * pitch.x - fw, slideY(fy));
+      fit("beside-right", cell.x1 + gap * pitch.x, slideY(fy));
     }
     for (const fx of [pawn.x - fw / 2, cell.x0, cell.x1 - fw]) {
-      fit("beside-top", slideX(fx), cell.y0 - fh);
-      fit("beside-bottom", slideX(fx), cell.y1);
+      fit("beside-top", slideX(fx), cell.y0 - gap * pitch.y - fh);
+      fit("beside-bottom", slideX(fx), cell.y1 + gap * pitch.y);
     }
   }
   return out;
 };
 
+/**
+ * Half a wall's thickness and a hair, in cells: a clip this far off a cell
+ * touches no wall on that cell's edge line.
+ */
+const WALL_CLEAR = 0.11;
 /** Two rank lengths, in cells, closer than this tie (placeNear). */
 const RANK_TIE = 1e-6;
 
@@ -2016,14 +2023,18 @@ const RANK_TIE = 1e-6;
  * free. `onWall` says that its art or tail covers a wall (every free
  * place did, or the EDL named it). A clip that stands beside its pawn
  * (standsBeside) takes only the places beside it (besidePlaces), nearest
- * first, never a far free place, and no EDL place.
+ * first, never a far free place, and no EDL place. When none is free, it
+ * tries them once more off the walls that lie on the edge of the pawn's row
+ * or column (WALL_CLEAR): on a 6x6 board the clip is hardly wider than two
+ * cells, and the wall over the next cell stopped each place above the mouse
+ * in the corner (lab-2026-12-25-10 ply 11).
  * @param {{ form: "clip", size: { w: number, h: number }, small?: { w: number, h: number }, tail?: boolean }} asset
  * @param {{ x0: number, y0: number, x1: number, y1: number, what: string, wall?: boolean }[]} busy
  * @param {(scale: number) => Reach} reach
  * @param {{ x: number, y: number }} pawn its centre in the board as shown
  * @param {{ x: number, y: number, what: string }[]} others the centres of the other pawns
  * @param {{ x: number, y: number }} pitch a cell's size in the board
- * @param {{ walls?: { x0: number, y0: number, x1: number, y1: number }[], place?: string }} [options] every wall on the board as shown, and the place the EDL names
+ * @param {{ walls?: { x0: number, y0: number, x1: number, y1: number }[], place?: string, gap?: number }} [options] every wall on the board as shown, the place the EDL names, and the gap of the second try
  * @returns {(Place & { tail: { from: { x: number, y: number }, to: { x: number, y: number }, points: [number, number][] } | null, over: { x0: number, y0: number, x1: number, y1: number }[], onWall: boolean }) | null}
  */
 export const placeNear = (
@@ -2033,11 +2044,11 @@ export const placeNear = (
   pawn,
   others,
   pitch,
-  { walls = [], place } = {},
+  { walls = [], place, gap = 0 } = {},
 ) => {
   const beside = standsBeside(asset);
   const candidates = beside
-    ? besidePlaces(asset, reach, pawn, pitch)
+    ? besidePlaces(asset, reach, pawn, pitch, gap)
     : overlayPlaces(asset, reach, { middles: true }).filter(
         (p) => place === undefined || p.where === place,
       );
@@ -2100,7 +2111,12 @@ export const placeNear = (
       };
     }
   }
-  return null;
+  return beside && gap === 0
+    ? placeNear(asset, busy, reach, pawn, others, pitch, {
+        walls,
+        gap: WALL_CLEAR,
+      })
+    : null;
 };
 
 /**
