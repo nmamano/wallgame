@@ -28,6 +28,11 @@ export const userSettingsTable = pgTable("user_settings", {
   defaultRatedStatus: boolean("default_rated_status").notNull().default(true),
 });
 
+/**
+ * The pawn stickers that players chose before 2027, when the site got one
+ * pawn set of its own. Nothing reads or writes it; it stays so that no
+ * migration drops the rows.
+ */
 export const userPawnSettingsTable = pgTable(
   "user_pawn_settings",
   {

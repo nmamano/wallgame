@@ -16,11 +16,6 @@ export const hostAppearanceFrom = (
   settings: SettingsState,
 ): PlayerAppearance => ({
   pawnColor: settings.pawnColor,
-  dogSkin: settings.dogPawn,
-  catSkin: settings.catPawn,
-  mouseSkin: settings.mousePawn,
-  elephantSkin: settings.elephantPawn,
-  homeSkin: settings.homePawn,
 });
 
 /**

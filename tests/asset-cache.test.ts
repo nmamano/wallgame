@@ -47,12 +47,7 @@ beforeAll(async () => {
   writeFileSync(join(site, "frontend/dist/logo.png"), "png");
   writeFileSync(join(site, "frontend/dist/logo-96.webp"), "webp");
   writeFileSync(join(site, "frontend/dist/og-image.png"), "png");
-  for (const dir of [
-    "audio",
-    "pawns/cat",
-    "pawn-backings",
-    "pawn-foreground-fixes",
-  ]) {
+  for (const dir of ["audio", "pawns"]) {
     mkdirSync(join(site, "frontend/dist", dir), { recursive: true });
     writeFileSync(join(site, "frontend/dist", dir, "x.svg"), "x");
   }
@@ -102,9 +97,7 @@ describe("cache headers of the built site", () => {
         "/logo.png",
         "/logo-96.webp",
         "/audio/x.svg",
-        "/pawns/cat/x.svg",
-        "/pawn-backings/x.svg",
-        "/pawn-foreground-fixes/x.svg",
+        "/pawns/x.svg",
       ]) {
         const res = await a.request(path);
         expect(res.status).toBe(200);

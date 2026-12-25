@@ -146,12 +146,12 @@ describe("videoSeatColors", () => {
 
   it("gives each seat the record's pawns in those colours", () => {
     const looks = recordSeatLooks({
-      1: { isBot: false, appearance: { pawnColor: "green", catSkin: "a" } },
-      2: { isBot: true, appearance: { pawnColor: "pink", catSkin: "b" } },
+      1: { isBot: false, appearance: { pawnColor: "green" } },
+      2: { isBot: true, appearance: { pawnColor: "pink", botCoat: "easy" } },
     });
     expect(looks).toEqual({
-      1: { pawnColor: "blue", catSkin: "a" },
-      2: { pawnColor: "red", catSkin: "b" },
+      1: { pawnColor: "blue" },
+      2: { pawnColor: "red", botCoat: "easy" },
     });
   });
 });

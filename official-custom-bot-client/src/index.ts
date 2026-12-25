@@ -52,12 +52,7 @@ CONFIG FILE FORMAT:
         "official": false,
         "username": null,
         "appearance": {
-          "color": "#ff6b6b",
-          "dogStyle": "dog-one-line-02.svg",
-          "catStyle": "cat1",
-          "mouseStyle": "mouse1",
-          "elephantStyle": "elephant-01.svg",
-          "homeStyle": "home1"
+          "color": "green"
         },
         "variants": {
           "classic": {

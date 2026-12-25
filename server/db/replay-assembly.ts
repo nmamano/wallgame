@@ -9,6 +9,7 @@
  * calls this same code rather than a copy, and needs no DATABASE_URL.
  */
 import { GameState } from "../../shared/domain/game-state";
+import { botCoatOf } from "../../shared/domain/pawn-styles";
 import { clonePawns } from "../../shared/domain/pawns";
 import {
   RESIGN_CAUSES,
@@ -152,10 +153,6 @@ export interface ReplayPlayerRow {
   ratingAtStart: number | null;
   pawnColor: string | null;
   catSkin: string | null;
-  dogSkin: string | null;
-  mouseSkin: string | null;
-  elephantSkin: string | null;
-  homeSkin: string | null;
   outcomeRank: number;
   outcomeReason: string;
 }
@@ -198,25 +195,17 @@ const resolveStoredClocks = (
   return parsed.data;
 };
 
-/** A stored player's colour and pawns; "default" where none was recorded. */
+/** A stored seat's colour ("default" where none was recorded) and bot coat. */
 export const storedAppearance = (
-  player: Pick<
-    ReplayPlayerRow,
-    | "pawnColor"
-    | "catSkin"
-    | "dogSkin"
-    | "mouseSkin"
-    | "elephantSkin"
-    | "homeSkin"
-  >,
-): Required<PlayerAppearance> => ({
-  pawnColor: player.pawnColor ?? "default",
-  dogSkin: player.dogSkin ?? "default",
-  catSkin: player.catSkin ?? "default",
-  mouseSkin: player.mouseSkin ?? "default",
-  elephantSkin: player.elephantSkin ?? "default",
-  homeSkin: player.homeSkin ?? "default",
-});
+  player: Pick<ReplayPlayerRow, "playerConfigType" | "pawnColor" | "catSkin">,
+): PlayerAppearance => {
+  const botCoat =
+    player.playerConfigType === "bot" ? botCoatOf(player.catSkin) : undefined;
+  return {
+    pawnColor: player.pawnColor ?? "default",
+    ...(botCoat ? { botCoat } : {}),
+  };
+};
 
 /** The configuration a stored game was played with. Touches no tables. */
 export const storedGameConfig = (

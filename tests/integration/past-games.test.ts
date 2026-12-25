@@ -314,19 +314,9 @@ describe("past games persistence", () => {
 
     const hostAppearance = {
       pawnColor: "green",
-      dogSkin: "dog-one-line-11.svg",
-      catSkin: "cat3.svg",
-      mouseSkin: "mouse20.svg",
-      elephantSkin: "elephant-19.svg",
-      homeSkin: "home2.svg",
     };
     const joinerAppearance = {
       pawnColor: "blue",
-      dogSkin: "dog-puppy-07.svg",
-      catSkin: "cat4.svg",
-      mouseSkin: "mouse2.svg",
-      elephantSkin: "elephant-05.svg",
-      homeSkin: "home3.svg",
     };
     const gameId = await createCompletedGame({
       config,

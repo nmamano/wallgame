@@ -58,7 +58,7 @@ import { winOfferTrigger } from "@/lib/account-nudge";
 import { useGameFirstMove } from "@/hooks/use-game-first-move";
 import { usePuzzleSolved } from "@/hooks/use-puzzle-solved";
 import { play, preloadSounds } from "@/lib/sounds";
-import { normalizeBoardPawnStyle } from "@/lib/pawn-style";
+import type { BotCoat } from "../../../shared/domain/pawn-styles";
 import { MusicController } from "@/lib/music";
 import { useSound } from "@/components/sound-provider";
 import { useMetaGameActions } from "@/hooks/use-meta-game-actions";
@@ -122,11 +122,6 @@ import { currentSitePath } from "@/lib/auth-links";
 
 export interface LocalPreferences {
   pawnColor: PlayerColor;
-  dogSkin: string | undefined;
-  catSkin: string | undefined;
-  mouseSkin: string | undefined;
-  elephantSkin: string | undefined;
-  homeSkin: string | undefined;
   displayName: string;
 }
 
@@ -140,11 +135,8 @@ export interface GamePlayer {
   color: PlayerColor;
   type: PlayerType;
   isOnline: boolean;
-  dogSkin?: string;
-  catSkin?: string;
-  mouseSkin?: string;
-  elephantSkin?: string;
-  homeSkin?: string;
+  /** The cat of an official bot. */
+  botCoat?: BotCoat;
 }
 
 export interface ScoreboardEntry {
@@ -250,11 +242,6 @@ function buildSeatViewsFromSnapshot(
   // oracle you are being measured against. Showing its real bot identity and a normal
   // rating invites you to read the game as a match, which is the wrong frame.
   const isPuzzle = snapshot.puzzle !== undefined;
-  // A video's puzzle looks as the video did: every seat keeps the colour and
-  // pawns of the game record, the solver's included (task a03b8f5c).
-  const looksAsRecorded = snapshot.puzzle?.kind === "game";
-  const usesOwnLook = (playerId: PlayerId) =>
-    playerId === primaryLocalPlayerId && !looksAsRecorded;
   const ordered = [...snapshot.players].sort((a, b) => {
     if (a.role === "host" && b.role !== "host") return -1;
     if (b.role === "host" && a.role !== "host") return 1;
@@ -283,21 +270,7 @@ function buildSeatViewsFromSnapshot(
         ? ("you" as PlayerType)
         : ("friend" as PlayerType),
     isOnline: player.connected,
-    dogSkin: usesOwnLook(player.playerId)
-      ? localPreferences.dogSkin
-      : player.appearance?.dogSkin,
-    catSkin: usesOwnLook(player.playerId)
-      ? localPreferences.catSkin
-      : player.appearance?.catSkin,
-    mouseSkin: usesOwnLook(player.playerId)
-      ? localPreferences.mouseSkin
-      : player.appearance?.mouseSkin,
-    elephantSkin: usesOwnLook(player.playerId)
-      ? localPreferences.elephantSkin
-      : player.appearance?.elephantSkin,
-    homeSkin: usesOwnLook(player.playerId)
-      ? localPreferences.homeSkin
-      : player.appearance?.homeSkin,
+    botCoat: player.appearance?.botCoat,
   }));
 }
 
@@ -352,22 +325,9 @@ export function useGamePageController(gameId: string) {
   const localPreferences = useMemo<LocalPreferences>(
     () => ({
       pawnColor: resolvePlayerColor(settings.pawnColor),
-      dogSkin: settings.dogPawn,
-      catSkin: settings.catPawn,
-      mouseSkin: settings.mousePawn,
-      elephantSkin: settings.elephantPawn,
-      homeSkin: settings.homePawn,
       displayName: settings.displayName,
     }),
-    [
-      settings.pawnColor,
-      settings.dogPawn,
-      settings.catPawn,
-      settings.mousePawn,
-      settings.elephantPawn,
-      settings.homePawn,
-      settings.displayName,
-    ],
+    [settings.pawnColor, settings.displayName],
   );
 
   const [hasLocalConfig, setHasLocalConfig] = useState<boolean>(() => {
@@ -826,26 +786,6 @@ export function useGamePageController(gameId: string) {
               : DEFAULT_PLAYER_COLORS[(index + 1) as PlayerId],
           type,
           isOnline: type === "you" || type.includes("bot"),
-          dogSkin:
-            index + 1 === nextPrimaryLocalPlayerId
-              ? localPreferences.dogSkin
-              : undefined,
-          catSkin:
-            index + 1 === nextPrimaryLocalPlayerId
-              ? localPreferences.catSkin
-              : undefined,
-          mouseSkin:
-            index + 1 === nextPrimaryLocalPlayerId
-              ? localPreferences.mouseSkin
-              : undefined,
-          elephantSkin:
-            index + 1 === nextPrimaryLocalPlayerId
-              ? localPreferences.elephantSkin
-              : undefined,
-          homeSkin:
-            index + 1 === nextPrimaryLocalPlayerId
-              ? localPreferences.homeSkin
-              : undefined,
         }),
       );
       seatViewsRef.current = initialPlayers;
@@ -1128,11 +1068,6 @@ export function useGamePageController(gameId: string) {
         return {
           ...player,
           color: resolvedColor,
-          dogSkin: localPreferences.dogSkin,
-          catSkin: localPreferences.catSkin,
-          mouseSkin: localPreferences.mouseSkin,
-          elephantSkin: localPreferences.elephantSkin,
-          homeSkin: localPreferences.homeSkin,
         };
       }
 
@@ -2270,49 +2205,8 @@ export function useGamePageController(gameId: string) {
       const visualPlayerId = pawn.playerId;
       const player = players.find((p) => p.playerId === visualPlayerId);
 
-      let pawnStyle: string | undefined;
-      if (
-        sourceState.config.variant === "animal-cycle" &&
-        (pawn.type === "dog" || pawn.type === "elephant")
-      ) {
-        const selected =
-          pawn.type === "dog" ? player?.dogSkin : player?.elephantSkin;
-        pawnStyle = normalizeBoardPawnStyle(selected);
-      } else if (
-        sourceState.config.variant === "animal-cycle" &&
-        (pawn.type === "cat" || pawn.type === "mouse")
-      ) {
-        const selected =
-          pawn.type === "cat" ? player?.catSkin : player?.mouseSkin;
-        pawnStyle = normalizeBoardPawnStyle(selected);
-      } else if (sourceState.config.variant === "animal-cycle") {
-        // A skin path; resolveBoardPawnSrc puts it under the build's base.
-        pawnStyle = `pawns/animal-cycle/${pawn.type}.svg`;
-      } else if (
-        pawn.type === "cat" &&
-        player?.catSkin &&
-        player.catSkin !== "default"
-      ) {
-        pawnStyle = player.catSkin;
-      } else if (
-        pawn.type === "mouse" &&
-        player?.mouseSkin &&
-        player.mouseSkin !== "default"
-      ) {
-        pawnStyle = player.mouseSkin;
-      } else if (
-        pawn.type === "home" &&
-        player?.homeSkin &&
-        player.homeSkin !== "default"
-      ) {
-        pawnStyle = player.homeSkin;
-      }
-
-      if (pawn.type === "home") {
-        return { ...pawn, pawnStyle, visualPlayerId };
-      }
-
-      return pawnStyle ? { ...pawn, pawnStyle } : pawn;
+      const look = { ...pawn, coat: player?.botCoat };
+      return pawn.type === "home" ? { ...look, visualPlayerId } : look;
     });
     const pawnsWithIds: BoardPawn[] = basePawns.map((pawn) => ({
       ...pawn,
@@ -2821,11 +2715,6 @@ export function useGamePageController(gameId: string) {
         hostDisplayName: settings.displayName,
         hostAppearance: {
           pawnColor: settings.pawnColor,
-          dogSkin: settings.dogPawn,
-          catSkin: settings.catPawn,
-          mouseSkin: settings.mousePawn,
-          elephantSkin: settings.elephantPawn,
-          homeSkin: settings.homePawn,
         },
       });
       saveGameHandshake(
@@ -2864,11 +2753,6 @@ export function useGamePageController(gameId: string) {
     primaryLocalPlayerId,
     settings.displayName,
     settings.pawnColor,
-    settings.dogPawn,
-    settings.catPawn,
-    settings.mousePawn,
-    settings.elephantPawn,
-    settings.homePawn,
     addSystemMessage,
     navigate,
   ]);
@@ -3866,10 +3750,6 @@ export function useGamePageController(gameId: string) {
         color: DEFAULT_PLAYER_COLORS[1],
         type: "friend" as PlayerType,
         isOnline: true,
-        dogSkin: undefined,
-        catSkin: undefined,
-        mouseSkin: undefined,
-        elephantSkin: undefined,
       },
       {
         id: "p2",
@@ -3879,10 +3759,6 @@ export function useGamePageController(gameId: string) {
         color: DEFAULT_PLAYER_COLORS[2],
         type: "friend" as PlayerType,
         isOnline: true,
-        dogSkin: undefined,
-        catSkin: undefined,
-        mouseSkin: undefined,
-        elephantSkin: undefined,
       },
     ];
   }, [isReadOnlySession, players]);

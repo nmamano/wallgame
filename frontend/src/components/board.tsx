@@ -12,12 +12,7 @@ import { useMemo, useCallback, useEffect, useRef, useState } from "react";
 import { StyledPillar, type EdgeColorKey } from "./styled-pillar";
 import { CrispPillar } from "./crisp-pillar";
 import { useBoardTheme } from "./board-theme-provider";
-import {
-  type PlayerColor,
-  colorFilterMap,
-  colorHexMap,
-} from "@/lib/player-colors";
-import { resolveBoardPawnSrc } from "@/lib/pawn-style";
+import { type PlayerColor, colorHexMap } from "@/lib/player-colors";
 import { PawnImage } from "@/components/pawn-image";
 import { Grid } from "../../../shared/domain/grid";
 import type {
@@ -1177,8 +1172,6 @@ export function Board({
     };
   }, [touchDragPawnId]); // Only depends on touchDragPawnId now
 
-  const resolvePawnVisual = (pawn: BoardPawn) => resolveBoardPawnSrc(pawn);
-
   const resolvePawnColor = (pawn: BoardPawn) =>
     playerColors[pawn.visualPlayerId ?? pawn.playerId];
 
@@ -1191,23 +1184,15 @@ export function Board({
     if (!pawn) return null;
 
     const pawnColor = resolvePawnColor(pawn);
-    const src = resolvePawnVisual(pawn);
-
     const ghostSize = Math.min(cellWidthPx, cellHeightPx) * 0.8 || 48;
 
     const content = (() => {
       return (
         <PawnImage
-          src={src}
+          pawn={{ ...pawn, type: pawn.visualType ?? pawn.type }}
+          color={pawnColor}
           alt="pawn"
-          draggable={false}
-          className="w-full h-full"
-          imageClassName="drop-shadow-lg"
-          imageStyle={
-            colorFilterMap[pawnColor]
-              ? { filter: colorFilterMap[pawnColor] }
-              : undefined
-          }
+          className="h-full w-full scale-[1.06]"
         />
       );
     })();
@@ -1487,21 +1472,13 @@ export function Board({
       onPawnDragEnd?.();
     };
 
-    const src = resolvePawnVisual(pawn);
-
     const content = (() => {
       return (
         <PawnImage
-          src={src}
+          pawn={{ ...pawn, type: pawn.visualType ?? pawn.type }}
+          color={pawnColor}
           alt="pawn"
-          draggable={false}
-          className="w-full h-full select-none"
-          imageClassName="drop-shadow-md"
-          imageStyle={
-            colorFilterMap[pawnColor]
-              ? { filter: colorFilterMap[pawnColor] }
-              : undefined
-          }
+          className="h-full w-full scale-[1.06] select-none"
         />
       );
     })();

@@ -136,7 +136,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BUDGET, desktopName, memoryFor } from "./desktop-budget.mjs";
-import { PAWN_ART_PROBE } from "../capture-cache.mjs";
+import { PAWN_ART_PROBE, VERSION_PROBE } from "../capture-cache.mjs";
 import { skinsKey } from "../edl.mjs";
 import { makeSpeech } from "../narration/narrate.mjs";
 
@@ -286,8 +286,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * The 4090's home folder and, for `gameId`, "cached", "cached-no-pawn-art"
  * (a capture from before the board's pawn art was kept: a reactor's pawn
- * needs a new one) or "none": whether it has the game's capture. One ssh call, two short lines; it fails when it
- * cannot look. ssh starts in the home folder, so the cache path is relative.
+ * needs a new one) or "none" (also for a capture of an older format):
+ * whether it has the game's capture. One ssh call, two short lines; it fails
+ * when it cannot look. ssh starts in the home folder, so the cache path is
+ * relative.
  */
 /** A list's skins key (edl.mjs skinsKey): only these characters reach the shell. */
 const SKINS_KEY =
@@ -310,7 +312,7 @@ const homeAndCapture = async (ssh, gameId, skins = undefined) => {
       ? `grep -qF '"skins":' $f`
       : `! grep -qF '"skins":"${skins}"' $f`;
   const probe = await ssh(
-    `printf '%s\\n' "$HOME"${gameId === null ? "" : `; f=${CAPTURE_CACHE}/${gameId}/capture.json; if ! test -f $f; then echo none; elif ${skinsTest}; then echo none; elif grep -qF '${PAWN_ART_PROBE}' $f; then echo cached; else echo cached-no-pawn-art; fi`}`,
+    `printf '%s\\n' "$HOME"${gameId === null ? "" : `; f=${CAPTURE_CACHE}/${gameId}/capture.json; if ! test -f $f; then echo none; elif ! grep -qF '${VERSION_PROBE}' $f; then echo none; elif ${skinsTest}; then echo none; elif grep -qF '${PAWN_ART_PROBE}' $f; then echo cached; else echo cached-no-pawn-art; fi`}`,
   );
   const [home, capture = null] = probe.stdout.trim().split("\n");
   if (!home?.startsWith("/")) fail("could not read the 4090's home folder");

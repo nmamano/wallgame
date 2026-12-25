@@ -26,7 +26,6 @@ import {
 import { rankingQuerySchema } from "../../shared/contracts/ranking";
 import {
   updateDefaultVariantSchema,
-  updatePawnSchema,
   updateVariantParametersSchema,
 } from "../../shared/contracts/settings";
 import { botConfigBaseSchema } from "../../shared/contracts/custom-bot-config-schema";
@@ -122,10 +121,7 @@ describe("variant selection contracts", () => {
       botId: "naive-cycle",
       name: "Naive Animal Cycle",
       username: null,
-      appearance: {
-        dogStyle: "dog-puppy-07.svg",
-        elephantStyle: "elephant-19.svg",
-      },
+      appearance: { color: "green" },
       variants: {
         "animal-cycle": {
           boardWidth: { min: 4, max: 20 },
@@ -136,35 +132,7 @@ describe("variant selection contracts", () => {
     });
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw parsed.error;
-    expect(parsed.data.appearance).toEqual({
-      dogStyle: "dog-puppy-07.svg",
-      elephantStyle: "elephant-19.svg",
-    });
-  });
-
-  it("accepts Dog and Elephant account-setting updates", () => {
-    expect(
-      updatePawnSchema.parse({
-        pawnType: "dog",
-        pawnShape: "dog-puppy-07.svg",
-      }),
-    ).toEqual({ pawnType: "dog", pawnShape: "dog-puppy-07.svg" });
-    expect(
-      updatePawnSchema.parse({
-        pawnType: "elephant",
-        pawnShape: "elephant-19.svg",
-      }),
-    ).toEqual({ pawnType: "elephant", pawnShape: "elephant-19.svg" });
-  });
-
-  it("ships the four animal silhouettes the variant renders with", async () => {
-    for (const animal of ["dog", "cat", "mouse", "elephant"]) {
-      expect(
-        await Bun.file(
-          `frontend/public/pawns/animal-cycle/${animal}.svg`,
-        ).exists(),
-      ).toBe(true);
-    }
+    expect(parsed.data.appearance).toEqual({ color: "green" });
   });
 });
 

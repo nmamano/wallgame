@@ -12,8 +12,7 @@ import {
 } from "../../../shared/domain/variant-rules";
 import { PawnImage } from "@/components/pawn-image";
 import type { PlayerColor } from "@/lib/player-colors";
-import { colorFilterMap, colorHexMap } from "@/lib/player-colors";
-import { resolvePawnStyleSrc } from "@/lib/pawn-style";
+import { colorHexMap } from "@/lib/player-colors";
 import { cn } from "@/lib/utils";
 
 interface RulePawnProps {
@@ -27,7 +26,8 @@ function RulePawn({ type, color, label, compact = false }: RulePawnProps) {
   return (
     <div className="w-[52px] text-center text-[11px] text-muted-foreground sm:w-[62px]">
       <PawnImage
-        src={resolvePawnStyleSrc(undefined, type)}
+        pawn={{ type }}
+        color={color}
         alt={
           label ??
           `${type.charAt(0).toUpperCase()}${type.slice(1).toLowerCase()}`
@@ -36,7 +36,6 @@ function RulePawn({ type, color, label, compact = false }: RulePawnProps) {
           "mx-auto mb-1",
           compact ? "size-[34px] sm:size-10" : "size-11 sm:size-[50px]",
         )}
-        imageStyle={{ filter: colorFilterMap[color] }}
       />
       {label}
     </div>
@@ -73,10 +72,10 @@ function DemoBoard({ accessibleLabel, pawn, color, wall }: DemoBoardProps) {
         <div key={index} className="grid place-items-center bg-slate-700/70">
           {pawn && index === 4 && (
             <PawnImage
-              src={resolvePawnStyleSrc(undefined, pawn)}
+              pawn={{ type: pawn }}
+              color={color}
               alt={pawn === "cat" ? "Cat" : "Mouse"}
               className="size-[31px] sm:size-[38px]"
-              imageStyle={{ filter: colorFilterMap[color] }}
             />
           )}
           {pawn && movementMarks[index] && (

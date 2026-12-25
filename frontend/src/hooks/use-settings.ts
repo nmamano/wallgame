@@ -17,13 +17,11 @@ import { buildStandardInitialState } from "../../../shared/domain/standard-setup
 import { buildOrdinaryInitialState } from "../../../shared/domain/game-configuration";
 import { clampBoardSizeForVariant } from "../../../shared/contracts/games";
 import type {
-  PawnSkinType,
   SettingsResponse,
   UpdateDisplayNameResponse,
   VariantParameters,
   VariantSetting,
 } from "../../../shared/contracts/settings";
-import { normalizePawnStyleSelection } from "@/lib/pawn-style";
 type VariantSettingsMap = Record<string, Partial<VariantParameters>>;
 
 const normalizeStoredGamePreference = (
@@ -64,16 +62,6 @@ export interface SettingsState {
   setBoardTheme: (value: string) => void;
   pawnColor: string;
   setPawnColor: (value: string) => void;
-  dogPawn: string;
-  setDogPawn: (value: string) => void;
-  catPawn: string;
-  setCatPawn: (value: string) => void;
-  mousePawn: string;
-  setMousePawn: (value: string) => void;
-  elephantPawn: string;
-  setElephantPawn: (value: string) => void;
-  homePawn: string;
-  setHomePawn: (value: string) => void;
   gameConfig: GameConfiguration;
   setGameConfig: (config: GameConfiguration) => GameConfiguration;
   // Display name (only relevant for logged-in users)
@@ -110,11 +98,6 @@ export interface SettingsState {
 const STORAGE_KEYS = {
   BOARD_THEME: "wall-game-board-theme",
   PAWN_COLOR: "wall-game-pawn-color",
-  DOG_PAWN: "wall-game-dog-pawn",
-  CAT_PAWN: "wall-game-cat-pawn",
-  MOUSE_PAWN: "wall-game-mouse-pawn",
-  ELEPHANT_PAWN: "wall-game-elephant-pawn",
-  HOME_PAWN: "wall-game-home-pawn",
   GAME_CONFIG: "wall-game-default-config",
   VARIANT_SETTINGS: "wall-game-variant-settings",
 } as const;
@@ -184,24 +167,6 @@ function useSettingsInternal(
   );
   const [localPawnColor, setLocalPawnColor] = useLocalStorageState<string>(
     STORAGE_KEYS.PAWN_COLOR,
-    "default",
-  );
-  const [localDogPawn, setLocalDogPawn] = useLocalStorageState<string>(
-    STORAGE_KEYS.DOG_PAWN,
-    "default",
-  );
-  const [localCatPawn, setLocalCatPawn] = useLocalStorageState<string>(
-    STORAGE_KEYS.CAT_PAWN,
-    "default",
-  );
-  const [localMousePawn, setLocalMousePawn] = useLocalStorageState<string>(
-    STORAGE_KEYS.MOUSE_PAWN,
-    "default",
-  );
-  const [localElephantPawn, setLocalElephantPawn] =
-    useLocalStorageState<string>(STORAGE_KEYS.ELEPHANT_PAWN, "default");
-  const [localHomePawn, setLocalHomePawn] = useLocalStorageState<string>(
-    STORAGE_KEYS.HOME_PAWN,
     "default",
   );
   const [localVariantSettings, setLocalVariantSettings] =
@@ -403,21 +368,6 @@ function useSettingsInternal(
     return map;
   }, [isLoggedIn, dbSettings?.variantSettings]);
 
-  // Derive pawn settings from DB (only for logged-in users).
-  // Intentionally NOT memoized: the array has at most 5 entries, and useMemo's
-  // dependency on dbSettings?.pawnSettings can miss re-renders triggered by
-  // optimistic cache updates (setQueryData in onMutate).
-  const pawnSettingsFromDb: Partial<Record<PawnSkinType, string>> | null =
-    (() => {
-      if (!isLoggedIn) return null;
-      if (!dbSettings?.pawnSettings) return null;
-      const pawnMap: Partial<Record<PawnSkinType, string>> = {};
-      for (const pawn of dbSettings.pawnSettings) {
-        pawnMap[pawn.pawn_type] = pawn.pawn_shape;
-      }
-      return pawnMap;
-    })();
-
   // Derive game config from DB (only for logged-in users)
   const gameConfigFromDb = useMemo<GameConfiguration | null>(() => {
     if (!isLoggedIn) return null;
@@ -493,54 +443,6 @@ function useSettingsInternal(
         (prev: SettingsResponse | undefined) => {
           if (!prev) return prev;
           return { ...prev, pawnColor: newPawnColor };
-        },
-      );
-      return { previousData };
-    },
-    onError: (_err, _variables, context) => {
-      if (context?.previousData) {
-        queryClient.setQueryData(SETTINGS_QUERY_KEY, context.previousData);
-      }
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: SETTINGS_QUERY_KEY });
-    },
-  });
-
-  const updatePawnMutation = useMutation({
-    mutationFn: ({
-      pawnType,
-      pawnShape,
-    }: {
-      pawnType: PawnSkinType;
-      pawnShape: string;
-    }) => settingsMutations.updatePawn(pawnType, pawnShape),
-    onMutate: async ({ pawnType, pawnShape }) => {
-      await queryClient.cancelQueries({ queryKey: SETTINGS_QUERY_KEY });
-      const previousData =
-        queryClient.getQueryData<SettingsResponse>(SETTINGS_QUERY_KEY);
-      queryClient.setQueryData<SettingsResponse>(
-        SETTINGS_QUERY_KEY,
-        (prev: SettingsResponse | undefined) => {
-          if (!prev) return prev;
-          const pawnSettings = Array.isArray(prev.pawnSettings)
-            ? [...prev.pawnSettings]
-            : [];
-          const existingIndex = pawnSettings.findIndex(
-            (ps) => ps.pawn_type === pawnType,
-          );
-          if (existingIndex >= 0) {
-            pawnSettings[existingIndex] = {
-              pawn_type: pawnType,
-              pawn_shape: pawnShape,
-            };
-          } else {
-            pawnSettings.push({
-              pawn_type: pawnType,
-              pawn_shape: pawnShape,
-            });
-          }
-          return { ...prev, pawnSettings };
         },
       );
       return { previousData };
@@ -681,26 +583,6 @@ function useSettingsInternal(
   const pawnColor = isLoggedIn
     ? (dbSettings?.pawnColor ?? "default")
     : localPawnColor;
-  const dogPawn = normalizePawnStyleSelection(
-    isLoggedIn ? pawnSettingsFromDb?.dog : localDogPawn,
-    "dog",
-  );
-  const catPawn = normalizePawnStyleSelection(
-    isLoggedIn ? pawnSettingsFromDb?.cat : localCatPawn,
-    "cat",
-  );
-  const mousePawn = normalizePawnStyleSelection(
-    isLoggedIn ? pawnSettingsFromDb?.mouse : localMousePawn,
-    "mouse",
-  );
-  const elephantPawn = normalizePawnStyleSelection(
-    isLoggedIn ? pawnSettingsFromDb?.elephant : localElephantPawn,
-    "elephant",
-  );
-  const homePawn = normalizePawnStyleSelection(
-    isLoggedIn ? pawnSettingsFromDb?.home : localHomePawn,
-    "home",
-  );
   const resolvedGameConfig = isLoggedIn
     ? (gameConfigFromDb ??
       ({ ...defaultGameConfig, rated: false } as GameConfiguration))
@@ -722,7 +604,6 @@ function useSettingsInternal(
   const isSavingSettings =
     updateBoardThemeMutation.isPending ||
     updatePawnColorMutation.isPending ||
-    updatePawnMutation.isPending ||
     updateTimeControlMutation.isPending ||
     updateRatedStatusMutation.isPending ||
     updateDefaultVariantMutation.isPending ||
@@ -730,9 +611,7 @@ function useSettingsInternal(
 
   // Per-section saving states
   const isSavingVisualStyle =
-    updateBoardThemeMutation.isPending ||
-    updatePawnColorMutation.isPending ||
-    updatePawnMutation.isPending;
+    updateBoardThemeMutation.isPending || updatePawnColorMutation.isPending;
 
   const isSavingGameParameters =
     updateTimeControlMutation.isPending ||
@@ -743,7 +622,6 @@ function useSettingsInternal(
   const saveError =
     updateBoardThemeMutation.error ??
     updatePawnColorMutation.error ??
-    updatePawnMutation.error ??
     updateTimeControlMutation.error ??
     updateRatedStatusMutation.error ??
     updateDefaultVariantMutation.error ??
@@ -763,46 +641,6 @@ function useSettingsInternal(
       updatePawnColorMutation.mutate(value);
     } else {
       setLocalPawnColor(value);
-    }
-  };
-
-  const setCatPawn = (value: string) => {
-    if (isLoggedIn) {
-      updatePawnMutation.mutate({ pawnType: "cat", pawnShape: value });
-    } else {
-      setLocalCatPawn(value);
-    }
-  };
-
-  const setDogPawn = (value: string) => {
-    if (isLoggedIn) {
-      updatePawnMutation.mutate({ pawnType: "dog", pawnShape: value });
-    } else {
-      setLocalDogPawn(value);
-    }
-  };
-
-  const setMousePawn = (value: string) => {
-    if (isLoggedIn) {
-      updatePawnMutation.mutate({ pawnType: "mouse", pawnShape: value });
-    } else {
-      setLocalMousePawn(value);
-    }
-  };
-
-  const setHomePawn = (value: string) => {
-    if (isLoggedIn) {
-      updatePawnMutation.mutate({ pawnType: "home", pawnShape: value });
-    } else {
-      setLocalHomePawn(value);
-    }
-  };
-
-  const setElephantPawn = (value: string) => {
-    if (isLoggedIn) {
-      updatePawnMutation.mutate({ pawnType: "elephant", pawnShape: value });
-    } else {
-      setLocalElephantPawn(value);
     }
   };
 
@@ -952,16 +790,6 @@ function useSettingsInternal(
     setBoardTheme,
     pawnColor,
     setPawnColor,
-    dogPawn,
-    setDogPawn,
-    catPawn,
-    setCatPawn,
-    mousePawn,
-    setMousePawn,
-    elephantPawn,
-    setElephantPawn,
-    homePawn,
-    setHomePawn,
     gameConfig,
     setGameConfig,
     displayName: isLoggedIn ? displayName : "Guest",

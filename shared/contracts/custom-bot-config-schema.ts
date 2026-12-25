@@ -5,7 +5,6 @@
  * V3: timeControls removed - bot games are untimed.
  */
 import { z } from "zod";
-import { pawnSkinSchema } from "./pawn-skin";
 
 const boardDimensionRangeSchemaBase = z.object({
   min: z.number().int().min(3).max(20),
@@ -59,14 +58,15 @@ export const variantConfigSchema = z
     }
   });
 
+/**
+ * Not strict, and `catStyle` takes any short text: a running bot's config still
+ * names the stickers that the site had before 2027, and it must connect.
+ * botCoatOf reads the text, and no part of the site loads it.
+ */
 export const botAppearanceSchema = z
   .object({
     color: z.string().max(32),
-    dogStyle: pawnSkinSchema("dog"),
-    catStyle: pawnSkinSchema("cat"),
-    mouseStyle: pawnSkinSchema("mouse"),
-    elephantStyle: pawnSkinSchema("elephant"),
-    homeStyle: pawnSkinSchema("home"),
+    catStyle: z.string().trim().max(64),
   })
   .partial();
 

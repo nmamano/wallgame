@@ -180,11 +180,6 @@ function GameSetup() {
         hostDisplayName: settings.displayName,
         hostAppearance: {
           pawnColor: settings.pawnColor,
-          dogSkin: settings.dogPawn,
-          catSkin: settings.catPawn,
-          mouseSkin: settings.mousePawn,
-          elephantSkin: settings.elephantPawn,
-          homeSkin: settings.homePawn,
         },
       });
       const hostPlayer = response.snapshot.players.find(
@@ -375,11 +370,6 @@ function GameSetup() {
         displayName: settings.displayName,
         appearance: {
           pawnColor: settings.pawnColor,
-          dogSkin: settings.dogPawn,
-          catSkin: settings.catPawn,
-          mouseSkin: settings.mousePawn,
-          elephantSkin: settings.elephantPawn,
-          homeSkin: settings.homePawn,
         },
       });
       if (response.kind === "spectator") {

@@ -23,15 +23,12 @@ import { sameWallPosition } from "../../../shared/domain/game-utils";
 type WallState = "placed" | "staged" | "premoved" | "calculated" | "missing";
 
 type WallPositionWithState = WallPosition & { state: WallState };
-import { PawnSelector } from "@/components/pawn-selector";
-import { CAT_PAWNS, MOUSE_PAWNS } from "@/lib/pawns";
 import {
   SELECTABLE_PLAYER_COLORS,
   colorDisplayNames,
   colorHexMap,
   type PlayerColor,
 } from "@/lib/player-colors";
-import { assetUrl } from "@/lib/asset-url";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/study-board")({
@@ -79,11 +76,6 @@ function StudyBoard() {
   const [selectedWallState, setSelectedWallState] =
     useState<WallState>("placed");
 
-  // Cat pawn selection
-  const [catPawn, setCatPawn] = useState<string>("default");
-  // Mouse pawn selection
-  const [mousePawn, setMousePawn] = useState<string>("default");
-
   // Handle cell clicks to add/remove pawns
   const handleCellClick = useCallback(
     (row: number, col: number) => {
@@ -104,20 +96,12 @@ function StudyBoard() {
             playerId: colorToId[selectedPawnColor] as PlayerId,
             type: selectedPawnType,
             cell: [row, col],
-            pawnStyle:
-              selectedPawnType === "cat"
-                ? catPawn !== "default"
-                  ? catPawn
-                  : undefined
-                : mousePawn !== "default"
-                  ? mousePawn
-                  : undefined,
           };
           return [...prev, newPawn];
         }
       });
     },
-    [selectedPawnColor, selectedPawnType, catPawn, mousePawn, colorToId],
+    [selectedPawnColor, selectedPawnType, colorToId],
   );
 
   // Handle wall clicks to add/remove walls
@@ -336,38 +320,6 @@ function StudyBoard() {
                     </Select>
                   </div>
                 </div>
-              </div>
-
-              {/* Cat Pawn Selection */}
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Cat Pawn Style
-                </Label>
-                <PawnSelector
-                  value={catPawn}
-                  onChange={setCatPawn}
-                  pawns={CAT_PAWNS}
-                  basePath={assetUrl("/pawns/cat/")}
-                  label="Cat Pawn"
-                  defaultLabel="Default Cat"
-                  color={selectedPawnColor}
-                />
-              </div>
-
-              {/* Mouse Pawn Selection */}
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Mouse Pawn Style
-                </Label>
-                <PawnSelector
-                  value={mousePawn}
-                  onChange={setMousePawn}
-                  pawns={MOUSE_PAWNS}
-                  basePath={assetUrl("/pawns/mouse/")}
-                  label="Mouse Pawn"
-                  defaultLabel="Default Mouse"
-                  color={selectedPawnColor}
-                />
               </div>
 
               {/* Wall Properties */}

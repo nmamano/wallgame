@@ -3,7 +3,6 @@ import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ListedBot } from "../../../shared/contracts/custom-bot-protocol";
 import { botOfferKey, type BotOffer } from "@/lib/bot-offers";
-import { colorFilterMap } from "@/lib/player-colors";
 import { BotCards } from "./bot-cards";
 import { OtherBotRows } from "./game-setup/other-bots";
 
@@ -30,8 +29,8 @@ const offer = (
   boardWidth: 8,
   boardHeight: 8,
 });
-const easy = offer("Easy Bot", { color: "green", catStyle: "cat9.svg" });
-const normal = offer("Normal Bot", { color: "pink", catStyle: "cat59.svg" });
+const easy = offer("Easy Bot", { color: "green", catStyle: "easy" });
+const normal = offer("Normal Bot", { color: "pink", catStyle: "normal" });
 
 const cards = (props: Partial<Parameters<typeof BotCards>[0]>) =>
   renderToStaticMarkup(
@@ -51,10 +50,8 @@ describe("BotCards", () => {
     const html = cards({});
     expect(html).toContain('aria-label="Play Easy Bot"');
     expect(html).toContain('aria-label="Play Normal Bot"');
-    expect(html).toContain("cat/cat9.svg");
-    expect(html).toContain("cat/cat59.svg");
-    expect(html).toContain(colorFilterMap.green);
-    expect(html).toContain(colorFilterMap.pink);
+    expect(html).toContain("cat-easy-green.svg");
+    expect(html).toContain("cat-normal-pink.svg");
   });
 
   it("says Start here once, on the first of several bots", () => {

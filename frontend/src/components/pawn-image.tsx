@@ -1,78 +1,24 @@
 /** @jsxImportSource react */
-import type { CSSProperties } from "react";
+import { pawnSrc } from "@/lib/pawn-style";
+import type { PlayerColor } from "@/lib/player-colors";
 import { cn } from "@/lib/utils";
-import { resolvePawnBackingSrc } from "@/lib/pawn-style";
-import { resolvePawnForegroundFixSrc } from "@/lib/pawn-foreground-fix";
+import type { PawnLook } from "../../../shared/domain/pawn-styles";
 
 interface PawnImageProps {
-  src: string;
+  pawn: PawnLook;
+  color: PlayerColor;
   alt: string;
   className?: string;
-  imageClassName?: string;
-  imageStyle?: CSSProperties;
-  draggable?: boolean;
-  loading?: "eager" | "lazy";
 }
 
-export function PawnImage({
-  src,
-  alt,
-  className,
-  imageClassName,
-  imageStyle,
-  draggable,
-  loading,
-}: PawnImageProps) {
-  const backingSrc = resolvePawnBackingSrc(src);
-  const foregroundFixSrc = resolvePawnForegroundFixSrc(src);
-
-  if (!backingSrc) {
-    return (
-      <img
-        src={src}
-        alt={alt}
-        className={cn(
-          "h-full w-full object-contain",
-          className,
-          imageClassName,
-        )}
-        style={imageStyle}
-        draggable={draggable}
-        loading={loading}
-      />
-    );
-  }
-
+/** One pawn, as every page draws it. The caller sets the size. */
+export function PawnImage({ pawn, color, alt, className }: PawnImageProps) {
   return (
-    <span className={cn("relative block", className)}>
-      <img
-        src={backingSrc}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        className="absolute inset-0 h-full w-full object-contain"
-      />
-      <img
-        src={src}
-        alt={alt}
-        className={cn(
-          "absolute inset-0 h-full w-full object-contain",
-          imageClassName,
-        )}
-        style={imageStyle}
-        draggable={draggable}
-        loading={loading}
-      />
-      {foregroundFixSrc && (
-        <img
-          src={foregroundFixSrc}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-          style={imageStyle}
-        />
-      )}
-    </span>
+    <img
+      src={pawnSrc(pawn, color)}
+      alt={alt}
+      className={cn("object-contain", className)}
+      draggable={false}
+    />
   );
 }

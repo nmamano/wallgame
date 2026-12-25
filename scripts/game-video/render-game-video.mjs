@@ -34,12 +34,11 @@
  * the product has no opinion about: the aspect ratio, the VS screen, the name
  * plates, the end card and the pace.
  *
- * The same rule covers the portraits. The player card resolves art and colour
- * through one resolver (frontend/src/lib/pawn-style.ts, and the colour map in
- * lib/player-colors.ts); this script reads the RESOLVED layer srcs and the
- * RESOLVED css filter straight off that rendered element and re-composes them
- * larger. It does not keep its own table of skins or colours, because a second
- * table is the mechanism Nil ruled out on 2026-08-16.
+ * The same rule covers the portraits. The player card picks its pawn's file
+ * (frontend/src/lib/pawn-style.ts); this script reads that image's src off the
+ * rendered card and composes it again, larger. It does not keep its own table
+ * of looks or colours, because a second table is the mechanism Nil ruled out on
+ * 2026-08-16.
  *
  * The three sounds that are not the site's own live in one table, SOUNDS,
  * further down. That is the only place to change them.
@@ -79,9 +78,9 @@ import {
   captureReplayFrames,
 } from "./capture-replay-frames.mjs";
 import {
-  composeLayers as composePawnLayers,
+  composePawn as composePawnAt,
   newComposePage,
-  scrubOffSiteSkins,
+  pawnOf,
 } from "./pawn-layers.mjs";
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
 import { isLabGame, labBodyProblem, labFileOf } from "./lab-game.mjs";
@@ -105,9 +104,6 @@ import {
   edlSoundUses,
   EDL_LIMITS,
   LINT_KINDS,
-  skinsKey,
-  SKIN_PIECES,
-  SKIN_SEATS,
   MAX_VIDEO_SECONDS,
   FRAME as DAILY_FRAME,
   REACTIONS,
@@ -118,6 +114,8 @@ import {
   underButtons,
   parsePlyWindow,
   BUILD_OUT_SECONDS,
+  skinsKey,
+  SKIN_SEATS,
 } from "./edl.mjs";
 import {
   catchOf,
@@ -165,10 +163,6 @@ import {
   keepsOffButtons,
 } from "./overlays.mjs";
 import { boardPawns, pawnCell } from "../../shared/domain/pawns.ts";
-import {
-  builtInPawnPath,
-  DEFAULT_PAWN_STYLES,
-} from "../../shared/domain/pawn-styles.ts";
 import {
   introWalkPlan,
   introWalkSeconds,
@@ -395,25 +389,10 @@ const EDL = (() => {
     process.exit(2);
   }
   const checked = validateEdl(raw);
-  // A skin file the site does not ship would draw no pawn: edl.mjs checks
-  // only the name's form (it runs under Node, with no shared/domain), so
-  // the site's own file list decides here, before any capture (VR1, review
-  // 203 N2).
-  const noFile = checked.ok
-    ? SKIN_SEATS.flatMap((seat) =>
-        SKIN_PIECES.filter(
-          (piece) =>
-            checked.edl.skins?.[seat]?.[piece] &&
-            builtInPawnPath(checked.edl.skins[seat][piece], piece) === null,
-        ).map(
-          (piece) =>
-            `skins.${seat}.${piece}: the site ships no pawn file ${checked.edl.skins[seat][piece]}`,
-        ),
-      )
-    : [];
-  const errors = checked.ok ? noFile : checked.errors;
-  if (errors.length > 0) {
-    console.error(`--edl ${EDL_PATH} is not valid:\n  ${errors.join("\n  ")}`);
+  if (!checked.ok) {
+    console.error(
+      `--edl ${EDL_PATH} is not valid:\n  ${checked.errors.join("\n  ")}`,
+    );
     process.exit(2);
   }
   return checked.edl;
@@ -1669,17 +1648,6 @@ const openGamePage = async (dpr) => {
       return;
     }
     replay ??= structuredClone(body);
-    /*
-      A skin that is not one of the site's own files becomes the default
-      skin, before the page reads it: the page then never draws an off-site
-      pawn, and the render never fetches one (board task b2a19d62).
-    */
-    const scrubbed = scrubOffSiteSkins(body);
-    if (scrubbed.length > 0) {
-      log(
-        `off-site pawn skins drawn as the default skin: ${scrubbed.join(", ")}`,
-      );
-    }
     if (!EDL) {
       await fulfil(body);
       return;
@@ -1699,19 +1667,14 @@ const openGamePage = async (dpr) => {
         }
         p.appearance.pawnColor = colors[p.playerId];
         /*
-          The list's skins for this seat (edl.mjs skins; Nil, 2026-12-07,
-          C96), the same way: the page draws the skin its record names.
+          The list's cat for this seat (edl.mjs skins; Nil, 2026-12-07, C96),
+          the same way. A seat with the plain cat has no field, so nothing
+          here can show that the site moved it: the cats that the board then
+          draws are checked instead (after the capture).
         */
-        for (const [piece, file] of Object.entries(
-          EDL.skins?.[colors[p.playerId]] ?? {},
-        )) {
-          if (typeof p.appearance[`${piece}Skin`] !== "string") {
-            throw new Error(
-              `the replay response has no appearance.${piece}Skin for player ${p.playerId}; the site changed where pawn skins come from`,
-            );
-          }
-          p.appearance[`${piece}Skin`] = file;
-        }
+        const cat = EDL.skins?.[colors[p.playerId]]?.cat;
+        if (cat === "default") delete p.appearance.botCoat;
+        else if (cat) p.appearance.botCoat = cat;
       }
     } catch (err) {
       colorError = err;
@@ -1796,8 +1759,8 @@ const CAPTURE_INPUTS = {
   // stage's own look (paintTrap; Nil, 2026-10-30, C27: "B is the best look.
   // all others have weird gaps").
   siteWallGlow: false,
-  // The list's cat and mouse skins (edl.mjs skins, C96): absent with none,
-  // so a capture from before them still serves a list with none.
+  // The list's cats (edl.mjs skins, C96): absent with none, so one capture
+  // serves every list with none.
   skins: EDL ? skinsKey(EDL) : undefined,
 };
 const GAME_CACHE = join(CACHE_DIR, GAME_ID);
@@ -1940,7 +1903,7 @@ log(
 
 /**
  * The two player cards, with the render recipe the app already resolved:
- * the ordered layer srcs and the css filter that colours the pawn. Read, never
+ * the src of its pawn, whose file name holds the colour. Read, never
  * recomputed - see the header.
  */
 const cards = cached
@@ -1948,17 +1911,14 @@ const cards = cached
   : await game.evaluate((origin) => {
       const out = [];
       for (const img of document.querySelectorAll('img[src*="/pawns/"]')) {
-        const stack = img.parentElement;
-        if (!stack || !stack.className.includes("rounded-full")) continue;
-        const card = stack.closest("div")?.parentElement?.parentElement;
-        const rect = stack.getBoundingClientRect();
+        const avatar = img.parentElement;
+        if (!avatar?.className.includes("rounded-full")) continue;
+        const card = avatar.parentElement?.parentElement;
+        const rect = avatar.getBoundingClientRect();
         out.push({
           y: Math.round(rect.y),
           cardText: (card?.textContent ?? "").trim(),
-          layers: [...stack.querySelectorAll("img")].map((i) => ({
-            src: new URL(i.getAttribute("src"), origin).href,
-            filter: getComputedStyle(i).filter,
-          })),
+          src: new URL(img.getAttribute("src"), origin).href,
         });
       }
       return out.sort((a, b) => a.y - b.y);
@@ -1982,39 +1942,17 @@ if (cards.length !== 2) {
  */
 const attribute = () => {
   /*
-    Prefer the PAWN ART, which is per-player data from the record rather than a
-    guess about layout: the card renders that player's chosen skin, and the
-    record says which skin each player chose. A name can be truncated and a
-    page order can change; a skin filename matches or it does not.
-  */
-  const skinOf = (card) => {
-    const svg = card.layers
-      .map((l) => l.src)
-      .find((u) => /\/pawns\/.+\.svg/.test(u));
-    return svg ? svg.split("/").at(-1) : null;
-  };
-  const chosenSkins = (player) =>
-    Object.entries(player.appearance ?? {})
-      .filter(([k, v]) => k.endsWith("Skin") && v && v !== "default")
-      .map(([, v]) => v);
-
-  const bySkin = cards.map((card) => {
-    const skin = skinOf(card);
-    if (!skin) return null;
-    const hits = apiPlayers.filter((p) => chosenSkins(p).includes(skin));
-    return hits.length === 1 ? hits[0].playerId : null;
-  });
-  if (bySkin[0] && bySkin[1] && bySkin[0] !== bySkin[1]) {
-    return { top: bySkin[0], bottom: bySkin[1] };
-  }
-
-  /*
-    Then the SEAT COLOUR, in a daily render only: the capture forced one
-    colour per seat (SEAT_COLORS), so the card coloured red is the red
-    seat's. Two copies of one bot (a lab game) share a skin and a name, and
+    Prefer the SEAT COLOUR, in a daily render only: the capture forced one
+    colour per seat (SEAT_COLORS), so the card with the red pawn is the red
+    seat's. Two copies of one bot (a lab game) share a look and a name, and
     only this tells their cards apart.
   */
-  const byColor = EDL ? seatsByColor(cards, SEAT_COLORS(replay)) : null;
+  const byColor = EDL
+    ? seatsByColor(
+        cards.map((card) => ({ color: pawnOf(card.src, ORIGIN)?.color })),
+        SEAT_COLORS(replay),
+      )
+    : null;
   if (byColor) return byColor;
 
   /*
@@ -2040,7 +1978,7 @@ const attribute = () => {
     said out loud rather than assumed silently.
   */
   log(
-    "WARNING: could not identify the seats from pawn art, seat colours or names; falling back to the page's current order (player 1 at the bottom). If the plates look swapped, this is why.",
+    "WARNING: could not identify the seats from seat colours or names; falling back to the page's current order (player 1 at the bottom). If the plates look swapped, this is why.",
   );
   return { top: 2, bottom: 1 };
 };
@@ -2052,24 +1990,14 @@ const cardFor = (playerId) => cards[seats.top === playerId ? 0 : 1];
 
 /* ------------------------------------------------- portraits, at full size */
 
-/**
- * Re-compose each card's layer stack at portrait size.
- *
- * The backings and foreground fixes are 300px PNGs and the pawn itself is an
- * SVG, so 300px is native resolution rather than an upscale.
- */
+/** The pawn is an SVG, so any size is sharp. */
 const PORTRAIT_PX = 300;
 const portraits = {};
 const accents = {};
 
-/**
- * Compose a pawn's layer stack ({src, filter}, as the page drew it) into a
- * PORTRAIT_PX PNG at `file`, on `page` (PORTRAIT_PX square). The seat cards,
- * a reactor's prey (REACTOR_ART) and the capture picture's pawns are
- * composed the same way. Only the site's own pawn files (pawn-layers.mjs).
- */
-const composeLayers = (page, layers, file) =>
-  composePawnLayers(page, layers, file, { origin: ORIGIN, size: PORTRAIT_PX });
+/** Compose the pawn at `src` into a PORTRAIT_PX PNG at `file`, on `page`. */
+const composePawn = (page, src, file) =>
+  composePawnAt(page, src, file, { origin: ORIGIN, size: PORTRAIT_PX });
 const portraitPageOptions = {
   viewport: { width: PORTRAIT_PX, height: PORTRAIT_PX },
   deviceScaleFactor: 2,
@@ -2082,7 +2010,7 @@ if (cached) {
   const portraitPage = await newComposePage(browser, portraitPageOptions);
   for (const playerId of [1, 2]) {
     const file = join(WORK, `portrait-p${playerId}.png`);
-    await composeLayers(portraitPage, cardFor(playerId).layers, file);
+    await composePawn(portraitPage, cardFor(playerId).src, file);
     portraits[playerId] = file;
 
     /**
@@ -2533,12 +2461,11 @@ const pawnSpots = new Map(cached?.pawnSpots);
  */
 const wallSpots = new Map(cached?.wallSpots);
 /**
- * The art of each pawn the page drew in the start position, as its layer
- * stack (the backing, the skin with its colour filter, a foreground fix):
- * [{type, layers: [{src, filter}]}]. Read off the board, as the cards are,
- * never rebuilt from the record's skins (pawn-style.ts lives in the app):
+ * The art of each pawn the page drew in the start position:
+ * [{type, color, src}]. Read off the board, as the cards are, never rebuilt
+ * from the record:
  * a reactor that shows a seat's prey composes it from here (REACTOR_ART).
- * Null for a cache made before 2026-10-29, which did not keep it.
+ * Null when a capture kept none.
  */
 let pawnArt = cached ? (cached.pawnArt ?? null) : null;
 /** Up to here: the browser, the replay page and the game record. */
@@ -2603,8 +2530,8 @@ const captureResult = cached
         );
         await game.screenshot({ path: file, clip });
         if (expectedPly === -1) {
-          pawnArt = await game.evaluate((c) => {
-            const art = [];
+          const srcs = await game.evaluate((c) => {
+            const found = [];
             for (const img of document.querySelectorAll(
               'img[src*="/pawns/"]',
             )) {
@@ -2613,28 +2540,14 @@ const captureResult = cached
               const y = r.y + r.height / 2;
               const inside =
                 x > c.x && x < c.x + c.width && y > c.y && y < c.y + c.height;
-              if (!inside || r.width >= c.width / 4) continue;
-              const m = /\/pawns\/([a-z-]+)\/([^/?#]+)\.svg/i.exec(img.src);
-              if (!m) continue;
-              // Animal Cycle keeps its four pawns in one folder, by type.
-              const type = (
-                m[1] === "animal-cycle" ? m[2] : m[1]
-              ).toLowerCase();
-              // PawnImage stacks its layers in a span; a bare pawn is one img.
-              const stack =
-                img.parentElement?.tagName === "SPAN"
-                  ? [...img.parentElement.querySelectorAll("img")]
-                  : [img];
-              art.push({
-                type,
-                layers: stack.map((i) => ({
-                  src: i.src,
-                  filter: getComputedStyle(i).filter,
-                })),
-              });
+              if (inside && r.width < c.width / 4) found.push(img.src);
             }
-            return art;
+            return found;
           }, clip);
+          pawnArt = srcs.flatMap((src) => {
+            const pawn = pawnOf(src, ORIGIN);
+            return pawn ? [{ ...pawn, src }] : [];
+          });
         }
         pawnSpots.set(
           expectedPly + 1,
@@ -2753,8 +2666,8 @@ const fileUrl = (p) => `file://${resolve(p)}`;
  * reactorRole), and of each redraw (its `pawn`, composed as a prey is):
  * a "hunter" shows the seat's card (its cat); a "prey" shows
  * the seat's one hunted pawn (race-replay.ts preyTypeOf), composed from the
- * board's own art for it (pawnArt): the pawn of that type whose colour
- * filter is the seat card's. {url}, or {stop}: why it cannot, which stops
+ * board's own art for it (pawnArt): the pawn of that type in the seat
+ * card's colour. {url}, or {stop}: why it cannot, which stops
  * the lint and the render (reactor-pawn) so the director picks another beat
  * (Wall Game PM, 2026-10-29: never a cat as the prey), or {recapture}: the
  * capture is older than the pawn art, which a live capture mends
@@ -2763,16 +2676,12 @@ const fileUrl = (p) => `file://${resolve(p)}`;
  */
 /**
  * The board's own art (pawnArt) for `player`'s pawn of `type`: every pawn of
- * that type in the start position whose colour filter is the player's
- * card's. One, unless the variant gives a seat two of a type.
+ * that type in the start position in the colour of the player's card. One,
+ * unless the variant gives a seat two of a type.
  */
 const seatPawnArt = (player, type) => {
-  const pawnFilter = (layers) =>
-    layers.find((l) => /\/pawns\//.test(l.src))?.filter ?? null;
-  const filter = pawnFilter(cardFor(player).layers);
-  return (pawnArt ?? []).filter(
-    (a) => a.type === type && pawnFilter(a.layers) === filter,
-  );
+  const color = pawnOf(cardFor(player).src, ORIGIN)?.color;
+  return (pawnArt ?? []).filter((a) => a.type === type && a.color === color);
 };
 const REACTOR_ART = new Map();
 if (EDL) {
@@ -2795,7 +2704,7 @@ if (EDL) {
     }
     page ??= await newComposePage(browser, portraitPageOptions);
     const file = join(WORK, `prey-p${player}-${type}.png`);
-    await composeLayers(page, hits[0].layers, file);
+    await composePawn(page, hits[0].src, file);
     return { url: fileUrl(file) };
   };
   for (const ev of EDL.events) {
@@ -3936,7 +3845,7 @@ const TURN_LOOK = await (async () => {
         };
       }
       const file = join(WORK, `pawn-${pawnKey(p)}.png`);
-      await composeLayers(page, found[0].layers, file);
+      await composePawn(page, found[0].src, file);
       PAWN_FILES.set(pawnKey(p), file);
     }
     const last = REPLAYED.movers.length;
@@ -5311,51 +5220,52 @@ const renderStyle = async (styleName) => {
     }
   }
   /*
-    Two seats never show one cat or one mouse skin (Nil, 2026-12-07, C96:
-    "always make the cat and mouse avatars different for the two players"),
-    and a list never changes a site player's own skin: a lab game's skins
-    are the bot config's, so the list may set both (edl.mjs skins).
+    Two seats never show one cat (Nil, 2026-12-07, C96: "always make the cat
+    and mouse avatars different for the two players"; a mouse has one drawing
+    since 2027), and a list never changes the cat that a site bot wears: a lab
+    game's cats are the bot config's, so the list may set both (edl.mjs skins).
   */
-  if (EDL) {
+  if (
+    EDL &&
+    [1, 2].every((id) => pawnCell(REPLAYED.states[0].pawns, id, "cat"))
+  ) {
     const colorOf = SEAT_COLORS(replay);
-    const record = (id) =>
-      replay.matchStatus.players.find((p) => p.playerId === id)?.appearance ??
-      {};
-    for (const piece of SKIN_PIECES) {
-      if (![1, 2].every((id) => pawnCell(REPLAYED.states[0].pawns, id, piece)))
-        continue;
-      // "default" is the site's default file, so it is compared as that file.
-      const shown = [1, 2].map((id) => {
-        const skin =
-          EDL.skins?.[colorOf[id]]?.[piece] ??
-          record(id)[`${piece}Skin`] ??
-          "default";
-        return skin === "default"
-          ? DEFAULT_PAWN_STYLES[piece]
-          : (builtInPawnPath(skin, piece)?.split("/").at(-1) ?? skin);
-      });
-      if (shown[0] === shown[1]) {
+    const [red, blue] = SKIN_SEATS.map((seat) => {
+      const id = colorOf[1] === seat ? 1 : 2;
+      const own = replay.matchStatus.players.find((p) => p.playerId === id)
+        ?.appearance?.botCoat;
+      const set = EDL.skins?.[seat]?.cat;
+      if (!isLabGame(GAME_ID) && set && own && own !== set) {
         fault(
-          "skins-shared",
+          "skins-own",
           null,
-          `both seats show the ${piece} skin ${shown[0]}: set skins.red.${piece} or skins.blue.${piece} in the list so they differ (Nil, 2026-12-07, C96)`,
+          `skins.${seat}.cat is ${set}, but ${logName(id)} wears its own cat, ${own}: change the other seat`,
           0,
         );
       }
-      if (!isLabGame(GAME_ID)) {
-        for (const id of [1, 2]) {
-          const own = record(id)[`${piece}Skin`];
-          const set = EDL.skins?.[colorOf[id]]?.[piece];
-          if (set && own && own !== "default" && own !== set) {
-            fault(
-              "skins-own",
-              null,
-              `skins.${colorOf[id]}.${piece} is ${set}, but ${logName(id)} chose ${own}: a player's own skin stays; change the other seat`,
-              0,
-            );
-          }
-        }
+      const cat = set ?? own ?? "default";
+      // What the board drew must be that cat: a site change that moved the
+      // field (openGamePage) stops here, not in a finished video.
+      const drawn = (pawnArt ?? []).find(
+        (a) => a.type === "cat" && a.color === seat,
+      );
+      if (drawn && (drawn.coat ?? "default") !== cat) {
+        fault(
+          "skins-drawn",
+          null,
+          `${seat}'s cat should be ${cat}, but the page drew ${drawn.coat ?? "default"}: the site changed where a cat's coat comes from`,
+          0,
+        );
       }
+      return cat;
+    });
+    if (red === blue) {
+      fault(
+        "skins-shared",
+        null,
+        `both seats show the ${red} cat: set skins.red.cat or skins.blue.cat in the list so they differ (Nil, 2026-12-07, C96)`,
+        0,
+      );
     }
   }
   // A reactor with no right pawn to show (REACTOR_ART) stops here, before
@@ -6899,7 +6809,7 @@ const renderStyle = async (styleName) => {
       if (found.length === 1) {
         artPage ??= await newComposePage(browser, portraitPageOptions);
         const path = join(WORK, file);
-        await composeLayers(artPage, found[0].layers, path);
+        await composePawn(artPage, found[0].src, path);
         // As a data: URL: a file: one taints the stage's canvas.
         const data = `data:image/png;base64,${readFileSync(path).toString("base64")}`;
         return {

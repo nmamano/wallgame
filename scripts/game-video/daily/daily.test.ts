@@ -1178,10 +1178,7 @@ test("the edit list summary names the skins, the start, the cold open, the payof
       payoff2: { ply: 30, text: "and then 2" },
       vsSound: "shotgun-2",
       finishSound: "shotgun-2",
-      skins: {
-        red: { cat: "cat82.svg", mouse: "mouse52.svg" },
-        blue: { cat: "cat251.svg" },
-      },
+      skins: { red: { cat: "superhuman" }, blue: { cat: "default" } },
       startPly: 6,
       coldOpenPly: 22,
       pace: [
@@ -1203,7 +1200,7 @@ test("the edit list summary names the skins, the start, the cold open, the payof
   ).toEqual([
     'ending gg, music skippy, then deja-vus from ply 31, video caption "Red is 2 steps from winning"',
     "VS sound shotgun-2, finish sound shotgun-2",
-    "skins: red cat82.svg + mouse52.svg, blue cat251.svg",
+    "skins: red superhuman, blue default",
     "starts at ply 6",
     "cold open: the position after ply 22",
     'from ply 22: video caption "one wall later: 12"',

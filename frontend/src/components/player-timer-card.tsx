@@ -1,7 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Bot, User } from "lucide-react";
-import { colorFilterMap, colorHexMap } from "@/lib/player-colors";
-import { resolveBoardPawnSrc } from "@/lib/pawn-style";
+import { colorHexMap } from "@/lib/player-colors";
 import { PawnImage } from "@/components/pawn-image";
 import { formatClock, isLowOnTime } from "@/lib/clock-display";
 import type { BoardPawn } from "@/components/board";
@@ -61,14 +60,11 @@ export function PlayerTimerCard({
   const baseName = player.name.replace(nameSuffixRegex, "").trim();
   const trimmedBaseName =
     baseName.length > 10 ? `${baseName.slice(0, 8)}..` : baseName;
-  // The player's own animal, drawn whether or not they chose a look for it:
-  // the board resolver answers "default" with the default art of that type, so
-  // a player who never opened the pawn picker still sees their piece rather
-  // than an anonymous glyph (board e17b6a2b).
-  const avatarSrc = avatarPawn ? resolveBoardPawnSrc(avatarPawn) : null;
-  const colorFilter = colorFilterMap[player.color]
-    ? { filter: colorFilterMap[player.color] }
-    : undefined;
+  // The player's own animal, as the board draws it (board e17b6a2b).
+  const avatar = avatarPawn && {
+    ...avatarPawn,
+    type: avatarPawn.visualType ?? avatarPawn.type,
+  };
 
   // Suppress active highlighting when game is finished (nobody's turn)
   const shouldShowActiveState = gameStatus !== "finished" && isActive;
@@ -103,12 +99,12 @@ export function PlayerTimerCard({
               color: colorHexMap[player.color],
             }}
           >
-            {avatarSrc ? (
+            {avatar ? (
               <PawnImage
-                src={avatarSrc}
+                pawn={avatar}
+                color={player.color}
                 alt="avatar"
                 className="w-full h-full rounded-full"
-                imageStyle={colorFilter}
               />
             ) : player.type.includes("bot") ? (
               <Bot size={12} />
@@ -175,12 +171,12 @@ export function PlayerTimerCard({
             color: colorHexMap[player.color],
           }}
         >
-          {avatarSrc ? (
+          {avatar ? (
             <PawnImage
-              src={avatarSrc}
+              pawn={avatar}
+              color={player.color}
               alt="player avatar"
               className="w-full h-full rounded-full"
-              imageStyle={colorFilter}
             />
           ) : player.type.includes("bot") ? (
             <Bot size={16} className="lg:w-5 lg:h-5" />

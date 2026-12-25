@@ -304,11 +304,6 @@ export function useOnlineGameSession({
         displayName: localPreferences.displayName,
         appearance: {
           pawnColor: localPreferences.pawnColor,
-          dogSkin: localPreferences.dogSkin,
-          catSkin: localPreferences.catSkin,
-          mouseSkin: localPreferences.mouseSkin,
-          elephantSkin: localPreferences.elephantSkin,
-          homeSkin: localPreferences.homeSkin,
         },
       });
       if (result.kind !== "player") {
@@ -356,12 +351,7 @@ export function useOnlineGameSession({
     gameId,
     gameHandshake,
     isClaimingSeat,
-    localPreferences.catSkin,
-    localPreferences.dogSkin,
     localPreferences.displayName,
-    localPreferences.mouseSkin,
-    localPreferences.elephantSkin,
-    localPreferences.homeSkin,
     localPreferences.pawnColor,
     refetchAccess,
     updateGameHandshake,

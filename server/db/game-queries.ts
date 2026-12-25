@@ -97,10 +97,6 @@ const fetchReplayPlayers = (gameIds: string[]) =>
       ratingAtStart: gamePlayersTable.ratingAtStart,
       pawnColor: gamePlayersTable.pawnColor,
       catSkin: gamePlayersTable.catSkin,
-      dogSkin: gamePlayersTable.dogSkin,
-      mouseSkin: gamePlayersTable.mouseSkin,
-      elephantSkin: gamePlayersTable.elephantSkin,
-      homeSkin: gamePlayersTable.homeSkin,
       outcomeRank: gamePlayersTable.outcomeRank,
       outcomeReason: gamePlayersTable.outcomeReason,
     })

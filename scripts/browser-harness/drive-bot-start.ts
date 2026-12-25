@@ -29,7 +29,7 @@ const SAVED_SETUP_KEY = "wall-game-default-config";
 const bot = (
   name: string,
   color: string,
-  cat: number,
+  catStyle: string,
   isOfficial = true,
 ): ListedBot => ({
   id: `client:${name}`,
@@ -39,18 +39,18 @@ const bot = (
   isOfficial,
   isAnalysisBot: false,
   placement: "opponent",
-  appearance: { color, catStyle: `cat${cat}.svg` },
+  appearance: { color, catStyle },
   variants: {},
 });
-const EASY = bot("Easy Bot", "green", 9);
+const EASY = bot("Easy Bot", "green", "easy");
 const LADDER = [
   EASY,
-  bot("Normal Bot", "pink", 59),
-  bot("Superhuman Bot", "purple", 82),
+  bot("Normal Bot", "pink", "normal"),
+  bot("Superhuman Bot", "purple", "superhuman"),
 ];
-const RUTHLESS = bot("Ruthless Bot", "", 69);
-const FITS = bot("Somebody's Bot", "blue", 1, false);
-const OWN_SIZE = bot("Tiny Board Bot", "blue", 1, false);
+const RUTHLESS = bot("Ruthless Bot", "", "ruthless");
+const FITS = bot("Somebody's Bot", "blue", "", false);
+const OWN_SIZE = bot("Tiny Board Bot", "blue", "", false);
 const at = (b: ListedBot, size: number): RecommendedBotEntry => ({
   bot: b,
   boardWidth: size,

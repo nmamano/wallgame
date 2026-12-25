@@ -6,7 +6,6 @@
  */
 import type { BoardPawn } from "@/components/board";
 import { computeLastMoves, computeLastWalls } from "@/lib/gameViewModel";
-import { normalizeBoardPawnStyle } from "@/lib/pawn-style";
 import { resolvePlayerColorPair } from "@/lib/player-colors";
 import type { GameState } from "../../../shared/domain/game-state";
 import { pawnId } from "../../../shared/domain/game-utils";
@@ -14,19 +13,6 @@ import type {
   PlayerAppearance,
   PlayerId,
 } from "../../../shared/domain/game-types";
-
-const skinOf = (look: PlayerAppearance, type: BoardPawn["type"]) =>
-  normalizeBoardPawnStyle(
-    type === "cat"
-      ? look.catSkin
-      : type === "mouse"
-        ? look.mouseSkin
-        : type === "dog"
-          ? look.dogSkin
-          : type === "elephant"
-            ? look.elephantSkin
-            : look.homeSkin,
-  );
 
 /** The Board props for `state`, with each seat drawn in its `looks`. */
 export const buildPositionPreview = (
@@ -37,7 +23,7 @@ export const buildPositionPreview = (
   const pawns: BoardPawn[] = state.getPawns().map((pawn) => ({
     ...pawn,
     id: pawnId(pawn),
-    pawnStyle: skinOf(looks[pawn.playerId], pawn.type),
+    coat: looks[pawn.playerId].botCoat,
     visualPlayerId: pawn.playerId,
   }));
   const walls = state.grid

@@ -12,8 +12,8 @@ import {
   type BotGameSetup,
   type BotOffer,
 } from "@/lib/bot-offers";
-import { resolvePawnStyleSrc } from "@/lib/pawn-style";
-import { colorFilterMap, resolvePlayerColor } from "@/lib/player-colors";
+import { resolvePlayerColor } from "@/lib/player-colors";
+import { mapBotAppearance } from "../../../shared/domain/bot-appearance";
 import { cn } from "@/lib/utils";
 
 // Three cards fill a row; one or two stand in its middle.
@@ -40,6 +40,7 @@ function BotCard({
 }) {
   const tagId = useId();
   const { name, appearance } = offer.bot;
+  const look = mapBotAppearance(appearance);
   const isStarting = startingKey === botOfferKey(offer);
   return (
     <button
@@ -69,13 +70,10 @@ function BotCard({
         </span>
       )}
       <PawnImage
-        src={resolvePawnStyleSrc(appearance.catStyle, "cat")}
+        pawn={{ type: "cat", coat: look.botCoat }}
+        color={resolvePlayerColor(look.pawnColor)}
         alt=""
         className={CAT}
-        imageStyle={{
-          filter: colorFilterMap[resolvePlayerColor(appearance.color)],
-        }}
-        draggable={false}
       />
       <span className={NAME}>{name}</span>
       <span

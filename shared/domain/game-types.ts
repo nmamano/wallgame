@@ -33,6 +33,8 @@
  *   to assign PlayerId values to each role.
  */
 
+import type { BotCoat } from "./pawn-styles";
+
 export type PlayerId = 1 | 2;
 
 export type RulesVariant = "standard" | "animal-cycle" | "classic";
@@ -183,11 +185,8 @@ export type GameStatus = "playing" | "finished" | "aborted";
 
 export interface PlayerAppearance {
   pawnColor?: string;
-  dogSkin?: string;
-  catSkin?: string;
-  mouseSkin?: string;
-  elephantSkin?: string;
-  homeSkin?: string;
+  /** The cat of an official bot. Absent for a person and for any other bot. */
+  botCoat?: BotCoat;
 }
 
 export type SeatConfigType = "human" | "bot";
@@ -338,7 +337,8 @@ export interface Pawn {
   playerId: PlayerId;
   type: PawnType;
   cell: Cell;
-  pawnStyle?: string;
+  /** The cat of an official bot; only a cat reads it. */
+  coat?: BotCoat;
 }
 
 /**

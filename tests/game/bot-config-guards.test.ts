@@ -243,12 +243,7 @@ describe("the tracked production bot config", () => {
       analysis: true,
       placement: "opponent",
       username: null,
-      appearance: {
-        dogStyle: "dog-one-line-02.svg",
-        catStyle: "cat69.svg",
-        mouseStyle: "mouse64.svg",
-        elephantStyle: "elephant-16.svg",
-      },
+      appearance: { catStyle: "ruthless" },
     });
     expect(ruthless!.variants).toEqual({
       "animal-cycle": {

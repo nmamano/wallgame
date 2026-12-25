@@ -42,6 +42,8 @@ export const gamePlayersTable = pgTable(
     ), // Only non-NULL for built-in bots
     ratingAtStart: integer("rating_at_start"), // Rating at game start, NULL for custom bots
     pawnColor: varchar("pawn_color", { length: 64 }),
+    // Before 2027 these five named the seat's stickers. Now cat_skin holds a
+    // bot's coat (storedAppearance), and the rest is always "default".
     dogSkin: varchar("dog_skin", { length: 255 }),
     catSkin: varchar("cat_skin", { length: 255 }),
     mouseSkin: varchar("mouse_skin", { length: 255 }),

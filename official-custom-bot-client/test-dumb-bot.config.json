@@ -6,10 +6,7 @@
       "name": "Test Dumb Bot",
       "username": null,
       "appearance": {
-        "color": "#4ade80",
-        "catStyle": "cat1.svg",
-        "mouseStyle": "mouse1.svg",
-        "homeStyle": "home1.svg"
+        "color": "#4ade80"
       },
       "variants": {
         "classic": {

@@ -170,7 +170,7 @@ import {
   repeatedMemeNotes,
   SOUNDS_PAGE,
 } from "./sounds.mjs";
-import { missingSkinFiles, skinRepeatNotes } from "./skins.mjs";
+import { skinRepeatNotes } from "./skins.mjs";
 import { narratorRepeatNotes } from "./narrators.mjs";
 import {
   dryRunTransport,
@@ -2021,7 +2021,7 @@ export const createDaily = ({
   /** What the list repeats of the last videos: memes, skins, voice. */
   const repeatNotes = (item, edl) => {
     const recent = recentVideos(store.items(), item.id);
-    // The last video made, for the skin pairs (skins.mjs, C96).
+    // The last video made, for the seats' cats (skins.mjs, C96).
     const lastItem = recent[0]
       ? store.items().find((it) => it.id === recent[0].id)
       : null;
@@ -2045,12 +2045,6 @@ export const createDaily = ({
       );
     }
     const risk = claimRiskLines(edl, claimRiskOk);
-    const noFile = missingSkinFiles(edl);
-    if (noFile.length > 0) {
-      throw new StepRefused(
-        `the site ships no such pawn file: ${noFile.join(", ")} (frontend/public/pawns/)`,
-      );
-    }
     if (edl.gameId !== item.candidate.gameId) {
       throw new StepRefused(
         `the list is for ${edl.gameId}, but ${item.id}'s game is ${item.candidate.gameId}`,

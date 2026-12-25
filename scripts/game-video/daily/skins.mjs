@@ -1,54 +1,27 @@
 /**
- * Variety in the seats' pawn skins (Nil, 2026-12-07, C96: "always make the
- * cat and mouse avatars different for the two players. You can add variety
- * from video to video"). The list's `skins` (edl.mjs) sets each seat's cat
- * and mouse; the renderer's lint stops two seats with one skin. This warns
- * when a seat's pair is the pair of a seat in the last video made, so the
- * director picks another.
+ * Variety in the seats' cats (Nil, 2026-12-07, C96: "always make the cat and
+ * mouse avatars different for the two players. You can add variety from video
+ * to video"). The list's `skins` (edl.mjs) sets each seat's cat; the
+ * renderer's lint stops two seats with one cat. This warns when a seat's pick
+ * is a pick of the last video made, so the director picks another.
  */
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { SKIN_PIECES, SKIN_SEATS } from "../edl.mjs";
+import { SKIN_SEATS } from "../edl.mjs";
 
-/** The site's pawn files (frontend/public/pawns/<piece>/). */
-export const PAWN_DIR = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../../frontend/public/pawns",
-);
+/** The cats a list picks: ["easy", ...]. */
+const catsOf = (edl) =>
+  SKIN_SEATS.flatMap((seat) => edl?.skins?.[seat]?.cat ?? []);
 
 /**
- * The skins of a list that name no file the site ships, as
- * "skins.red.cat cat999.svg": the page would draw the default skin.
- */
-export const missingSkinFiles = (edl, dir = PAWN_DIR) =>
-  SKIN_SEATS.flatMap((seat) =>
-    SKIN_PIECES.filter((piece) => edl?.skins?.[seat]?.[piece])
-      .filter(
-        (piece) => !existsSync(resolve(dir, piece, edl.skins[seat][piece])),
-      )
-      .map((piece) => `skins.${seat}.${piece} ${edl.skins[seat][piece]}`),
-  );
-
-/** The seats' pairs a list sets: ["cat3.svg+mouse20.svg", ...]. */
-const pairsOf = (edl) =>
-  SKIN_SEATS.flatMap((seat) => {
-    const pick = edl?.skins?.[seat];
-    if (!pick || !SKIN_PIECES.some((p) => pick[p])) return [];
-    return [SKIN_PIECES.map((p) => pick[p] ?? "-").join("+")];
-  });
-
-/**
- * One warning for each seat pair of `edl` that a seat of the last video
- * made (`last`: { id, edl } or null) also showed.
+ * One warning for each cat that `edl` picks and that the list of the last
+ * video made (`last`: { id, edl } or null) picked too. The plain cat is no
+ * pick: it is what a person's seat shows.
  */
 export const skinRepeatNotes = (edl, last) => {
-  if (!last) return [];
-  const before = pairsOf(last.edl);
-  return pairsOf(edl)
-    .filter((pair) => before.includes(pair))
+  const before = catsOf(last?.edl);
+  return catsOf(edl)
+    .filter((cat) => cat !== "default" && before.includes(cat))
     .map(
-      (pair) =>
-        `WARNING: the skins ${pair.replace("+", " and ")} are a seat's pair in the last video (${last.id}): vary the pairs from video to video (C96)`,
+      (cat) =>
+        `WARNING: the ${cat} cat is a seat's pick in the last video too (${last.id}): vary the cats from video to video (C96)`,
     );
 };

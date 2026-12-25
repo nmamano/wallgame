@@ -616,10 +616,7 @@ function createTestBotConfig(botId: string, name: string): BotConfig {
     botId,
     name,
     username: null, // Public bot
-    appearance: {
-      dogStyle: "dog-puppy-07.svg",
-      elephantStyle: "elephant-19.svg",
-    },
+    appearance: { color: "green", catStyle: "easy" },
     variants: {
       standard: {
         boardWidth: { min: 3, max: 15 },
@@ -932,8 +929,8 @@ describe("custom bot WebSocket integration V3", () => {
           (player) => player.configType === "bot",
         )?.appearance,
       ).toMatchObject({
-        dogSkin: "dog-puppy-07.svg",
-        elephantSkin: "elephant-19.svg",
+        pawnColor: "green",
+        botCoat: "easy",
       });
 
       const humanPlayerId = 1;

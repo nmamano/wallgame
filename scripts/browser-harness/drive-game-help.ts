@@ -215,11 +215,11 @@ const assertDialog = async (page: Page, variant: RulesVariant) => {
       `Horizontal wall is outside its legal slot: ${JSON.stringify(horizontal)}`,
     );
   }
-  const requiredAssets = ["cat3.svg"];
-  if (variant === "standard") requiredAssets.push("mouse20.svg");
-  if (variant === "classic") requiredAssets.push("home2.svg");
+  const requiredAssets = ["cat-red.svg"];
+  if (variant === "standard") requiredAssets.push("mouse-red.svg");
+  if (variant === "classic") requiredAssets.push("home-red.svg");
   if (variant === "animal-cycle") {
-    requiredAssets.push("mouse20.svg", "elephant-14.svg", "dog-puppy-03.svg");
+    requiredAssets.push("mouse-red.svg", "elephant-red.svg", "dog-red.svg");
   }
   for (const asset of requiredAssets) {
     if (!geometry.pawnSources.some((source) => source?.endsWith(asset))) {

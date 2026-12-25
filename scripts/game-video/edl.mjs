@@ -143,16 +143,17 @@
  *            "label the games as bro vs bot"; Wall Game Director). A lab
  *            game takes no puzzle, no cta with a game or puzzle link, and
  *            no word "lab" in its texts.
- *   skins    optional: each seat's cat and mouse skin, by its colour:
- *            { "red": { "cat": "cat12.svg", "mouse": "mouse3.svg" },
- *              "blue": { ... } }, file names of the site's own pawns
- *            (frontend/public/pawns/<piece>/). The capture sets them in the
- *            page's own response, as the seat colours, so the page draws
- *            them (and the capture cache keys on them: a new pair is a new
- *            capture). Nil, 2026-12-07, C96: "always make the cat and mouse
- *            avatars different for the two players"; the lint stops a video
- *            whose two seats show one cat or one mouse skin (skins-shared),
- *            and a list that changes a site player's own skin (skins-own).
+ *   skins    optional: each seat's cat, by the seat's colour:
+ *            { "red": { "cat": "easy" }, "blue": { "cat": "default" } }, each
+ *            one of SKIN_CATS: the site's plain cat, or the cat of one of the
+ *            official bots. The other pieces have one drawing each. The
+ *            capture sets them in the page's own response, as the seat
+ *            colours, so the page draws them (and the capture cache keys on
+ *            them: a new pick is a new capture). Nil, 2026-12-07, C96:
+ *            "always make the cat and mouse avatars different for the two
+ *            players"; the lint stops a video whose two seats show one cat
+ *            (skins-shared), and a list that changes a site bot's own cat
+ *            (skins-own).
  *   evalStrip
  *            optional, OFF by default: the engine's view as a thin strip
  *            under the players' names below the board, in the look of the
@@ -714,6 +715,7 @@ export const LINT_KINDS = {
   "ring-on-crack": "stops",
   "skins-shared": "stops",
   "skins-own": "stops",
+  "skins-drawn": "stops",
   // No place at its pawn's cell was free (overlays.mjs placeNear).
   "clip-off-cell": "note",
   "gg-card-moved": "note",
@@ -930,13 +932,26 @@ const isPly = (v) => Number.isInteger(v) && v >= 0;
 
 /** The seats and pieces a list's `skins` may set (C96). */
 export const SKIN_SEATS = ["red", "blue"];
-export const SKIN_PIECES = ["cat", "mouse"];
+export const SKIN_PIECES = ["cat"];
+/**
+ * The cats it may pick: the plain one, and shared/domain/pawn-styles.ts
+ * BOT_COATS (a test holds the two equal: this module also runs under Node,
+ * with no shared/domain).
+ */
+export const SKIN_CATS = [
+  "default",
+  "easy",
+  "normal",
+  "ruthless",
+  "superhuman",
+  "puzzle",
+];
 
 /**
  * A list's skins in one line, the same for the same picks whatever their
- * order ("blue:cat=cat3.svg,mouse=mouse9.svg;red:..."), or undefined for a
- * list with none: the capture cache keys on it (render-game-video.mjs
- * CAPTURE_INPUTS), and the 4090's capture probe looks for it.
+ * order ("red:cat=easy;blue:cat=default"), or undefined for a list with
+ * none: the capture cache keys on it (render-game-video.mjs CAPTURE_INPUTS),
+ * and the 4090's capture probe looks for it.
  * @param {{ skins?: Record<string, Record<string, string>> }} edl
  */
 export const skinsKey = (edl) => {
@@ -1339,14 +1354,11 @@ export const validateEdl = (raw) => {
     fail("bro is only for a lab game (its seats are both bots)");
   }
 
-  /*
-    Each seat's cat and mouse skin (Nil, 2026-12-07, C96), by the seat's
-    colour: a site pawn file name, as the record stores a player's choice.
-  */
+  /* Each seat's cat (Nil, 2026-12-07, C96), by the seat's colour. */
   const skins = raw.skins ?? null;
   if (skins !== null) {
     if (typeof skins !== "object" || Array.isArray(skins)) {
-      fail("skins must be { red?: { cat?, mouse? }, blue?: { cat?, mouse? } }");
+      fail("skins must be { red?: { cat }, blue?: { cat } }");
     } else {
       for (const [seat, pick] of Object.entries(skins)) {
         if (!SKIN_SEATS.includes(seat)) {
@@ -1356,23 +1368,17 @@ export const validateEdl = (raw) => {
           continue;
         }
         if (!pick || typeof pick !== "object" || Array.isArray(pick)) {
-          fail(`skins.${seat} must be { cat?, mouse? }`);
+          fail(`skins.${seat} must be { cat }`);
           continue;
         }
-        for (const [piece, file] of Object.entries(pick)) {
+        for (const [piece, cat] of Object.entries(pick)) {
           if (!SKIN_PIECES.includes(piece)) {
             fail(
-              `skins.${seat}: ${JSON.stringify(piece)} is not a piece (cat, mouse)`,
+              `skins.${seat}: only the cat can be picked, not ${JSON.stringify(piece)}; every other piece has one drawing`,
             );
-          } else if (
-            typeof file !== "string" ||
-            !new RegExp(`^${piece}\\d+\\.svg$`).test(file)
-          ) {
-            // The app also checks that the site ships the file (routes.mjs
-            // listChecks); this module runs in the 4090's kit too, which
-            // has no pawn files.
+          } else if (!SKIN_CATS.includes(cat)) {
             fail(
-              `skins.${seat}.${piece} must name a site ${piece} file such as ${piece}12.svg, got ${JSON.stringify(file)}`,
+              `skins.${seat}.cat must be one of ${SKIN_CATS.join(", ")}, got ${JSON.stringify(cat)}`,
             );
           }
         }

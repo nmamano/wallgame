@@ -15,22 +15,12 @@ import {
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Info, Loader2 } from "lucide-react";
-import { PawnSelector } from "@/components/pawn-selector";
-import {
-  CAT_PAWNS,
-  DOG_PAWNS,
-  ELEPHANT_PAWNS,
-  HOME_PAWNS,
-  MOUSE_PAWNS,
-} from "@/lib/pawns";
-import { dogPawnDisplayLabel } from "@/lib/pawn-labels";
 import {
   SELECTABLE_PLAYER_COLORS,
   colorDisplayNames,
   colorHexMap,
 } from "@/lib/player-colors";
 import { BOARD_THEMES, BOARD_THEME_LABELS } from "@/lib/board-themes";
-import { assetUrl } from "@/lib/asset-url";
 import { isEmbedded } from "@/lib/embedded-mode";
 
 export const Route = createFileRoute("/settings")({
@@ -49,16 +39,6 @@ function Settings() {
     setBoardTheme,
     pawnColor,
     setPawnColor,
-    dogPawn,
-    setDogPawn,
-    catPawn,
-    setCatPawn,
-    mousePawn,
-    setMousePawn,
-    elephantPawn,
-    setElephantPawn,
-    homePawn,
-    setHomePawn,
     displayName,
     setDisplayName,
     displayNameError,
@@ -252,77 +232,6 @@ function Settings() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-
-                {/* Cat Pawn */}
-                <div className="space-y-2">
-                  <Label htmlFor="cat-pawn">Cat Pawn</Label>
-                  <PawnSelector
-                    value={catPawn}
-                    onChange={setCatPawn}
-                    pawns={CAT_PAWNS}
-                    basePath={assetUrl("/pawns/cat/")}
-                    label="Cat Pawn"
-                    defaultLabel="Default Cat"
-                    color={pawnColor}
-                  />
-                </div>
-
-                {/* Mouse Pawn */}
-                <div className="space-y-2">
-                  <Label htmlFor="mouse-pawn">Mouse Pawn</Label>
-                  <PawnSelector
-                    value={mousePawn}
-                    onChange={setMousePawn}
-                    pawns={MOUSE_PAWNS}
-                    basePath={assetUrl("/pawns/mouse/")}
-                    label="Mouse Pawn"
-                    defaultLabel="Default Mouse"
-                    color={pawnColor}
-                  />
-                </div>
-
-                {/* Dog Pawn */}
-                <div className="space-y-2">
-                  <Label htmlFor="dog-pawn">Dog Pawn</Label>
-                  <PawnSelector
-                    value={dogPawn}
-                    onChange={setDogPawn}
-                    pawns={DOG_PAWNS}
-                    basePath={assetUrl("/pawns/dog/")}
-                    label="Dog Pawn"
-                    defaultLabel="Default Dog"
-                    displayLabel={dogPawnDisplayLabel}
-                    color={pawnColor}
-                  />
-                </div>
-
-                {/* Elephant Pawn */}
-                <div className="space-y-2">
-                  <Label htmlFor="elephant-pawn">Elephant Pawn</Label>
-                  <PawnSelector
-                    value={elephantPawn}
-                    onChange={setElephantPawn}
-                    pawns={ELEPHANT_PAWNS}
-                    basePath={assetUrl("/pawns/elephant/")}
-                    label="Elephant Pawn"
-                    defaultLabel="Default Elephant"
-                    color={pawnColor}
-                  />
-                </div>
-
-                {/* Home Pawn */}
-                <div className="space-y-2">
-                  <Label htmlFor="home-pawn">Home Pawn</Label>
-                  <PawnSelector
-                    value={homePawn}
-                    onChange={setHomePawn}
-                    pawns={HOME_PAWNS}
-                    basePath={assetUrl("/pawns/home/")}
-                    label="Home Pawn"
-                    defaultLabel="Default Home"
-                    color={pawnColor}
-                  />
                 </div>
               </div>
             </CardContent>

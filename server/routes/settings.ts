@@ -3,7 +3,6 @@ import { getUserMiddleware } from "../kinde";
 import { db } from "../db/index";
 import {
   userSettingsTable,
-  userPawnSettingsTable,
   userVariantSettingsTable,
 } from "../db/schema/user-settings";
 import { usersTable } from "../db/schema/users";
@@ -14,7 +13,6 @@ import {
   updateDisplayNameSchema,
   updateBoardThemeSchema,
   updatePawnColorSchema,
-  updatePawnSchema,
   updateDefaultVariantSchema,
   updateTimeControlSchema,
   updateRatedStatusSchema,
@@ -56,7 +54,7 @@ export const settingsRoute = new Hono()
       // The sub-selects filter on the bound `userId` rather than correlating to
       // the outer row. Interpolating `userSettingsTable.userId` here renders an
       // UNQUALIFIED "user_id", which Postgres resolves against the subquery's
-      // own table -- i.e. `ups.user_id = ups.user_id`, always true, leaking every
+      // own table -- i.e. `uvs.user_id = uvs.user_id`, always true, leaking every
       // user's rows. Bind the value instead; there is no scope to get wrong.
       const settingsResult = await db
         .select({
@@ -65,25 +63,6 @@ export const settingsRoute = new Hono()
           defaultVariant: userSettingsTable.defaultVariant,
           defaultTimeControl: userSettingsTable.defaultTimeControl,
           defaultRatedStatus: userSettingsTable.defaultRatedStatus,
-          pawnSettings: sql<
-            | {
-                pawn_type: string;
-                pawn_shape: string;
-              }[]
-            | null
-          >`(
-            SELECT COALESCE(
-              json_agg(
-                json_build_object(
-                  'pawn_type', ups.pawn_type,
-                  'pawn_shape', ups.pawn_shape
-                )
-              ),
-              '[]'::json
-            )
-            FROM user_pawn_settings AS ups
-            WHERE ups.user_id = ${userId}
-          )`,
           variantSettings: sql<
             | {
                 variant: string;
@@ -121,7 +100,6 @@ export const settingsRoute = new Hono()
       }
 
       const settings = settingsResult[0];
-      const pawnSettings = settings.pawnSettings ?? [];
       const variantSettings = settings.variantSettings ?? [];
 
       return c.json({
@@ -130,7 +108,6 @@ export const settingsRoute = new Hono()
         hasChosenDisplayName: userInfo.hasChosenDisplayName,
         boardTheme: settings.boardTheme,
         pawnColor: settings.pawnColor,
-        pawnSettings: pawnSettings,
         defaultVariant: settings.defaultVariant,
         defaultTimeControl: settings.defaultTimeControl,
         defaultRatedStatus: settings.defaultRatedStatus,
@@ -197,52 +174,6 @@ export const settingsRoute = new Hono()
         return c.json({ success: true });
       } catch (error) {
         console.error("Error updating pawn color:", error);
-        if (error instanceof Error) {
-          if (error.message === "User ID not found") {
-            return c.json({ error: error.message }, 400);
-          }
-          if (error.message === "Failed to get user data") {
-            return c.json({ error: error.message }, 500);
-          }
-        }
-        return c.json({ error: "Internal server error" }, 500);
-      }
-    },
-  )
-
-  /**
-   * Update pawn shape
-   * PUT /api/settings/pawn
-   */
-  .put(
-    "/pawn",
-    getUserMiddleware,
-    zValidator("json", updatePawnSchema),
-    async (c) => {
-      try {
-        const userId = await getUserIdFromKinde(c);
-        const { pawnType, pawnShape } = c.req.valid("json");
-
-        await db
-          .insert(userPawnSettingsTable)
-          .values({
-            userId,
-            pawnType,
-            pawnShape,
-          })
-          .onConflictDoUpdate({
-            target: [
-              userPawnSettingsTable.userId,
-              userPawnSettingsTable.pawnType,
-            ],
-            set: {
-              pawnShape,
-            },
-          });
-
-        return c.json({ success: true });
-      } catch (error) {
-        console.error("Error updating pawn:", error);
         if (error instanceof Error) {
           if (error.message === "User ID not found") {
             return c.json({ error: error.message }, 400);

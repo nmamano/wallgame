@@ -55,11 +55,8 @@ export interface VariantConfig {
 /** Visual appearance of a bot */
 export interface BotAppearance {
   color?: string;
-  dogStyle?: string;
+  /** A bot coat (BOT_COATS); any other value is the plain cat. */
   catStyle?: string;
-  mouseStyle?: string;
-  elephantStyle?: string;
-  homeStyle?: string;
 }
 
 /** Where the site may place a bot. Missing legacy declarations mean opponent. */

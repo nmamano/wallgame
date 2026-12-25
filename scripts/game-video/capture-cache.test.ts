@@ -6,6 +6,7 @@ import {
   readCaptureCache,
   writeCaptureCache,
   PAWN_ART_PROBE,
+  VERSION_PROBE,
 } from "./capture-cache.mjs";
 import { testTmp } from "./test-tmp";
 
@@ -68,16 +69,8 @@ const fixture = () => {
     pawnArt: [
       {
         type: "mouse",
-        layers: [
-          {
-            src: "https://wallgame.io/pawn-backings/mouse/mouse84.png",
-            filter: "none",
-          },
-          {
-            src: "https://wallgame.io/pawns/mouse/mouse84.svg",
-            filter: "invert(0.27)",
-          },
-        ],
+        color: "red",
+        src: "https://wallgame.io/pawns/mouse-red.svg",
       },
     ],
   };
@@ -120,6 +113,8 @@ describe("the capture cache", () => {
       return readFileSync(join(root, name, "capture.json"), "utf8");
     };
     expect(text(fixture(), "new")).toContain(PAWN_ART_PROBE);
+    // The probe refuses a capture of another version the same way.
+    expect(text(fixture(), "new")).toStartWith(VERSION_PROBE);
     expect(text({ ...fixture(), pawnArt: undefined }, "old")).not.toContain(
       PAWN_ART_PROBE,
     );
@@ -155,7 +150,7 @@ describe("the capture cache", () => {
     const meta = JSON.parse(readFileSync(metaFile, "utf8")) as object;
     writeFileSync(metaFile, JSON.stringify({ ...meta, version: 1 }));
     expect(() => readCaptureCache(dir, INPUTS)).toThrow(
-      "is version 1, not 2 (written before the walls-only fix): re-capture it from a live render",
+      "is version 1, not 3 (written before the walls-only fix): re-capture it from a live render",
     );
   });
 

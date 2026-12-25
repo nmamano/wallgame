@@ -36,15 +36,14 @@
  */
 import { chromium } from "playwright-core";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { colorFilterMap } from "../../frontend/src/lib/player-colors";
 import type {
   GameInitialState,
   PlayerId,
 } from "../../shared/domain/game-types";
-import { DEFAULT_PAWN_STYLES } from "../../shared/domain/pawn-styles";
+import { pawnFileName, type PawnLook } from "../../shared/domain/pawn-styles";
 import { boardPawns } from "../../shared/domain/pawns";
 import type { SeatKind } from "./daily-candidates";
 import { replayDistances } from "./race-replay";
@@ -213,26 +212,15 @@ if (edlPath) {
   }
 }
 
-/**
- * The site's pawn art, inlined so the page needs no server. A style is used
- * only when it is a plain .svg file name of that type's folder; anything else
- * (a path, a URL, a missing file) draws the default.
- */
+/** The site's pawn art, inlined so the page needs no server. */
 const artCache = new Map<string, string>();
-const art = (type: string, style?: string) => {
-  const file =
-    style &&
-    basename(style) === style &&
-    style.endsWith(".svg") &&
-    existsSync(join(PAWN_DIR, type, style))
-      ? style
-      : DEFAULT_PAWN_STYLES[type as keyof typeof DEFAULT_PAWN_STYLES];
-  const key = `${type}/${file}`;
-  if (!artCache.has(key)) {
-    const svg = readFileSync(join(PAWN_DIR, type, file));
-    artCache.set(key, `data:image/svg+xml;base64,${svg.toString("base64")}`);
+const art = (pawn: PawnLook, color: string) => {
+  const file = pawnFileName(pawn, color);
+  if (!artCache.has(file)) {
+    const svg = readFileSync(join(PAWN_DIR, file));
+    artCache.set(file, `data:image/svg+xml;base64,${svg.toString("base64")}`);
   }
-  return artCache.get(key)!;
+  return artCache.get(file)!;
 };
 
 const W = game.boardWidth;
@@ -294,7 +282,7 @@ const boardSvg = (index: number) => {
     }
     const pad = cell * 0.08;
     parts.push(
-      `<image href="${art(p.type, p.pawnStyle)}" x="${c * cell + pad}" y="${r * cell + pad}" width="${cell - 2 * pad}" height="${cell - 2 * pad}" style="filter:${colorFilterMap[colorOf(p.playerId)]}"/>`,
+      `<image href="${art(p, colorOf(p.playerId))}" x="${c * cell + pad}" y="${r * cell + pad}" width="${cell - 2 * pad}" height="${cell - 2 * pad}"/>`,
     );
   }
   // The EDL's marks on this ply: a ringed cell per cell event, lit walls.

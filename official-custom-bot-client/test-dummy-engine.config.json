@@ -6,10 +6,7 @@
       "name": "Test Dummy Engine",
       "username": null,
       "appearance": {
-        "color": "#f97316",
-        "catStyle": "cat2.svg",
-        "mouseStyle": "mouse2.svg",
-        "homeStyle": "home2.svg"
+        "color": "#f97316"
       },
       "variants": {
         "classic": {

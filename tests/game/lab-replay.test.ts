@@ -89,7 +89,7 @@ const playNaiveGame = (gameId: string): LabGameRecord => {
       1: {
         botId: "dw-transformer",
         name: "Superhuman Bot",
-        appearance: { color: "purple", catStyle: "cat82.svg" },
+        appearance: { color: "purple", catStyle: "superhuman" },
       },
       2: {
         botId: "dw-easy",
@@ -125,8 +125,7 @@ describe("a lab game's replay body", () => {
       displayName: p.displayName,
       configType: p.configType,
       pawnColor: p.appearance?.pawnColor,
-      catSkin: p.appearance?.catSkin,
-      mouseSkin: p.appearance?.mouseSkin,
+      botCoat: p.appearance?.botCoat,
     }));
     expect(seats).toEqual([
       {
@@ -135,8 +134,7 @@ describe("a lab game's replay body", () => {
         displayName: "Superhuman Bot",
         configType: "bot",
         pawnColor: "purple",
-        catSkin: "cat82.svg",
-        mouseSkin: "default",
+        botCoat: "superhuman",
       },
       {
         role: "joiner",
@@ -144,8 +142,7 @@ describe("a lab game's replay body", () => {
         displayName: "Normal Bot",
         configType: "bot",
         pawnColor: "pink",
-        catSkin: "default",
-        mouseSkin: "default",
+        botCoat: undefined,
       },
     ]);
     expect(body.matchStatus.players.every((p) => p.elo === undefined)).toBe(

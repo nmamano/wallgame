@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { boundedArray } from "./bounded-array";
-import { pawnSkinSchema } from "./pawn-skin";
 import { ANONYMOUS_ID_PATTERN } from "../domain/anonymous-id";
 import { isValidTimeZone } from "../domain/past-games";
 import type { PastGamesActivityDay } from "../domain/past-games";
@@ -252,14 +251,10 @@ export const timeControlSchema = z.object({
   preset: z.enum(timeControlValues).optional(),
 });
 
+/** What a person chooses. A bot coat is not theirs to send, so it is dropped. */
 export const appearanceSchema = z
   .object({
     pawnColor: z.string().max(32).optional(),
-    dogSkin: pawnSkinSchema("dog").optional(),
-    catSkin: pawnSkinSchema("cat").optional(),
-    mouseSkin: pawnSkinSchema("mouse").optional(),
-    elephantSkin: pawnSkinSchema("elephant").optional(),
-    homeSkin: pawnSkinSchema("home").optional(),
   })
   .optional();
 

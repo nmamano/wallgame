@@ -8,8 +8,8 @@
  * W on every round-icon launcher. A maskable icon has to be drawn with that
  * margin baked in, on an opaque background, or it should not claim the purpose.
  *
- * Why the browser does the drawing: the repo has no raster image dependency
- * (frontend/scripts/normalize-icons.ts is SVG-only via svgson), and the harness already starts
+ * Why the browser does the drawing: the repo has no raster image dependency,
+ * and the harness already starts
  * a real Chrome. Canvas gives correct downscaling for free rather than through
  * a hand-rolled resampler.
  *

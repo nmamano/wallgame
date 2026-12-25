@@ -1,24 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import {
-  DEFAULT_PAWN_STYLES,
-  isBuiltInPawnStyle,
-  type PawnStyleType,
-} from "../../shared/domain/pawn-styles";
-import {
-  builtInLayerUrl,
-  composeLayers,
-  inlineLayer,
+  composePawn,
+  inlinePawn,
   newComposePage,
-  scrubOffSiteSkins,
+  pawnOf,
 } from "./pawn-layers.mjs";
 import { testTmp } from "./test-tmp";
 
@@ -35,113 +23,50 @@ const errorOf = async (p: Promise<unknown>) => {
   return null;
 };
 
-const PUBLIC = join(import.meta.dir, "../../frontend/public");
 const ORIGIN = "https://wallgame.io";
 const INJECTION = `x" onerror="document.title='pwn'" x="`;
 
-/** Every file the site ships in a pawn folder, as "folder/type/name". */
-const siteFiles = ["pawns", "pawn-backings", "pawn-foreground-fixes"].flatMap(
-  (folder) =>
-    readdirSync(join(PUBLIC, folder)).flatMap((type) =>
-      statSync(join(PUBLIC, folder, type)).isDirectory()
-        ? readdirSync(join(PUBLIC, folder, type)).map(
-            (name) => `${folder}/${type}/${name}`,
-          )
-        : [],
-    ),
-);
-
-const OFF_SITE = [
-  "https://attacker.example/pawns/cat/x.svg",
-  "http://attacker.example/pawns/cat/x.svg",
-  "//attacker.example/pawns/cat/x.svg",
-  "data:image/svg+xml;base64,PHN2Zy8+",
-  "javascript:alert(1)",
-  "../../api/x.svg",
-  "/pawns/cat/../../api/x.svg",
-  INJECTION,
-];
-
-describe("skins", () => {
-  test("every skin the site ships is built in, by name and by path", () => {
-    const pawns = siteFiles.filter((f) => f.startsWith("pawns/"));
-    expect(pawns.length).toBeGreaterThan(400);
-    const refused = pawns.flatMap((f) => {
-      const [, folder, name] = f.split("/");
-      // animal-cycle holds no skins of its own type, so only its paths count.
-      const byName = folder === "animal-cycle" ? [] : [name, name.slice(0, -4)];
-      const type = (
-        folder === "animal-cycle" ? "cat" : folder
-      ) as PawnStyleType;
-      return [...byName, f, `/${f}`].filter(
-        (v) => !isBuiltInPawnStyle(v, type),
-      );
+describe("pawnOf", () => {
+  test("reads the piece and the colour of every pawn file the site ships", () => {
+    const files = readdirSync(
+      join(import.meta.dir, "../../frontend/public/pawns"),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    expect(
+      files.filter((f) => !pawnOf(`${ORIGIN}/pawns/${f}`, ORIGIN)),
+    ).toEqual([]);
+    expect(pawnOf(`${ORIGIN}/pawns/mouse-blue.svg`, ORIGIN)).toEqual({
+      type: "mouse",
+      color: "blue",
     });
-    expect(refused).toEqual([]);
-    for (const [type, name] of Object.entries(DEFAULT_PAWN_STYLES)) {
-      expect(isBuiltInPawnStyle("default", type as PawnStyleType)).toBe(true);
-      expect(isBuiltInPawnStyle(name, type as PawnStyleType)).toBe(true);
-    }
+    // A bot's own cat is a cat.
+    expect(pawnOf(`${ORIGIN}/pawns/cat-ruthless-red.svg`, ORIGIN)).toEqual({
+      type: "cat",
+      coat: "ruthless",
+      color: "red",
+    });
   });
 
-  test("an off-site or odd skin is not built in", () => {
-    expect(OFF_SITE.filter((v) => isBuiltInPawnStyle(v, "cat"))).toEqual([]);
-  });
-
-  test("the replay's off-site skins become the default; built-in ones stay", () => {
-    const body = {
-      matchStatus: {
-        players: [
-          {
-            playerId: 1,
-            appearance: {
-              pawnColor: "red",
-              catSkin: OFF_SITE[0],
-              mouseSkin: "mouse20.svg",
-            },
-          },
-          {
-            playerId: 2,
-            appearance: { catSkin: "default", homeSkin: INJECTION },
-          },
-        ],
-      },
-    };
-    expect(scrubOffSiteSkins(body)).toEqual([
-      "player 1 catSkin",
-      "player 2 homeSkin",
-    ]);
-    expect(body.matchStatus.players[0].appearance).toEqual({
-      pawnColor: "red",
-      catSkin: "default",
-      mouseSkin: "mouse20.svg",
-    });
-    expect(body.matchStatus.players[1].appearance.homeSkin).toBe("default");
+  test("an image of another host, folder or form is no pawn", () => {
+    const refused = [
+      "https://attacker.example/pawns/cat-red.svg",
+      "http://wallgame.io/pawns/cat-red.svg",
+      "https://wallgame.io.attacker.example/pawns/cat-red.svg",
+      "https://user@wallgame.io/pawns/cat-red.svg",
+      "https://wallgame.io/pawns/cat-red.svg?x=1",
+      "https://wallgame.io/pawns/cat/cat3.svg",
+      "https://wallgame.io/pawns/../api/cat-red.svg",
+      "https://wallgame.io/api/games/x",
+      "data:image/svg+xml;base64,PHN2Zy8+",
+      INJECTION,
+      "not a url",
+    ];
+    expect(refused.filter((s) => pawnOf(s, ORIGIN))).toEqual([]);
   });
 });
 
-describe("layers", () => {
-  test("every pawn file of the site is a layer the render may fetch", () => {
-    expect(
-      siteFiles.filter((f) => !builtInLayerUrl(`${ORIGIN}/${f}`, ORIGIN)),
-    ).toEqual([]);
-  });
-
-  test("a layer of another host, folder or form is refused", () => {
-    const refused = [
-      "https://attacker.example/pawns/cat/x.svg",
-      "http://wallgame.io/pawns/cat/cat3.svg",
-      "https://wallgame.io.attacker.example/pawns/cat/cat3.svg",
-      "https://user@wallgame.io/pawns/cat/cat3.svg",
-      "https://wallgame.io/pawns/cat/cat3.svg?x=1",
-      "https://wallgame.io/api/games/x",
-      "https://wallgame.io/pawns/cat/cat3.js",
-      "data:image/svg+xml;base64,PHN2Zy8+",
-      "not a url",
-    ];
-    expect(refused.filter((s) => builtInLayerUrl(s, ORIGIN))).toEqual([]);
-  });
-
+describe("inlinePawn", () => {
+  const src = `${ORIGIN}/pawns/cat-red.svg`;
   const reply =
     (type: string, size = 10) =>
     () =>
@@ -151,48 +76,41 @@ describe("layers", () => {
         }),
       );
 
-  test("an off-site layer is refused before any fetch", async () => {
+  test("an off-site image is refused before any fetch", async () => {
     let fetched = 0;
     const fetchImpl = () => {
       fetched += 1;
       return reply("image/svg+xml")();
     };
-    expect(
-      await errorOf(inlineLayer(OFF_SITE[0], ORIGIN, fetchImpl)),
-    ).toStartWith("refused a pawn layer");
+    const off = "https://attacker.example/pawns/cat-red.svg";
+    expect(await errorOf(inlinePawn(off, ORIGIN, fetchImpl))).toStartWith(
+      "refused an image",
+    );
     expect(fetched).toBe(0);
   });
 
-  test("only an SVG or PNG reply of a pawn's size is inlined", async () => {
-    const src = `${ORIGIN}/pawns/cat/cat3.svg`;
+  test("only an SVG reply of a pawn's size is inlined", async () => {
     expect(
-      await inlineLayer(src, ORIGIN, reply("image/svg+xml; charset=utf-8")),
+      await inlinePawn(src, ORIGIN, reply("image/svg+xml; charset=utf-8")),
     ).toStartWith("data:image/svg+xml;base64,");
-    expect(await inlineLayer(src, ORIGIN, reply("image/png"))).toStartWith(
-      "data:image/png;base64,",
-    );
     for (const type of [INJECTION, "text/html", 'image/svg+xml" x="']) {
-      expect(await errorOf(inlineLayer(src, ORIGIN, reply(type)))).toContain(
+      expect(await errorOf(inlinePawn(src, ORIGIN, reply(type)))).toContain(
         "its type is not",
       );
     }
     expect(
       await errorOf(
-        inlineLayer(src, ORIGIN, reply("image/png", 2 * 1024 * 1024)),
+        inlinePawn(src, ORIGIN, reply("image/svg+xml", 1024 * 1024)),
       ),
     ).toContain("bytes");
   });
 
   test("the fetch follows no redirect", async () => {
     let init: RequestInit | undefined;
-    await inlineLayer(
-      `${ORIGIN}/pawns/cat/cat3.svg`,
-      ORIGIN,
-      (_url: string, i: RequestInit) => {
-        init = i;
-        return reply("image/svg+xml")();
-      },
-    );
+    await inlinePawn(src, ORIGIN, (_url: string, i: RequestInit) => {
+      init = i;
+      return reply("image/svg+xml")();
+    });
     expect(init?.redirect).toBe("error");
   });
 });
@@ -203,85 +121,19 @@ describe("layers", () => {
   storyboard runs this Chrome on auntie; a box without it skips.
 */
 const CHROME = "/usr/bin/google-chrome";
-describe.skipIf(!existsSync(CHROME))("composeLayers in Chromium", () => {
-  const SVG =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>';
-
-  const withPage = async (
-    headers: Record<string, string>,
-    run: (
-      page: import("playwright").Page,
-      origin: string,
-      out: string,
-    ) => Promise<void>,
-  ) => {
-    const server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch: () => new Response(SVG, { headers }),
-    });
-    const browser = await chromium.launch({ executablePath: CHROME });
-    const dir = TEST_TMP.dir("pawn-layers-");
-    try {
-      const page = await browser.newPage({
-        viewport: { width: 30, height: 30 },
-      });
-      await page.setContent("<title>clean</title>");
-      await run(page, `http://127.0.0.1:${server.port}`, join(dir, "out.png"));
-      expect(await page.title()).not.toBe("pwn");
-    } finally {
-      await browser.close();
-      void server.stop(true);
-      rmSync(dir, { recursive: true, force: true });
-    }
-  };
-
-  test("a hostile Content-Type stops the render; no script runs", async () => {
-    await withPage({ "content-type": INJECTION }, async (page, origin, out) => {
-      expect(
-        await errorOf(
-          composeLayers(
-            page,
-            [{ src: `${origin}/pawns/cat/x.svg`, filter: "none" }],
-            out,
-            {
-              origin,
-              size: 30,
-            },
-          ),
-        ),
-      ).toContain("its type is not");
-      expect(existsSync(out)).toBe(false);
-    });
-  }, 30000);
-
-  test("a hostile filter is a style value, not markup", async () => {
-    await withPage(
-      { "content-type": "image/svg+xml" },
-      async (page, origin, out) => {
-        await composeLayers(
-          page,
-          [{ src: `${origin}/pawns/cat/x.svg`, filter: INJECTION }],
-          out,
-          { origin, size: 30 },
-        );
-        expect(existsSync(out)).toBe(true);
-        expect(await page.locator("img").count()).toBe(1);
-        expect(await page.locator("img[onerror]").count()).toBe(0);
-      },
-    );
-  }, 30000);
-
-  test("the compose page makes no request: a filter's url() is aborted", async () => {
-    let hits = 0;
+describe.skipIf(!existsSync(CHROME))("composePawn in Chromium", () => {
+  /** Compose a pawn from a server that answers with `type`. */
+  const compose = async (type: string) => {
+    const requests: string[] = [];
     const server = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
       fetch: (req) => {
-        if (new URL(req.url).pathname !== "/pawns/cat/x.svg") hits += 1;
-        return new Response(SVG, {
-          headers: { "content-type": "image/svg+xml" },
-        });
+        requests.push(new URL(req.url).pathname);
+        return new Response(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>',
+          { headers: { "content-type": type } },
+        );
       },
     });
     const browser = await chromium.launch({ executablePath: CHROME });
@@ -291,24 +143,44 @@ describe.skipIf(!existsSync(CHROME))("composeLayers in Chromium", () => {
       const page = await newComposePage(browser, {
         viewport: { width: 30, height: 30 },
       });
-      await composeLayers(
-        page,
-        [
-          {
-            src: `${origin}/pawns/cat/x.svg`,
-            filter: `url(${origin}/leak.svg#f)`,
-          },
-        ],
-        join(dir, "out.png"),
-        { origin, size: 30 },
+      const out = join(dir, "out.png");
+      const error = await errorOf(
+        composePawn(page, `${origin}/pawns/cat-red.svg`, out, {
+          origin,
+          size: 30,
+        }),
       );
-      await page.waitForTimeout(300);
-      expect(hits).toBe(0);
+      // The network is off on this page, whatever asks for it.
+      await page.evaluate(
+        (url) => fetch(url).catch(() => undefined),
+        `${origin}/leak`,
+      );
+      return {
+        error,
+        requests,
+        made: existsSync(out),
+        title: await page.title(),
+      };
     } finally {
       await browser.close();
       void server.stop(true);
       rmSync(dir, { recursive: true, force: true });
     }
+  };
+
+  test("draws the pawn, and its page makes no request", async () => {
+    expect(await compose("image/svg+xml")).toEqual({
+      error: null,
+      requests: ["/pawns/cat-red.svg"],
+      made: true,
+      title: "",
+    });
+  }, 30000);
+
+  test("a hostile Content-Type stops the render; no script runs", async () => {
+    const run = await compose(INJECTION);
+    expect(run.error).toContain("its type is not");
+    expect(run).toMatchObject({ made: false, title: "" });
   }, 30000);
 });
 

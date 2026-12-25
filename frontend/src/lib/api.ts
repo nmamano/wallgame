@@ -47,7 +47,6 @@ import type {
 import type { BotGameSetup } from "@/lib/bot-offers";
 import { refetchWhileBotsAway } from "@/lib/bots-availability";
 import type {
-  PawnSkinType,
   SettingsResponse,
   SuccessResponse,
   UpdateDisplayNameResponse,
@@ -114,11 +113,6 @@ export const settingsMutations = {
   updatePawnColor: (pawnColor: string) =>
     handleResponse<SuccessResponse>(
       api.settings["pawn-color"].$put({ json: { pawnColor } }),
-    ),
-
-  updatePawn: (pawnType: PawnSkinType, pawnShape: string) =>
-    handleResponse<SuccessResponse>(
-      api.settings.pawn.$put({ json: { pawnType, pawnShape } }),
     ),
 
   updateTimeControl: (

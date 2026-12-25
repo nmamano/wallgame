@@ -33,10 +33,12 @@ import { basename, join } from "node:path";
  * The format version. A cache of an older version is refused, with the
  * reason when one is known (OLD_VERSIONS).
  */
-const VERSION = 2;
+const VERSION = 3;
 const OLD_VERSIONS = {
   // 2026-10-26: version 1 holds no walls on the boards after a walls-only move.
   1: "written before the walls-only fix",
+  // 2026-12-25: version 2 shows the pawn stickers that the site no longer has.
+  2: "written with the old pawn stickers",
 };
 const sha256Of = (file) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -60,7 +62,7 @@ const sha256Of = (file) =>
  *   },
  *   pawnSpots: Map<number, unknown>,
  *   wallSpots: Map<number, unknown>,
- *   pawnArt?: { type: string, layers: { src: string, filter: string }[] }[] | null,
+ *   pawnArt?: { type: string, color: string, src: string }[] | null,
  * }} Capture
  */
 
@@ -71,6 +73,8 @@ const sha256Of = (file) =>
  * file with no spacing, and its test holds the two together (VR1, review 81).
  */
 export const PAWN_ART_PROBE = '"pawnArt":[';
+/** The same for a capture of this format version: any other is refused. */
+export const VERSION_PROBE = `{"version":${VERSION},`;
 
 /**
  * Save a capture under `dir`, replacing any older one. The files are written
@@ -109,9 +113,9 @@ export function writeCaptureCache(dir, c) {
     },
     pawnSpots: [...c.pawnSpots],
     wallSpots: [...c.wallSpots],
-    // Data, not files: the layers' srcs are read again at render time.
+    // Data, not files: the pawns' srcs are read again at render time.
     // Optional: a cache from before 2026-10-29 has none (the renderer says
-    // so where a reactor needs it), so it stays version 2.
+    // so where a reactor needs it), so it is null there.
     pawnArt: c.pawnArt ?? null,
     files,
   };

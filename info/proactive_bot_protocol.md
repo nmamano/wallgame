@@ -113,10 +113,8 @@ Sent once immediately after opening the WebSocket.
       "officialToken": "secret_...", // Omit for non-official bots.
       "username": null, // null for public bots.
       "appearance": {
-        "color": "#ff6b6b",
-        "catStyle": "cat1",
-        "mouseStyle": "mouse1",
-        "homeStyle": "home1",
+        "color": "green",
+        "catStyle": "easy"
       },
       "variants": {
         "classic": {
@@ -155,10 +153,8 @@ Field descriptions:
   - `officialToken`: If set, the bot is official. The token is a secret known only to the server and game owner. Omit for non-official bots.
   - `username`: If set, this bot is only visible to the user with this username (case-insensitive). If `null`, the bot is public.
   - `appearance`: Optional style preferences. Invalid values are replaced with defaults server-side.
-    - `color`: Hex color for the bot's pawns.
-    - `catStyle`: a string that is the name of the cat style image file in the `public/pawns/cat` directory. Leave empty for the default cat style.
-    - `mouseStyle`: a string that is the name of the mouse style image file in the `public/pawns/mouse` directory. Leave empty for the default mouse style.
-    - `homeStyle`: a string that is the name of the home style image file in the `public/pawns/home` directory. Leave empty for the default home style.
+    - `color`: The player color of the bot's pawns: `red`, `blue`, `green`, `purple`, `pink`, `cyan`, `brown` or `gray`.
+    - `catStyle`: The coat of the bot's cat: `easy`, `normal`, `ruthless`, `superhuman` or `puzzle` (`BOT_COATS` in `shared/domain/pawn-styles.ts`). Leave it out for the plain cat. Any other value is the plain cat.
   - `variants`: Object mapping variant names to supported configurations.
     - `timeControls`: Array of supported time control presets (`"bullet"`, `"blitz"`, `"rapid"`).
     - `boardWidth` / `boardHeight`: Supported board dimension ranges (`min` and `max`).

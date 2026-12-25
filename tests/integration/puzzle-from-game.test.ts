@@ -147,7 +147,8 @@ describe("a stored game's position launched as a puzzle", () => {
         playerConfigType: "you",
         displayName: "Guest Wallaby",
         pawnColor: "green",
-        catSkin: "cat-guest.svg",
+        // The same sticker as the bot: a person gets no bot coat for it.
+        catSkin: "cat82.svg",
         outcomeRank: 2,
         outcomeReason: "capture",
       },
@@ -158,7 +159,7 @@ describe("a stored game's position launched as a puzzle", () => {
         playerConfigType: "bot",
         displayName: "Superhuman Bot",
         pawnColor: "pink",
-        catSkin: "cat-bot.svg",
+        catSkin: "cat82.svg",
         outcomeRank: 1,
         outcomeReason: "capture",
       },
@@ -195,13 +196,10 @@ describe("a stored game's position launched as a puzzle", () => {
     expect(getLiveGameSummary(body.gameId)).toBeNull();
     // The seats look as in the daily video: the human blue, the bot red, each
     // with its recorded pawns; not the request's or PuzzleBot's look.
-    expect(session.players.host.appearance).toMatchObject({
-      pawnColor: "blue",
-      catSkin: "cat-guest.svg",
-    });
-    expect(session.players.joiner.appearance).toMatchObject({
+    expect(session.players.host.appearance).toEqual({ pawnColor: "blue" });
+    expect(session.players.joiner.appearance).toEqual({
       pawnColor: "red",
-      catSkin: "cat-bot.svg",
+      botCoat: "superhuman",
     });
   });
 

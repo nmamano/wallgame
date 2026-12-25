@@ -1,54 +1,62 @@
-import { PAWN_FILES } from "./pawn-files.generated";
-
 /**
- * The pawn art a seat gets when its player chose none.
- *
- * Shared, not frontend-only, because tools outside the app draw the site's
- * pawns too (the daily video storyboard, scripts/game-video/storyboard.ts),
- * and they must draw the same default. The file names are under
- * frontend/public/pawns/<type>/.
+ * What a pawn on the site can look like. There is one drawing for each piece,
+ * and one more cat for each official bot; the colour is the player's. The files
+ * are frontend/public/pawns/<kind>-<colour>.svg (scripts/pawns/).
  */
 export type PawnStyleType = "dog" | "cat" | "mouse" | "elephant" | "home";
 
-export const DEFAULT_PAWN_STYLES: Record<PawnStyleType, string> = {
-  dog: "dog-puppy-03.svg",
-  cat: "cat3.svg",
-  mouse: "mouse20.svg",
-  elephant: "elephant-14.svg",
-  home: "home2.svg",
-};
+export const PAWN_TYPES = [
+  "cat",
+  "mouse",
+  "dog",
+  "elephant",
+  "home",
+] as const satisfies readonly PawnStyleType[];
 
-const PAWN_FOLDERS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
-  Object.entries(PAWN_FILES).map(([folder, files]) => [folder, new Set(files)]),
-);
-
-const PAWN_PATH = /^\/?pawns\/([a-z-]+)\/([^/]+)$/;
+/** The cats that only a bot can have. */
+export const BOT_COATS = [
+  "easy",
+  "normal",
+  "ruthless",
+  "superhuman",
+  "puzzle",
+] as const;
+export type BotCoat = (typeof BOT_COATS)[number];
 
 /**
- * The site path of the pawn file a skin names, or null if the skin names no
- * file the site ships.
- *
- * A skin is a filename in its type's folder ("cat3.svg", or "cat3" for
- * "cat3.svg") or a path to any pawn file ("/pawns/animal-cycle/cat.svg").
- * Any other value is not a skin: a player or a bot chooses it, every viewer's
- * browser loads it, and a URL or an /api path would make them all send a
- * request the player wants (board task 6a245eee).
+ * The coats of the official bots in the sticker files that their configs and
+ * their games before 2027 name. Read it for a BOT only: a person could choose
+ * the same stickers.
  */
-export const builtInPawnPath = (
-  skin: string,
-  type: PawnStyleType,
-): string | null => {
-  const path = PAWN_PATH.exec(skin);
-  const [folder, file] = path
-    ? [path[1], path[2]]
-    : [type, skin.includes(".") ? skin : `${skin}.svg`];
-  return PAWN_FOLDERS.get(folder)?.has(file)
-    ? `/pawns/${folder}/${file}`
-    : null;
+const COAT_OF_OLD_STICKER: ReadonlyMap<string, BotCoat> = new Map([
+  ["cat9.svg", "easy"],
+  ["cat59.svg", "normal"],
+  ["cat69.svg", "ruthless"],
+  ["cat82.svg", "superhuman"],
+  ["cat293.svg", "puzzle"],
+]);
+
+/**
+ * The coat that a bot's stored or configured cat style names, or undefined for
+ * the plain cat. The style is free text from outside, so any other value is
+ * the plain cat too: it never becomes a path or a URL.
+ */
+export const botCoatOf = (
+  catStyle: string | null | undefined,
+): BotCoat | undefined => {
+  const style = catStyle?.trim();
+  if (!style) return undefined;
+  return (
+    BOT_COATS.find((coat) => coat === style) ?? COAT_OF_OLD_STICKER.get(style)
+  );
 };
 
-/** Whether a skin is "default" or names a pawn file the site ships. */
-export const isBuiltInPawnStyle = (
-  skin: string,
-  type: PawnStyleType,
-): boolean => skin === "default" || builtInPawnPath(skin, type) !== null;
+/** What picks a pawn's drawing: the piece, and for a cat a bot's coat. */
+export interface PawnLook {
+  type: PawnStyleType;
+  coat?: BotCoat;
+}
+
+/** The drawing's file in frontend/public/pawns/. */
+export const pawnFileName = ({ type, coat }: PawnLook, color: string): string =>
+  `${type === "cat" && coat ? `cat-${coat}` : type}-${color}.svg`;
