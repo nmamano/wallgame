@@ -24,10 +24,9 @@
  * One move's hand (planHand): its walls and grips in the order they go
  * down, the edge its arm points to, the edges it comes from and leaves to,
  * the bows of its way in, between two walls and out, in cells, its turn in
- * degrees, when
- * it starts, sets
- * each wall and is gone, and the largest share of a pawn it covers as a
- * wall goes down, of a named pawn on its way, and of any pawn on its way.
+ * degrees, when it starts, sets each wall and is gone, and the largest
+ * share of a pawn it covers as a wall goes down, of a named pawn on its
+ * way, and of any pawn on its way (on the video's frames).
  * @typedef {{
  *   lines: WallLine[], grips: Point[],
  *   swapped: boolean, side: Side, enter: Side, leave: Side, bows: number[],
@@ -56,7 +55,8 @@ export const SITE_WALL_RGB = {
 /** A share of a pawn's box this small is its empty edge, not the pawn. */
 export const HAND_PAWN_SLIVER = 0.06;
 
-const FRAME = 1 / 30;
+const FPS = 30;
+const FRAME = 1 / FPS;
 /** Seconds an open hand rests on a wall it has just set. */
 const LET_GO = 2 * FRAME;
 /** When the first of two walls is down: this share of the way in is left. */
@@ -297,7 +297,10 @@ const wayOut = (grip, side, pitch, [x0, y0, x1, y1]) =>
  * The share of a pawn's box ({ x, y: its centre, w, h }) under a hand whose
  * fingertips are at `x`, `y`, or under the wall `held` in it.
  */
-const covers = ({ turn, mirror, held, open, lift, pitch, ...at }, pawn) => {
+export const covers = (
+  { turn, mirror, held, open, lift, pitch, ...at },
+  pawn,
+) => {
   const far = Math.hypot((pawn.x - at.x) / pitch.x, (pawn.y - at.y) / pitch.y);
   if (far > REACH) return 0;
   const grow = growOf(lift);
@@ -378,8 +381,10 @@ export function planHand({
   /** The part of the way of `h` in [from, to): what it covers, its cost. */
   const part = (h, from, to, pawns, extra) => {
     const spots = [];
-    for (let t = from; t < to - 1e-6; t += FRAME) {
-      const at = handAt(h, t);
+    // Only the video's own frames: with two walls, the start and the first
+    // set lie between two frames, and the hand goes far in one.
+    for (let n = Math.ceil(from * FPS - 1e-6); n / FPS < to - 1e-6; n += 1) {
+      const at = handAt(h, n / FPS);
       if (at) spots.push({ ...at, pitch });
     }
     const wayShare = worst(spots, pawns);

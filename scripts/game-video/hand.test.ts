@@ -4,6 +4,7 @@ import {
   HAND_OUT,
   HAND_PAWN_SLIVER,
   OUTER,
+  covers,
   handAt,
   handRoom,
   outlineOf,
@@ -204,6 +205,28 @@ describe("a hand sets the walls (C110)", () => {
     const tip = (open: number) =>
       Math.min(...outlineOf(open).map(({ to: [, v], reach }) => v - reach));
     expect(tip(1)).toBeLessThan(tip(0) - 0.1);
+  });
+
+  test("on no frame does it cover more of a pawn than the plan says", () => {
+    // With two walls its start and the first set lie between two frames. On
+    // these boards a plan made between the frames called a way free that
+    // covers 0.22 to 0.56 of a pawn (VR1 236 F1).
+    for (const [size, walls, pawns] of [
+      [6, ["^b5", "^f3"], ["d3", "d6", "c6", "a4"]],
+      [6, [">d2", ">a6"], ["e5", "f1", "b4", "d5"]],
+      [8, [">a7", ">f1"], ["g4", "b2", "e5", "g7"]],
+      [8, [">f1", "^g7"], ["e1", "g5", "c1", "d5"]],
+    ] as const) {
+      const b = board(size);
+      const h = plan(size, [...walls], [...pawns]);
+      const most = Math.max(
+        ...frames(h).flatMap((at) =>
+          pawns.map((p) => covers({ ...at, pitch: b.pitch }, b.pawn(p))),
+        ),
+      );
+      expect(most).toBeLessThanOrEqual(h.wayShare + 1e-9);
+      expect(h.wayShare).toBeLessThanOrEqual(HAND_PAWN_SLIVER);
+    }
   });
 
   test("the shortest hand still sets both walls, in order", () => {
