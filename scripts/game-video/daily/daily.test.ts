@@ -2879,7 +2879,11 @@ const answering = async (base: string) => {
   }
 };
 
-/** The app's server.mjs in a child process, with `renderer` as its 4090 step. */
+/**
+ * The app's server.mjs in a child process, with `renderer` as its 4090 step.
+ * A test of it starts many processes one after the other: some seconds on an
+ * idle machine, over 30 s on a loaded one, so each gets 90 s.
+ */
 const serve = async (dir: string, renderer: string): Promise<string> => {
   const port = await freePort();
   const child = Bun.spawn(
@@ -3177,7 +3181,7 @@ test("a render reads the game's capture when the 4090 has one: no view", async (
   expect(it.render?.error).toBe(
     "the render step gave a quick look (RESULT.draft), not the item's video",
   );
-}, 30_000);
+}, 90_000);
 
 test("a live render that stops before the 4090 starts it opened no page: its view is taken back", async () => {
   const dir = tempDir();
@@ -3196,7 +3200,7 @@ test("a live render that stops before the 4090 starts it opened no page: its vie
   ({ it } = await renderAndWait(base, id));
   expect(stage(it)).toBe("rendered");
   expect(viewsToday(dir)).toEqual({ TESTGAME1: 1 });
-}, 30_000);
+}, 90_000);
 
 test("a narrated render's lines reach the item (render.narration), which marks it narrated for the AI labels; an unnarrated one is not", async () => {
   const dir = tempDir();
@@ -3230,7 +3234,7 @@ test("a narrated render's lines reach the item (render.narration), which marks i
   expect(stage(it)).toBe("rendered");
   expect(it.render?.narration).toBeNull();
   expect(isNarrated(it)).toBe(false);
-}, 30_000);
+}, 90_000);
 
 test("a list that needs the pawn art is stored; its render captures live only while the capture has none", async () => {
   const dir = tempDir();
@@ -3314,7 +3318,7 @@ test("a list that needs the pawn art is stored; its render captures live only wh
   ({ it } = await renderAndWait(base, id));
   expect(it.render?.fromCache).toBe(true);
   expect(viewsToday(dir)).toEqual({ TESTGAME1: 2 });
-}, 30_000);
+}, 90_000);
 
 test("one dry-run cycle: pick, direct, render, check, copy, review, post, log", async () => {
   const dir = tempDir();
@@ -3908,7 +3912,7 @@ test("one dry-run cycle: pick, direct, render, check, copy, review, post, log", 
   await directOver(base, fourth, { gameId: "TESTGAME4" });
   wrong = await renderWith(one("elevator-jazz"));
   expect(wrong.render?.error).toMatch(/music elevator-jazz/);
-}, 30_000);
+}, 90_000);
 
 // 30 s as the other render tests here: two renders, each a real child
 // process that encodes a video (about 1 s each on auntie-2, 2026-11-05).
@@ -3977,7 +3981,7 @@ test("two music cues: direct takes them, and the render must play both from thei
   } finally {
     cleared.forEach((t, i) => (t.license = licenses[i]));
   }
-}, 30_000);
+}, 90_000);
 
 test('no music ("music": []): direct takes it, and the render stores no cues, not null', async () => {
   const dir = tempDir();
@@ -4186,7 +4190,7 @@ test("a carry-over: a new item with the game of one that was dropped", async () 
   expect(crew(base, "pick", "--from", "v-2026-01-01-9").err).toContain(
     "there is no item v-2026-01-01-9",
   );
-}, 30_000);
+}, 90_000);
 
 /**
  * A stand-in for render-4090.mjs --has-capture, --plies and --draft (also
@@ -4435,7 +4439,7 @@ test("a preview: a few plies from the capture, and the item does not change", as
   const lost = await finished({ plies: "20..23" });
   expect(lost.state).toBe("failed");
   expect(lost.error).toContain("the preview step failed: ENOENT");
-}, 30_000);
+}, 90_000);
 
 test("the lint: every fault at once, and a list that cannot render is never stored", async () => {
   const dir = tempDir();
@@ -4600,7 +4604,7 @@ test("the lint: every fault at once, and a list that cannot render is never stor
   expect(JSON.stringify(await fetchItem(base, id))).toContain(
     "NOT LINTED (direct --no-lint)",
   );
-}, 30_000);
+}, 90_000);
 
 test("a capture-only job: one counted view, the full lint, no video (Wall Game PM, 2026-11-17)", async () => {
   const dir = tempDir();
@@ -4729,7 +4733,7 @@ test("a capture-only job: one counted view, the full lint, no video (Wall Game P
     "the 4090 had the game's capture already: no live capture, no view",
   );
   expect(args()).not.toContain("--capture");
-}, 30_000);
+}, 90_000);
 
 test("the 4090's budget: jobs wait on WAIT, then run two at a time", async () => {
   const dir = tempDir();
@@ -4804,7 +4808,7 @@ test("the 4090's budget: jobs wait on WAIT, then run two at a time", async () =>
   expect(jobs[2].start).toBeGreaterThanOrEqual(
     Math.min(jobs[0].end, jobs[1].end),
   );
-}, 30_000);
+}, 90_000);
 
 test("a quick look: the whole list or a few plies at 15 fps, never the item's video", async () => {
   const dir = tempDir();
@@ -4868,7 +4872,7 @@ test("a quick look: the whole list or a few plies at 15 fps, never the item's vi
   expect(out.out).toContain("quick look of the whole list: ");
   expect(out.out).toContain("A clean quick look is not a clean render.");
   expect((await fetchItem(base, id)).render).toBeNull();
-}, 30_000);
+}, 90_000);
 
 describe("phase 1, the script (SCRIPT.md)", () => {
   const item = {
@@ -5190,7 +5194,7 @@ describe("phase 1, the script (SCRIPT.md)", () => {
     const it = await fetchItem(base, id);
     expect(it.scriptReviews?.map((r) => r.verdict)).toEqual(["fail", "pass"]);
     expect(it.scriptReviews?.[1].script).toBe(draft);
-  }, 30_000);
+  }, 90_000);
 });
 
 test("crew: crop --cell reads the grid, the timeline and the video of one render", async () => {
@@ -5219,7 +5223,7 @@ test("crew: crop --cell reads the grid, the timeline and the video of one render
       "e7",
     ).err,
   ).toContain("--cell reads the grid of an item's render: --item ID only");
-}, 30_000);
+}, 90_000);
 
 test("the app forgets only finished lints: a queued one keeps its record", async () => {
   const dir = tempDir();
