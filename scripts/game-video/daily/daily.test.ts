@@ -4899,6 +4899,10 @@ describe("phase 1, the script (SCRIPT.md)", () => {
       timeline: { moves: [{ ply: 22, at: 10.04 }], events: [], sounds: [] },
       timesNote: "from the lint of this list",
       checklist: ["[ ] one", "[ ] two"],
+      recent: [
+        { id: "v-a", sounds: ["ooh-1"], pictures: ["wasted"], finish: "win-2" },
+        { id: "v-b", sounds: [], pictures: ["wasted"], finish: "win-1" },
+      ],
     });
     const lines = text.split("\n");
     expect(lines[0]).toBe(
@@ -4928,6 +4932,14 @@ describe("phase 1, the script (SCRIPT.md)", () => {
     expect(text).toContain(
       '30 | <label> | ~? | <sees> | trap + sting-1 | "NO EXIT" | <speaker> | steps red 12, blue 7',
     );
+    expect(text).toContain(
+      [
+        "WINDOW (the last 2 videos made: sounds; finish / pictures)",
+        "- v-a: ooh-1; finish win-2 / wasted",
+        "- v-b: none; finish win-1 / wasted",
+        "- OUT, sounds: none; pictures: wasted",
+      ].join("\n"),
+    );
     expect(text).toContain("- plies 0-20: 0.3 s a move, fast-forward");
     expect(text.split("CHECKLIST")[1].split("\n").slice(1)).toEqual([
       "[ ] one",
@@ -4944,6 +4956,7 @@ describe("phase 1, the script (SCRIPT.md)", () => {
       },
       timeline: null,
       timesNote: "no times",
+      recent: [],
       checklist: scriptChecklist(
         [
           "# Phase 1",
@@ -5028,6 +5041,26 @@ describe("phase 1, the script (SCRIPT.md)", () => {
         },
       }),
     );
+    // A posted video, which the state lists without its list: the window
+    // of the draft still has it.
+    writeFileSync(
+      join(dir, "daily", "items", "v-2026-10-20-1.json"),
+      JSON.stringify({
+        id: "v-2026-10-20-1",
+        state: "posted",
+        updatedAt: "2026-10-20T12:00:00Z",
+        render: { finishedAt: "2026-10-20T10:00:00Z" },
+        edl: {
+          doc: {
+            finishSound: "win-2",
+            events: [
+              { kind: "sound", sound: "ooh-1" },
+              { kind: "overlay", asset: "wasted" },
+            ],
+          },
+        },
+      }),
+    );
     const out = join(dir, "s.txt");
     const drafted = crew(
       base,
@@ -5044,6 +5077,7 @@ describe("phase 1, the script (SCRIPT.md)", () => {
     const draft = readFileSync(out, "utf8");
     expect(draft).toContain("Times: from the lint of this list");
     expect(draft).toContain("22 | <label> | ~12.5 | <sees> | zoom + fuahhh-1");
+    expect(draft).toContain("- v-2026-10-20-1: ooh-1; finish win-2 / wasted");
     expect(draft).toContain(
       '30 | <label> | ~18.0 | <sees> | trap + sting-1 | "NO EXIT"',
     );

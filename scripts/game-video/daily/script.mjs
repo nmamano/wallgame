@@ -8,6 +8,7 @@
  */
 import { dailySeatColors, edlSoundUses } from "../edl.mjs";
 import { raceWinner } from "./candidate.mjs";
+import { windowLines } from "./sounds.mjs";
 
 /** Each seat's colour in the video, by player order (dailySeatColors). */
 export const seatColors = (candidate) =>
@@ -189,11 +190,19 @@ export const scriptChecklist = (markdown) => {
  * event's (edl.mjs, the Game Semantics Worker's move label), else
  * "<label>". `checklist` is SCRIPT.md's (scriptChecklist), so the draft
  * never keeps a second copy. The director completes every "<...>" and "?"
- * before the review.
- * @param {{ item: object, edl: object | null, timeline: { moves: { ply: number, at: number }[], events?: object[], sounds?: object[] } | null, timesNote: string, checklist: string[] }} o
+ * before the review. `recent` is the last videos made (recentVideos), for
+ * the window of sounds and pictures that the director picks around.
+ * @param {{ item: object, edl: object | null, timeline: { moves: { ply: number, at: number }[], events?: object[], sounds?: object[] } | null, timesNote: string, checklist: string[], recent: import("./sounds.mjs").RecentVideo[] }} o
  * @returns {string}
  */
-export const scriptDraft = ({ item, edl, timeline, timesNote, checklist }) => {
+export const scriptDraft = ({
+  item,
+  edl,
+  timeline,
+  timesNote,
+  checklist,
+  recent,
+}) => {
   const c = item.candidate;
   const colors = seatColors(c);
   const seat = (p) => c.seats.find((s) => s.playerOrder === p);
@@ -259,6 +268,9 @@ export const scriptDraft = ({ item, edl, timeline, timesNote, checklist }) => {
         ]
       : []),
     `- ending bar (ply ${last}): ${bar ? quoted(bar.text) : "<ending line>"}. Pays off: <the hook>`,
+    "",
+    `WINDOW (the last ${recent.length} videos made: sounds; finish / pictures)`,
+    ...windowLines(recent).map((l) => `- ${l}`),
     "",
     "FACTS (the game record; plies 0-based)",
     ...c.facts.map((f) => `- ${f}`),

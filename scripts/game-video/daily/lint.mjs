@@ -79,7 +79,7 @@ export const lintReport = (rec) => {
       .map((f) => `  STOP ${lintLine(f)}`),
     ...lintRecapture(rec).map((l) => `  LIVE ${l}`),
     ...lintNotes(rec).map((l) => `  ${l}`),
-    // The app's own warnings (sounds.mjs soundRepeatNotes): direct puts
+    // The app's own warnings (sounds.mjs repeatedMemeNotes): direct puts
     // them in the list's summary too.
     ...(rec.warnings ?? []).map((w) => `  ${w}`),
     ...(counts

@@ -162,8 +162,8 @@ import {
   soundList,
   soundFile,
   soundUses,
-  recentVideoSounds,
-  soundRepeatNotes,
+  recentVideos,
+  repeatedMemeNotes,
   SOUNDS_PAGE,
 } from "./sounds.mjs";
 import { missingSkinFiles, skinRepeatNotes } from "./skins.mjs";
@@ -1997,15 +1997,15 @@ export const createDaily = ({
     const review = currentScriptReview(item);
     return review?.verdict === "pass" ? scriptText(review).script : null;
   };
-  /** What the list repeats of the last videos made: sounds, skins, voice. */
+  /** What the list repeats of the last videos: memes, skins, voice. */
   const repeatNotes = (item, edl) => {
-    const recent = recentVideoSounds(store.items(), item.id);
+    const recent = recentVideos(store.items(), item.id);
     // The last video made, for the skin pairs (skins.mjs, C96).
     const lastItem = recent[0]
       ? store.items().find((it) => it.id === recent[0].id)
       : null;
     return [
-      ...soundRepeatNotes(edl, recent),
+      ...repeatedMemeNotes(edl, recent),
       ...skinRepeatNotes(
         edl,
         lastItem?.edl ? { id: lastItem.id, edl: lastItem.edl.doc } : null,
@@ -2215,6 +2215,14 @@ export const createDaily = ({
     /** ?id=<item>: one item, whatever its state. */
     "GET /api/daily/item": (req, res, url) =>
       json(res, 200, itemOf(url.searchParams.get("id"))),
+
+    /**
+     * ?item=<item>: the last videos made (recentVideos), without the item,
+     * for the director's script. From the store: the state lists no list
+     * of a posted item.
+     */
+    "GET /api/daily/window": (req, res, url) =>
+      json(res, 200, recentVideos(store.items(), url.searchParams.get("item"))),
 
     /** Counts, the next slot and the last one (scheduler.mjs status). */
     "GET /api/review/status": (req, res) =>

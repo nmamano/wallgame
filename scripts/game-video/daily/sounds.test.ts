@@ -28,8 +28,9 @@ import {
   soundList,
   defaultSlots,
   MEME_DIR,
-  recentVideoSounds,
-  soundRepeatNotes,
+  recentVideos,
+  repeatedMemeNotes,
+  windowLines,
 } from "./sounds.mjs";
 import {
   claimRiskLines,
@@ -306,18 +307,18 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
   });
 
   test("the last 3 made, newest first: vetted, approved or posted, not the item itself", () => {
-    expect(recentVideoSounds(items, "v-5").map((r) => r.id)).toEqual([
+    expect(recentVideos(items, "v-5").map((r) => r.id)).toEqual([
       "v-3",
       "v-2",
       "v-1",
     ]);
-    expect(recentVideoSounds(items, "v-9").map((r) => r.id)).toEqual([
+    expect(recentVideos(items, "v-9").map((r) => r.id)).toEqual([
       "v-5",
       "v-3",
       "v-2",
     ]);
     // The linted item never counts, even vetted.
-    expect(recentVideoSounds(items, "v-3").map((r) => r.id)).toEqual([
+    expect(recentVideos(items, "v-3").map((r) => r.id)).toEqual([
       "v-5",
       "v-2",
       "v-1",
@@ -325,8 +326,8 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
   });
 
   test("a sound in 2 of the last 3 warns; laugh-2 or scared-1 warns in any of the last 2; the slots never", () => {
-    const recent = recentVideoSounds(items, "v-9");
-    const notes = soundRepeatNotes(
+    const recent = recentVideos(items, "v-9");
+    const notes = repeatedMemeNotes(
       list(["airhorn-1", "ooh-1", "trombone-1", "laugh-2"]),
       recent,
     );
@@ -334,14 +335,63 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
       "WARNING: airhorn-1 is also in 2 of the last 3 videos (v-5, v-2): Nil hears the repeat (C33); pick another sound",
     ]);
     // boom-3 in v-3 and v-2 (2 of the last 3).
-    expect(soundRepeatNotes(list(["boom-3"]), recent)[0]).toContain(
+    expect(repeatedMemeNotes(list(["boom-3"]), recent)[0]).toContain(
       "boom-3 is also in 2 of the last 3 videos (v-3, v-2)",
     );
     // laugh-2 only in v-1: older than the last 2, so no warning above;
     // with v-1 among the last 2, it warns.
-    const older = recentVideoSounds(items.slice(0, 2), "v-9");
-    expect(soundRepeatNotes(list(["laugh-2"]), older)).toEqual([
-      "WARNING: laugh-2 is an overused sound, and it is in 1 of the last 2 videos (v-1): Nil hears the repeat (C33); pick another sound",
+    const older = recentVideos(items.slice(0, 2), "v-9");
+    expect(repeatedMemeNotes(list(["laugh-2"]), older)).toEqual([
+      "WARNING: laugh-2 goes in at most 1 video of any 3 in a row, and it is in 1 of the last 2 (v-1): Nil hears the repeat (C33); pick another sound",
+    ]);
+  });
+
+  test("the pictures too: 2 of the last 3, or a one-in-three one in the last 2; the bars and the resign flag never", () => {
+    const shows = (
+      id: string,
+      hour: number,
+      assets: string[],
+      emoji: string,
+    ) => ({
+      ...made(id, `2026-12-20T${hour}:00:00Z`, []),
+      edl: {
+        doc: {
+          events: [
+            ...assets.map((asset) => ({ kind: "overlay", asset })),
+            { kind: "react", emoji },
+          ],
+        },
+      },
+    });
+    const bars = ["ending-caption", "capture-loading", "resign-flag"];
+    const recent = recentVideos(
+      [
+        shows("p-1", 10, ["wasted", "gs-squidward-bm", ...bars], "skull"),
+        shows("p-2", 11, ["wasted", ...bars], "eyes"),
+        shows("p-3", 12, ["reactor-shock", ...bars], "skull"),
+      ],
+      null,
+    );
+    const next = shows(
+      "p-4",
+      13,
+      ["wasted", "reactor-shock", "gs-squidward-bm", "gs-math", ...bars],
+      "skull",
+    ).edl.doc;
+    const said = repeatedMemeNotes(next, recent).map(
+      (n) => n.split(": take")[0],
+    );
+    expect(said).toEqual([
+      "WARNING: the picture wasted is also in 2 of the last 3 videos (p-2, p-1)",
+      "WARNING: the picture reactor-shock goes in at most 1 video of any 3 in a row, and it is in 1 of the last 2 (p-3)",
+      "WARNING: the picture skull emoji is also in 2 of the last 3 videos (p-3, p-1)",
+    ]);
+    // What the director reads before the script: the same rule.
+    expect(windowLines(recent)).toEqual([
+      "p-3: none; finish shotgun-2 / reactor-shock skull emoji",
+      "p-2: none; finish shotgun-2 / wasted eyes emoji",
+      "p-1: none; finish shotgun-2 / wasted gs-squidward-bm skull emoji",
+      "OUT, sounds: none; pictures: reactor-shock skull emoji wasted",
     ]);
   });
 });

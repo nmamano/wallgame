@@ -67,7 +67,9 @@
  *                                  page. Prefer best, then ok; `direct`
  *                                  allows a disliked one and names it. A
  *                                  sound with a high claim risk is listed
- *                                  last, and `direct` refuses it
+ *                                  last, and `direct` refuses it. Then the
+ *                                  WINDOW: the sounds and pictures of the
+ *                                  last 3 videos made, and which are out
  *   direct --item ID --edl F [--claim-risk-ok K,K] [--no-lint]
  *          [--what "<one line>"]
  *                                  the director's edit decision list for the
@@ -401,6 +403,7 @@ import {
   vetChecks,
 } from "./script.mjs";
 import { timelineOf } from "./strips.mjs";
+import { windowLines } from "./sounds.mjs";
 import { heldWords } from "./review-asks.mjs";
 import { pickMarksLine, pickMarksOf } from "./pick-marks.mjs";
 
@@ -729,6 +732,10 @@ const itemFlag = () =>
 /** One item, whatever its state. */
 const itemNamed = (id) =>
   app("GET", `/api/daily/item?id=${encodeURIComponent(id)}`);
+
+/** The last videos made, without the item `id` if given (recentVideos). */
+const recentWindow = (id) =>
+  app("GET", `/api/daily/window${id ? `?item=${encodeURIComponent(id)}` : ""}`);
 
 /**
  * The day's candidate report. The timer writes <day>.json, or <day>.skip with
@@ -1130,6 +1137,10 @@ const commands = {
       console.log(
         `${x.key} is the default on ${x.defaultFor}; name another with vsSound or finishSound in the list`,
       );
+    }
+    console.log("\nWINDOW (the last videos made: sounds; finish / pictures):");
+    for (const l of windowLines(await recentWindow())) {
+      console.log(`  ${l}`);
     }
   },
 
@@ -1802,6 +1813,7 @@ const commands = {
         timeline,
         timesNote,
         checklist: scriptChecklist(brief("SCRIPT.md")),
+        recent: await recentWindow(c.id),
       }) + "\n",
     );
     console.log(

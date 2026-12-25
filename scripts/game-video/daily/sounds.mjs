@@ -292,14 +292,29 @@ export const SOUNDS_PAGE = `<!doctype html>
  * Sound repeats across videos (Nil, CASES C33: "you reuse the same laugh
  * effect and the same 'oh no' a lot"; Wall Game Director, 2026-10-31). An
  * event's sound that is also in REPEAT_LIMIT of the last REPEAT_WINDOW
- * videos made, or an OVERUSED sound in any of the last OVERUSED_WINDOW, is
- * a warning in the lint and the list's summary, not a refusal. The two
- * slot sounds (VS, finish) are left out: the Director's rules pick them.
+ * videos made, or a ONE_IN_THREE sound in any of the last
+ * ONE_IN_THREE_WINDOW, is a warning in the lint and the list's summary, not
+ * a refusal. The two slot sounds (VS, finish) are left out: the Director's
+ * rules pick them. The same for the pictures (Wall Game Director,
+ * 2026-12-24, SCRIPT.md "Pictures vary ACROSS videos": reactor-shock was in
+ * 7 of the 10 posted).
  */
 export const REPEAT_WINDOW = 3;
 export const REPEAT_LIMIT = 2;
-export const OVERUSED_SOUNDS = ["laugh-2", "scared-1"];
-export const OVERUSED_WINDOW = 2;
+/** In at most 1 video of any 3 in a row: so in none of the last 2. */
+export const ONE_IN_THREE_WINDOW = 2;
+export const ONE_IN_THREE_SOUNDS = ["laugh-2", "scared-1", "squeak-1"];
+export const ONE_IN_THREE_PICTURES = ["reactor-shock", "gs-squidward-bm"];
+/**
+ * The overlays that are no picture of the rule: the two that every such
+ * moment has (the capture's loading bar, the ending bar), and the resign
+ * flag (a resigned game has no other card).
+ */
+export const UNCOUNTED_PICTURES = [
+  "capture-loading",
+  "ending-caption",
+  "resign-flag",
+];
 /** The states of a video that is made: approved and after. */
 const MADE_STATES = ["approved", "posting", "post-failed", "posted"];
 
@@ -307,6 +322,21 @@ const MADE_STATES = ["approved", "posting", "post-failed", "posted"];
 const eventSounds = (edl) => [
   ...new Set(
     edl.events.flatMap(eventSoundKeys).filter((key) => key !== "muted"),
+  ),
+];
+
+/**
+ * The pictures of a list's events, each once: the overlays' assets, and
+ * each react emoji by itself ("skull emoji").
+ */
+const eventPictures = (edl) => [
+  ...new Set(
+    edl.events.flatMap((ev) => {
+      if (ev.kind === "react") return [`${ev.emoji} emoji`];
+      return ev.kind === "overlay" && !UNCOUNTED_PICTURES.includes(ev.asset)
+        ? [ev.asset]
+        : [];
+    }),
   ),
 ];
 
@@ -323,13 +353,17 @@ export const videoMade = (it) =>
   (it.state === "finished" && currentVet(it)?.verdict === "pass");
 
 /**
- * The last REPEAT_WINDOW videos made (videoMade), newest render first, with
- * their event sounds; never the item itself.
- * @param {any[]} items store.items()
- * @param {string} exceptId the item being directed or linted
- * @returns {{ id: string, sounds: string[] }[]}
+ * @typedef {{ id: string, sounds: string[], pictures: string[], finish: string }} RecentVideo
  */
-export const recentVideoSounds = (items, exceptId) =>
+
+/**
+ * The last REPEAT_WINDOW videos made (videoMade), newest render first, with
+ * their event sounds, pictures and finish sound; never the item itself.
+ * @param {any[]} items store.items()
+ * @param {string | null} exceptId the item being directed or linted, if any
+ * @returns {RecentVideo[]}
+ */
+export const recentVideos = (items, exceptId) =>
   items
     .filter(
       (it) =>
@@ -337,30 +371,78 @@ export const recentVideoSounds = (items, exceptId) =>
     )
     .sort((a, b) => (a.render.finishedAt < b.render.finishedAt ? 1 : -1))
     .slice(0, REPEAT_WINDOW)
-    .map((it) => ({ id: it.id, sounds: eventSounds(it.edl.doc) }));
+    .map((it) => ({
+      id: it.id,
+      sounds: eventSounds(it.edl.doc),
+      pictures: eventPictures(it.edl.doc),
+      finish: it.edl.doc.finishSound ?? DEFAULT_SLOT_SOUNDS.finishSound,
+    }));
 
 /**
- * One warning for each event sound of the list that the last videos
- * repeat (recentVideoSounds, newest first).
- * @param {{ events: { sound?: string }[] }} edl
- * @param {{ id: string, sounds: string[] }[]} recent
+ * The window in words, for the director's script: each of the last videos
+ * with its sounds and pictures, then what 2 of them have (out), and the
+ * one-in-three ones that are still out.
+ * @param {RecentVideo[]} recent
  */
-export const soundRepeatNotes = (edl, recent) =>
-  eventSounds(edl).flatMap((key) => {
-    const inLast = recent.filter((r) => r.sounds.includes(key));
-    const ids = (list) => list.map((r) => r.id).join(", ");
-    if (inLast.length >= REPEAT_LIMIT) {
-      return [
-        `WARNING: ${key} is also in ${inLast.length} of the last ${recent.length} videos (${ids(inLast)}): Nil hears the repeat (C33); pick another sound`,
-      ];
-    }
-    const recentOverused = recent
-      .slice(0, OVERUSED_WINDOW)
-      .filter((r) => r.sounds.includes(key));
-    if (OVERUSED_SOUNDS.includes(key) && recentOverused.length > 0) {
-      return [
-        `WARNING: ${key} is an overused sound, and it is in ${recentOverused.length} of the last ${OVERUSED_WINDOW} videos (${ids(recentOverused)}): Nil hears the repeat (C33); pick another sound`,
-      ];
-    }
-    return [];
-  });
+export const windowLines = (recent) => {
+  const words = (list) => list.join(" ") || "none";
+  const out = (field, oneInThree) =>
+    words(
+      [...new Set(recent.flatMap((r) => r[field]))].filter(
+        (key) => repeatOf(key, recent, field, oneInThree) !== null,
+      ),
+    );
+  return [
+    ...recent.map(
+      (r) =>
+        `${r.id}: ${words(r.sounds)}; finish ${r.finish} / ${words(r.pictures)}`,
+    ),
+    `OUT, sounds: ${out("sounds", ONE_IN_THREE_SOUNDS)}; pictures: ${out("pictures", ONE_IN_THREE_PICTURES)}`,
+  ];
+};
+
+/**
+ * How `key` repeats the last videos, in words, or null when it does not.
+ * @param {string} key
+ * @param {RecentVideo[]} recent newest first
+ * @param {"sounds" | "pictures"} field
+ * @param {string[]} oneInThree the keys for at most 1 video of any 3
+ */
+const repeatOf = (key, recent, field, oneInThree) => {
+  const has = (r) => r[field].includes(key);
+  const ids = (list) => list.map((r) => r.id).join(", ");
+  const inLast = recent.filter(has);
+  if (inLast.length >= REPEAT_LIMIT) {
+    return `is also in ${inLast.length} of the last ${recent.length} videos (${ids(inLast)})`;
+  }
+  const inNewest = recent.slice(0, ONE_IN_THREE_WINDOW).filter(has);
+  if (oneInThree.includes(key) && inNewest.length > 0) {
+    return `goes in at most 1 video of any 3 in a row, and it is in ${inNewest.length} of the last ${ONE_IN_THREE_WINDOW} (${ids(inNewest)})`;
+  }
+  return null;
+};
+
+/**
+ * One warning for each event sound and each picture of the list that the
+ * last videos repeat (recentVideos, newest first).
+ * @param {{ events: any[] }} edl
+ * @param {RecentVideo[]} recent
+ */
+export const repeatedMemeNotes = (edl, recent) => [
+  ...eventSounds(edl).flatMap((key) => {
+    const how = repeatOf(key, recent, "sounds", ONE_IN_THREE_SOUNDS);
+    return how
+      ? [
+          `WARNING: ${key} ${how}: Nil hears the repeat (C33); pick another sound`,
+        ]
+      : [];
+  }),
+  ...eventPictures(edl).flatMap((key) => {
+    const how = repeatOf(key, recent, "pictures", ONE_IN_THREE_PICTURES);
+    return how
+      ? [
+          `WARNING: the picture ${key} ${how}: take ANOTHER picture that fits the move, never fewer memes (SCRIPT.md, "Pictures vary ACROSS videos"; a revise keeps what Nil saw and did not flag)`,
+        ]
+      : [];
+  }),
+];
