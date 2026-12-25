@@ -1,68 +1,71 @@
 # Phone apps: the plan
 
 One Capacitor 9 project around the same React frontend, with the web files in
-the app. Store rules: official pages, read 2026-12-25. Nothing is built yet.
+the app. iOS 17.4 or newer, Android 8 or newer. Store rules: official pages, read
+2026-12-25.
 
 ## 1. Sign-in
 
-**Choice: our server keeps the Kinde login, and the app gets our own session
-token.** The app's pages come from `capacitor://localhost` (iPhone) or
-`https://localhost` (Android), so our `SameSite=Lax` cookies never arrive.
+**Our server keeps the Kinde login, and the app gets our own session token.** The
+app's pages come from `capacitor://localhost` or `https://localhost`, so our
+`SameSite=Lax` cookies never arrive.
 
-1. The app makes a random verifier and opens
-   `/api/app/login?challenge=<its SHA-256>` in the system's sign-in sheet
-   (`ASWebAuthenticationSession`; a Custom Tab on Android). Google refuses
-   an embedded web view, and Apple calls a jump to the full browser "not
-   appropriate".
-2. Kinde returns to today's `/api/callback`. The app's login uses its own
-   cookie names, so a site login in the same browser stays as it is.
+1. The app makes a random verifier and opens `/api/app/login?challenge=<SHA-256>`
+   in the system's sign-in sheet (`ASWebAuthenticationSession`, Custom Tab).
+   Google refuses an embedded web view; Apple refuses a jump to the full browser.
+   Kinde is asked for a fresh login, so a second person on the phone does not get
+   the first one's account.
+2. Kinde returns to today's `/api/callback`. The login whose own `state` cookie
+   matches decides: site or app. No match is today's error. The app branch sets
+   no site cookie, and fails if it gets no user.
 3. The callback drops the Kinde tokens and sends a one-time code (60 s, bound to
-   the challenge) to `https://wallgame.io/app/auth`, a link that only our signed
-   app may open. Only test builds use a custom scheme: any Android app can claim
-   one.
-4. The app swaps code and verifier for a random session token, kept in Keychain
-   or Keystore. The server keeps its hash in a new table, `app_sessions` (90
-   days, renewed by use, ended by log-out or deletion).
+   the challenge) to `https://wallgame.io/app/auth`, which only our signed app may
+   open. **The production server never sends a code to a custom scheme**, because
+   any app can claim one. In a browser, that address is a bare page with an "Open
+   Wall Game" button: no analytics, no referrer, no cache.
+4. The app takes a code only for a login it started, and swaps code and verifier
+   for a session token in Keychain or Keystore. The server keeps the token's hash
+   in `app_sessions` (90 days, renewed by use, ended by log-out or deletion).
 
 | What changes | How |
 | --- | --- |
-| REST | One function answers "who is this": the `Authorization` header first, else the cookie. A request from an app origin never uses cookies. CORS for the two app origins only, without credentials. |
-| WebSockets | A page cannot set a header on a socket. The app asks for a ticket by REST (one use, 30 s) and adds it to the socket's address. The log hides it, as it hides `token` today. |
-| Origin check | The two app origins become a constant next to `https://wallgame.io`. `ws-origin.ts` refuses `capacitor://` today. |
-| Addresses | `siteOrigin()` replaces `window.location.origin` (9 places) and the `/` of the API client. On the site it returns what it returns today. |
-
-**Not chosen:** Kinde tokens in the app: a second Kinde client, token refresh in
-the app, and no way for us to end a session.
+| REST | One function answers "who is this": the `Authorization` header, else the cookie. From an app origin, cookies never count, on sockets too. CORS for the two app origins, without credentials. |
+| WebSockets | A ticket by REST (one use, 30 s) in the socket's address, hidden in every log. A bad ticket refuses the socket. |
+| Origin check | The app origins get their own check. `createWsOriginCheck` also guards log-out, so it stays as it is. |
+| Addresses | One `siteOrigin()` for the API, sockets, share links, log-in and log-out. On the site it returns what it returns today. |
+| Page policy | The app build gets our CSP as a meta tag. |
 
 **At Kinde:** no new callback address. Add "Sign in with Apple": we offer Google
-and email today, and neither lets a player hide the email address, which
-guideline 4.8 asks for. It needs the Apple developer account.
+and email, and neither lets a player hide the email address (guideline 4.8).
+Fallback: only the email login in the app.
 
 ## 2. Old apps against a new server
 
-**Choice: the app plays online only with the web build that the server runs.** A
-deploy waits until no game is in progress, so no game ever crosses two builds.
+**The app plays online only with the exact web build that the server runs.** A
+deploy ends or waits for every online game, so no game crosses two builds. Nobody
+has to judge if a change is compatible, and a rollback works too.
 
-- Every deploy publishes its web build as an app bundle with an id. Each app
-  request carries the id of the app's build. If they differ, the server answers
-  "update needed" before it reads the request.
-- The app loads the new files, checks their hash, and restarts its pages. It
-  asks at the start, on return to the front, and before a game. Code is about
-  2 MB before compression; drawings and sounds stay in the app. A build that
-  does not start is dropped for the one before it.
-- The bundle names the oldest app version it can run in. An older app shows
-  "please update" with a store link. Offline play never asks.
+- The app bundle is in the same image as the server. Its build id is made by the
+  build, and the answer that names it is never cached. Each app request carries
+  the app's id; if they differ, the server answers "update needed".
+- The app loads the new files (code only, about 2 MB before compression), checks
+  their hash and restarts its pages, but **never while a game is open**, also a
+  local one.
+- One try per build id. A build that does not start is remembered and not loaded
+  again; the app returns to the one before and shows a message.
+- The bundle names the oldest app version it can run in. We raise it only when the
+  new version is live in both stores. An older app shows "please update".
+- Without a match these still work: offline play, the update check, log-out and
+  account deletion.
 
-An exact match beats a hand-kept "compatible since" number: nobody judges each
-change, and a rollback works too. Tool: `@capgo/capacitor-updater` with our own
-server. Task 6 must prove it.
+Tool: `@capgo/capacitor-updater` with our own server. Task 2 proves it; if it
+fails, this choice changes.
 
-**Limit from Apple.** The license allows downloaded web code that keeps the app's
-purpose (3.3.1 B), but no "additional features" outside the App Store (3.3.1 C;
-guideline 2.5.2 is alike). So the update carries fixes and contract changes, and
-a new feature stays off in the app until the next store version: one list,
-feature and first app version. A reviewer can still object. Then the app loses
-the silent update and shows "please update" more often.
+**Limit from Apple.** The license allows downloaded web code (3.3.1 B), but no
+"additional features" outside the App Store (3.3.1 C, guideline 2.5.2). So an
+update carries fixes and contract changes, and a new feature stays off in the app
+until the next store version: one list, feature and first app version. If a
+reviewer still objects, the app shows "please update" instead.
 
 ## 3. More than a website (Apple 4.2)
 
@@ -70,10 +73,8 @@ the silent update and shows "please update" more often.
 phone, and the solo campaign, whose bots run in the page), haptics, the system
 share sheet, and links that open the app.
 
-**Can wait:** notifications ("opponent found", "your move"). They need push keys,
-a table of devices and a permission question. They come next if Apple refuses the
-first version under 4.2. A stronger offline bot also waits: today's only walk and
-place no walls.
+**Can wait:** notifications ("opponent found", "your move"), which come next if
+Apple refuses the first version, and a stronger offline bot.
 
 ## 4. Site work that comes first
 
@@ -81,30 +82,33 @@ place no walls.
 wants a web address for it.
 
 - The account, its login link, settings, ratings, votes and progress are deleted.
+  Backups lose them when they expire; the privacy page says after how long.
 - **Past games stay**: they are the opponent's too. The seat loses the account
-  link and the browser id, and its name becomes "Deleted player".
+  link and the browser id, and its name becomes "Deleted player", a name that
+  nobody can choose.
 - A game in progress is resigned. All app sessions end.
-- Kinde's user is deleted through its API, with a machine key for that one right.
-  A failed call is kept and tried again. Open: does Kinde also revoke the Apple
-  token, as Apple asks?
+- Kinde's user is deleted through its API, with a machine key for that right.
+- A marker of the deleted login stays until Kinde confirms and old tokens have
+  ended. While it stands, that login gets "deleted" and no new account. Without
+  it, a tab that is still open would make a new account at once.
 
 **Report and block** (Apple 1.2, Google's user content policy). We store no chat,
 so the server keeps the last 20 lines of a running game in memory, and a report
-saves them. A report can also name a player's name. Block hides a player's chat
-and lobby games, by account, or by browser id for a guest; that id is never sent
-to the other player. Google also wants the terms accepted before the first
-message: one line at the chat box. Somebody must read the reports.
+saves them for 90 days. A report can also be about a name. Block hides a player's
+chat and lobby games, by account, or by browser id for a guest; that id is never
+sent out. Google also wants the terms accepted before the first message. Somebody
+must read the reports.
 
-## 5. Links, screen, back button, privacy
+**Cheaper, for the first version: no chat in the app.** Then only names need a
+report. Apple also calls "random or anonymous chat" unwelcome, and our guests chat
+with strangers. This is my recommendation.
+
+## 5. Links and privacy
 
 - `/game/*` and `/puzzles/*` open the app through two files on our server. They
   need the Apple team id and the Android signing key.
-- Safe areas: `env(safe-area-inset-*)` in the page frame, only in the app build.
-- Android's back button goes back one page, leaves the app on the first page, and
-  asks first in a running game.
 - No Google Analytics in the app: the tag loads only on wallgame.io. The server
-  counts app games. The privacy page gets a part about the apps and the new
-  deletion rule; both stores get the same facts.
+  counts app games.
 
 ## 6. Rights check
 
@@ -113,26 +117,27 @@ files on an allow-list, so an undecided file cannot ship by accident.
 
 ## 7. Tasks, in order
 
-Each ships alone. A site visitor sees only 4 and 5.
+Store accounts for Apple and Google: start now, they have the longest wait. A
+personal Google account also needs 12 testers for 14 days. Each task ships alone.
+A site visitor sees only 5 and 6.
 
-1. First app that starts on both phones (branch only).
-2. `siteOrigin()` and one place for API and socket addresses.
-3. "Who is this" in one function; app sessions, tickets, CORS, origins.
-4. Account deletion.
-5. Report, block, terms line.
-6. App bundle per deploy, the exact-build check, "please update".
-7. Sign-in sheet in the app, on both phones.
-8. Offline start, haptics, share sheet, back button, safe areas.
-9. Link files and the store sign-in return. _Needs both store accounts._
-10. "Sign in with Apple" at Kinde. _Needs the Apple account._
-11. Store pages, privacy answers, test groups, review.
+1. First app that starts on both phones.
+2. Prove the updater on both phones: our server, changed files only, a bad build.
+3. One place for site, API and socket addresses.
+4. "Who is this" in one function; app sessions, tickets, CORS, app origins.
+5. Account deletion, with its text on the privacy page.
+6. Reports; block and terms too if the app has chat.
+7. App bundle per deploy, the exact-build check, "please update".
+8. Sign-in on both phones, against a test server; guest games move to a new
+   account, as on the site; no kept login after log-out.
+9. Offline start, haptics, share sheet, back button, safe areas, page policy.
+10. Link files and the production sign-in return. _Needs both store accounts._
+11. "Sign in with Apple" at Kinde: hidden email, token revoked at deletion.
+    _Needs the Apple account._
+12. The apps' part of the privacy page, store pages, test groups, review.
 
-## Sources
-
-[Apple guidelines](https://developer.apple.com/app-store/review/guidelines/) (of 2026-10-16) ·
-[Apple license](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) ·
-[Apple on deletion](https://developer.apple.com/support/offering-account-deletion-in-your-app/) ·
-[Google on deletion](https://support.google.com/googleplay/android-developer/answer/13327111) ·
-[Google on user content](https://support.google.com/googleplay/android-developer/answer/9876937) ·
-[Google on code updates](https://support.google.com/googleplay/android-developer/answer/9888379) ·
-[Android API 36](https://developer.android.com/google/play/requirements/target-sdk)
+Sources: [Apple guidelines](https://developer.apple.com/app-store/review/guidelines/)
+(of 2026-10-16), [Apple license](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/),
+[Apple on deletion](https://developer.apple.com/support/offering-account-deletion-in-your-app/),
+[Google on deletion](https://support.google.com/googleplay/android-developer/answer/13327111),
+[Google on user content](https://support.google.com/googleplay/android-developer/answer/9876937)
