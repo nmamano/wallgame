@@ -38,6 +38,7 @@ import { setupEphemeralDb, teardownEphemeralDb } from "../setup-db";
 import type { ServerMessage } from "../../shared/contracts/websocket-messages";
 import type { GameConfiguration } from "../../shared/domain/game-types";
 import { buildOrdinaryInitialState } from "../../shared/domain/game-configuration";
+import { openingMoveHoldSeconds } from "../../shared/domain/walks";
 import { buildStandardInitialState } from "../../shared/domain/standard-setup";
 import type {
   CustomBotServerMessage,
@@ -1585,8 +1586,13 @@ describe("custom bot WebSocket integration V3", () => {
             .select()
             .from(botMoveRefusalsTable)
             .where(eq(botMoveRefusalsTable.gameId, gameId));
+        // The opening move waits for the opening walks.
+        const deadline =
+          Date.now() +
+          openingMoveHoldSeconds(getSession(gameId).gameState) * 1000 +
+          2_000;
         let rows = await readRows();
-        for (let i = 0; i < 40 && rows.length === 0; i++) {
+        while (rows.length === 0 && Date.now() < deadline) {
           await sleep(50);
           rows = await readRows();
         }

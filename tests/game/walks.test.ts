@@ -5,7 +5,11 @@ import { buildStandardInitialState } from "../../shared/domain/standard-setup";
 import { buildClassicInitialState } from "../../shared/domain/classic-setup";
 import { buildAnimalCycleInitialState } from "../../shared/domain/animal-cycle-setup";
 import { pawnCell } from "../../shared/domain/pawns";
-import { playerWalks } from "../../shared/domain/walks";
+import {
+  openingWalks,
+  openingWalksSeconds,
+  playerWalks,
+} from "../../shared/domain/walks";
 import type {
   Cell,
   GameConfiguration,
@@ -180,5 +184,28 @@ describe("playerWalks", () => {
       throw new Error("the walls do not box in (7,7)");
     }
     expect(playerWalks(state).map((w) => w.playerId)).toEqual([2]);
+  });
+});
+
+describe("openingWalks", () => {
+  it("are both walks at the start position, the first mover's first", () => {
+    const state = stateFor("standard", buildStandardInitialState(8, 8));
+    expect(openingWalks(state).map((w) => w.playerId)).toEqual([1, 2]);
+    state.turn = 2;
+    expect(openingWalks(state).map((w) => w.playerId)).toEqual([2, 1]);
+  });
+
+  it("last a little over 3 seconds on 8x8, and are gone after a move", () => {
+    const state = stateFor("standard", buildStandardInitialState(8, 8));
+    // Two walks of 14 steps: 0.84 s each, 0.5 s between, 1 s to read.
+    expect(openingWalksSeconds(state)).toBeCloseTo(3.18);
+    const moved = state.applyGameAction({
+      kind: "move",
+      move: { actions: [] },
+      playerId: 1,
+      timestamp: 1,
+    });
+    expect(openingWalks(moved)).toEqual([]);
+    expect(openingWalksSeconds(moved)).toBe(0);
   });
 });

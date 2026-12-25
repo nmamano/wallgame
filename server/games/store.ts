@@ -202,6 +202,14 @@ export interface GameSession {
    */
   pendingRematchFrom?: PlayerId;
   /**
+   * The opening walks of a bot game that the bot opens: "playing" while the
+   * player's board shows them, "over" once they have ended. The bot's opening
+   * move waits for "over" (startOpeningWalks in game-socket.ts). Absent while
+   * no board has shown the start position yet; the first move clears it, so a
+   * takeback to the start position plays them again.
+   */
+  openingWalks?: "playing" | "over";
+  /**
    * Chat names for the spectators of this game, keyed by socket id.
    *
    * Seats carry their own name, so this covers the one kind of guest that has
@@ -1929,6 +1937,7 @@ const applyActionToSession = (
   const next = session.gameState.applyGameAction(action);
   session.gameState = next;
   session.updatedAt = Date.now();
+  if (next.moveCount !== 0) session.openingWalks = undefined;
   // Everything that reaches here is the game moving on, which is exactly what a
   // pending takeback offer does not survive: `move`, and the four that end the
   // game outright (`resign`, `timeout`, `draw`, and an accepted `takeback`).

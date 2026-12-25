@@ -52,6 +52,7 @@ import { persistThenBroadcastFinish } from "../games/finish-sequence";
 import { addLobbyConnection, removeLobbyConnection } from "./games";
 import type { PlayerId } from "../../shared/domain/game-types";
 import type { GameState } from "../../shared/domain/game-state";
+import { openingMoveHoldSeconds } from "../../shared/domain/walks";
 import type {
   InboundClientMessage,
   InboundActionRequestMessage,
@@ -319,13 +320,45 @@ const resignBotOnFailure = async (
 };
 
 /**
+ * The start position is on the player's board: if the bot opens, its move
+ * waits until the board has shown the opening walks to their end. The engine
+ * searches meanwhile; only the move is held (executeBotTurnV3).
+ *
+ * Called when a player connects and when a takeback is accepted. Only the
+ * first call at a start position counts, so a reconnect during the wait does
+ * not start it again. A rematch's engine can answer before the player
+ * connects: the move is then held until the connect starts the walks.
+ */
+const startOpeningWalks = (sessionId: string): void => {
+  const session = getSession(sessionId);
+  const { gameState } = session;
+  if (session.openingWalks !== undefined || gameState.moveCount !== 0) return;
+  const mover = [session.players.host, session.players.joiner].find(
+    (player) => player.playerId === gameState.turn,
+  );
+  if (!mover?.botCompositeId) return;
+
+  session.openingWalks = "playing";
+  setTimeout(
+    () => {
+      session.openingWalks = "over";
+      // A rebuild under way plays the bot's turn itself when it ends.
+      if (getResetPromise(sessionId)) return;
+      void executeBotTurnV3(sessionId);
+    },
+    openingMoveHoldSeconds(gameState) * 1000,
+  );
+};
+
+/**
  * V3: Execute bot's turn using BGS history.
  * The best move is already computed in the BGS history from the previous evaluation.
  * This function: 1) Gets best move from history, 2) Applies it to game, 3) Updates BGS.
  */
 const executeBotTurnV3 = async (sessionId: string): Promise<void> => {
   const session = getSession(sessionId);
-  if (session.gameState.status !== "playing") return;
+  // A host abort leaves the game state "playing".
+  if (session.gameState.status !== "playing" || session.cancelled) return;
 
   const activeTurn = session.gameState.turn;
 
@@ -337,6 +370,16 @@ const executeBotTurnV3 = async (sessionId: string): Promise<void> => {
 
   // Only proceed if active player is a bot
   if (!activePlayer.botCompositeId) return;
+
+  // The bot client is away: the engine could not follow the move, and the
+  // player would not be shown it. The reattach rebuild plays this turn.
+  if (isBotClientInGrace(activePlayer.botCompositeId)) return;
+
+  // The opening move waits for the opening walks; startOpeningWalks calls
+  // again when they are over.
+  if (session.gameState.moveCount === 0 && session.openingWalks !== "over") {
+    return;
+  }
 
   const bgsId = sessionId;
   const bgs = getBgs(bgsId);
@@ -576,6 +619,9 @@ export const resyncBgsFromHistory = (
    */
   trigger: ResyncTrigger,
 ): Promise<void> => {
+  // A takeback can put the start position back on the board.
+  if (trigger === "takeback") startOpeningWalks(sessionId);
+
   const running = rebuildOwners.get(sessionId);
   if (running) {
     running.pending = trigger;
@@ -3023,6 +3069,7 @@ export const registerGameSocketRoute = (app: Hono) => {
             sendWelcome(entry);
             sendStateOnce(entry);
             sendMatchStatus(sessionId);
+            startOpeningWalks(sessionId);
 
             // V3: Initialize BGS for bot games on first player connection
             void initializeBotGameOnStart(sessionId);

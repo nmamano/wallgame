@@ -1,8 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import type { Cell, PlayerId } from "../../../shared/domain/game-types";
-import type { PlayerWalk } from "../../../shared/domain/walks";
+import { openingWalkPlan, type PlayerWalk } from "../../../shared/domain/walks";
 import {
-  introWalkPlan,
   introWalkSeconds,
   walkAlphaAt,
   walkDisc,
@@ -64,7 +63,7 @@ export function WalkLayer({
     .map((w) => `${w.playerId}:${w.cells.map((c) => c.join(",")).join(" ")}`)
     .join("|");
   const plan = useMemo(
-    () => introWalkPlan(walks.map((w) => ({ points: w.cells }))),
+    () => openingWalkPlan(walks),
     // walksKey names the walks; the plan reads only their lengths.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [walksKey],

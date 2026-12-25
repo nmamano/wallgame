@@ -3,6 +3,11 @@ import type { GameState } from "./game-state";
 import { boardPawns, pawnCell } from "./pawns";
 import { cellEq } from "./game-utils";
 import { executableRulesFor, resolveRulePlayer } from "./variant-rules";
+import {
+  introWalkPlan,
+  introWalkSeconds,
+  type WalkTiming,
+} from "./walk-animation";
 
 /** One player's shortest walk: its hunter's cell first, its target's last. */
 export interface PlayerWalk {
@@ -56,3 +61,43 @@ export const playerWalks = (
     return best ? [{ playerId, cells: best }] : [];
   });
 };
+
+/**
+ * The opening walks: both players' walks while the game stands at its start
+ * position, the first mover's first, as in the videos' opening. None after a
+ * move.
+ */
+export const openingWalks = (
+  state: Pick<GameState, "grid" | "pawns" | "config" | "turn" | "moveCount">,
+): PlayerWalk[] =>
+  state.moveCount !== 0
+    ? []
+    : playerWalks(state).sort(
+        (a, b) =>
+          Number(b.playerId === state.turn) - Number(a.playerId === state.turn),
+      );
+
+/** When each opening walk plays (introWalkPlan). */
+export const openingWalkPlan = (walks: readonly PlayerWalk[]): WalkTiming[] =>
+  introWalkPlan(walks.map((w) => ({ points: w.cells })));
+
+/** How long the board shows the opening walks of this position. */
+export const openingWalksSeconds = (
+  state: Parameters<typeof openingWalks>[0],
+): number => introWalkSeconds(openingWalkPlan(openingWalks(state)));
+
+/**
+ * The time from a player's connect to the page's first picture of the board,
+ * when the walks start there. Measured in Chrome on 2026-12-25, a bot's move
+ * held for the walks alone came up to 0.18 s too early, up to 0.44 s with the
+ * CPU slowed 4 times, and up to 0.71 s with it slowed 6 times.
+ */
+export const BOARD_DRAW_ALLOWANCE_SECONDS = 0.8;
+
+/**
+ * How long the server holds a bot's opening move, from the player's connect
+ * (game-socket.ts startOpeningWalks), so that it does not cut the walks off.
+ */
+export const openingMoveHoldSeconds = (
+  state: Parameters<typeof openingWalks>[0],
+): number => openingWalksSeconds(state) + BOARD_DRAW_ALLOWANCE_SECONDS;

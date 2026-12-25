@@ -31,7 +31,7 @@ import {
 } from "../../../shared/domain/standard-notation";
 import type { MoveHistoryRow } from "@/components/move-list-panel";
 import { pawnId } from "../../../shared/domain/game-utils";
-import { playerWalks, type PlayerWalk } from "../../../shared/domain/walks";
+import { openingWalks, type PlayerWalk } from "../../../shared/domain/walks";
 import {
   isMovablePawnType,
   requirePawnCell,
@@ -2251,13 +2251,7 @@ export function useGamePageController(gameId: string) {
   // history.
   const boardWalks = useMemo<PlayerWalk[]>(() => {
     const walkSource = historyState ?? gameState;
-    if (walkSource?.moveCount !== 0) return [];
-    // The first mover's walk plays first, as in the videos' opening.
-    return playerWalks(walkSource).sort(
-      (a, b) =>
-        Number(b.playerId === walkSource.turn) -
-        Number(a.playerId === walkSource.turn),
-    );
+    return walkSource ? openingWalks(walkSource) : [];
   }, [gameState, historyState]);
   // A staged or premoved action already leaves the start position on the
   // board, so the walks hide while one is there. They stay the board's
