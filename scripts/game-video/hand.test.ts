@@ -207,6 +207,15 @@ describe("a hand sets the walls (C110)", () => {
     expect(tip(1)).toBeLessThan(tip(0) - 0.1);
   });
 
+  test("a hand that the board's edge would hide takes another side", () => {
+    // lab-2026-12-25-10 ply 32: the wall ^a1 between the cat on a2 and the
+    // mouse on a1. From the left only a fingertip showed.
+    const h = plan(6, ["^a1"], ["a2", "a1", "d2", "f1"]);
+    expect(h.side).toBe("right");
+    expect(h.pawnShare).toBeLessThanOrEqual(HAND_PAWN_SLIVER);
+    expect(h.wayShare).toBeLessThan(0.2);
+  });
+
   test("on no frame does it cover more of a pawn than the plan says", () => {
     // With two walls its start and the first set lie between two frames. On
     // these boards a plan made between the frames called a way free that

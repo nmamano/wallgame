@@ -345,8 +345,10 @@ export const covers = (
  * Its arm points to the edge where, in this order of weight: it covers no
  * pawn as a wall goes down, it does not cross a named pawn on its way, it
  * crosses no other pawn and the view does not cut it off (weighed against
- * each other: a crossing is worth a cut of 0.6 cell or more), it leans
- * little, and its way is short. For each arm, each part of its way (in,
+ * each other: a crossing is worth a cut of 0.6 cell or more, and past half
+ * a cell the cut counts more, as nobody sees that hand: lab-2026-12-25-10
+ * ply 32, one fingertip at the left edge), it leans little, and its way is
+ * short. For each arm, each part of its way (in,
  * between two walls, out; straight or bowed) is the one that is best by the
  * same order (Wall Game Director, 2026-12-25, the vet of v-2026-12-24-1: it
  * crossed 2 pawns).
@@ -451,6 +453,7 @@ export function planHand({
           score:
             over(pawnShare) * 1000 +
             cut * 20 +
+            Math.max(0, cut - 0.5) * 40 +
             Math.abs(lean) +
             (swapped ? 0.5 : 0),
         };
