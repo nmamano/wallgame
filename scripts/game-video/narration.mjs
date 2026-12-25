@@ -526,6 +526,59 @@ export const narrationFaults = ({
   return out;
 };
 
+/** A pause: no 20 ms step of it reaches this level. */
+const PAUSE_FLOOR_DBFS = -45;
+const PAUSE_STEP = 0.02;
+/** The least pause that a full stop inside a line makes, in seconds. */
+export const NARRATION_PAUSE_SECONDS = 0.2;
+
+/**
+ * The pauses inside a speech file (16-bit mono PCM, as narrate.mjs writes
+ * it), in seconds, longest first: not the quiet before its first sound or
+ * after its last.
+ * @param {Buffer} wav
+ * @returns {number[]}
+ */
+export const innerPauses = (wav) => {
+  const at = wav.indexOf("data", 12, "latin1") + 8;
+  const step = Math.round(wav.readUInt32LE(24) * PAUSE_STEP);
+  const quiet = [];
+  for (let i = at; i + 2 * step <= wav.length; i += 2 * step) {
+    let sum = 0;
+    for (let j = 0; j < step; j += 1) {
+      sum += (wav.readInt16LE(i + 2 * j) / 32768) ** 2;
+    }
+    quiet.push(sum / step < 10 ** (PAUSE_FLOOR_DBFS / 10));
+  }
+  const pauses = [];
+  let run = 0;
+  for (const q of quiet.slice(quiet.indexOf(false), quiet.lastIndexOf(false))) {
+    if (q) run += 1;
+    else {
+      if (run > 0) pauses.push(run * PAUSE_STEP);
+      run = 0;
+    }
+  }
+  if (run > 0) pauses.push(run * PAUSE_STEP);
+  return pauses.sort((a, b) => b - a);
+};
+
+/**
+ * The pause that is too short for the full stops inside a line, or null: a
+ * Phonon voice can say an extra syllable in it ("a staircase. dot. bro's
+ * cat": the vet of v-2026-12-25-1, 2026-12-25, its longest pause 0.08 s).
+ * Whisper on the whole line does not write that syllable. A good line can
+ * run on with no pause too, so this only warns.
+ * @param {string} text
+ * @param {number[]} pauses innerPauses of its speech file
+ */
+export const shortPause = (text, pauses) => {
+  const stops = (text.match(/[.!?]+(?=\s+\S)/g) ?? []).length;
+  if (stops === 0) return null;
+  const least = pauses[stops - 1] ?? 0;
+  return least < NARRATION_PAUSE_SECONDS - 1e-9 ? least : null;
+};
+
 /**
  * The spans where the rest of the mix plays NARRATION_DUCK_DB down, as
  * mix-loudness.mjs duckExpression takes them (its ramps are inside each

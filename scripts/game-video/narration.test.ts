@@ -5,6 +5,7 @@ import {
   NARRATION_DUCK_TAIL,
   PHONON_VOICES,
   beatOf,
+  innerPauses,
   narrationDucks,
   narrationFaults,
   narrationKey,
@@ -12,6 +13,7 @@ import {
   narrationRecord,
   phononJob,
   placeNarration,
+  shortPause,
   ttsJob,
 } from "./narration.mjs";
 import { mixGraph } from "./mix-loudness.mjs";
@@ -238,6 +240,61 @@ describe("beatOf", () => {
         { ...video, frames: frames.filter((f) => f.kind !== "puzzle-hold") },
       ),
     ).toBeNull();
+  });
+});
+
+describe("the pause at a full stop inside a line (vet of v-2026-12-25-1)", () => {
+  /** A 24 kHz speech file: [seconds, loud?] pieces. */
+  const wav = (pieces: [number, boolean][]) => {
+    const samples = pieces.flatMap(([seconds, loud]) =>
+      Array.from({ length: Math.round(seconds * 24000) }, (_, i) =>
+        loud ? Math.round(8000 * Math.sin(i / 10)) : 0,
+      ),
+    );
+    const b = Buffer.alloc(44 + 2 * samples.length);
+    b.write("RIFF", 0, "latin1");
+    b.write("WAVEfmt ", 8, "latin1");
+    b.writeUInt32LE(24000, 24);
+    b.write("data", 36, "latin1");
+    b.writeUInt32LE(2 * samples.length, 40);
+    samples.forEach((v, i) => b.writeInt16LE(v, 44 + 2 * i));
+    return b;
+  };
+  const line = "the bot builds a staircase. bro's cat just walks down it.";
+
+  test("an extra syllable splits the pause: too short", () => {
+    const pauses = innerPauses(
+      wav([
+        [0.4, false],
+        [1.4, true],
+        [0.08, false],
+        [0.14, true],
+        [0.1, false],
+        [1.2, true],
+        [0.4, false],
+      ]),
+    );
+    expect(pauses.map((p) => Number(p.toFixed(2)))).toEqual([0.1, 0.08]);
+    expect(shortPause(line, pauses)).toBeCloseTo(0.1, 9);
+  });
+
+  test("a clear pause, or no full stop inside the line, is no fault", () => {
+    const pauses = innerPauses(
+      wav([
+        [1.4, true],
+        [0.3, false],
+        [1.2, true],
+      ]),
+    );
+    expect(shortPause(line, pauses)).toBeNull();
+    expect(shortPause("one long line, with a comma.", [])).toBeNull();
+  });
+
+  test("each full stop needs its own pause", () => {
+    const three = "bro is blue. his cat hunts. first catch wins.";
+    expect(shortPause(three, [0.4, 0.3])).toBeNull();
+    expect(shortPause(three, [0.4, 0.06])).toBe(0.06);
+    expect(shortPause(three, [0.4])).toBe(0);
   });
 });
 

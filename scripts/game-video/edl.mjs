@@ -708,6 +708,8 @@ export const LINT_KINDS = {
   "narration-beat": "stops",
   "narration-end": "stops",
   "narration-overlap": "stops",
+  // narration.mjs shortPause: the voice may say an extra syllable.
+  "narration-pause": "warns",
   // A narration line's pawn ring (narration[i].pawn, C106): the pawn under
   // a card or the ending, gone from the board, on a cell with another, or
   // ringed while the camera is zoomed in.

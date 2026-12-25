@@ -222,11 +222,14 @@ import {
   NARRATION_DUCK_DB,
   NARRATION_DUCK_RAMP,
   NARRATION_GAIN_DB,
+  NARRATION_PAUSE_SECONDS,
   beatOf,
+  innerPauses,
   narrationDucks,
   narrationFaults,
   narrationRecord,
   placeNarration,
+  shortPause,
 } from "./narration.mjs";
 import { shownNames } from "./name-mask.mjs";
 import { siteMove } from "./site-move.mjs";
@@ -9759,6 +9762,21 @@ const renderStyle = async (styleName) => {
             : plyAt(line.start),
     })) {
       fault(f.kind, f.ply, f.message, Number(f.at.toFixed(2)));
+    }
+    // Only the Phonon voices (`narrator`) add a syllable at a full stop.
+    for (const l of EDL?.narrator ? narrationLines : []) {
+      if (l.missing) continue;
+      const pause = shortPause(
+        l.text,
+        innerPauses(readFileSync(speechFile(l.key))),
+      );
+      if (pause === null) continue;
+      fault(
+        "narration-pause",
+        typeof l.ply === "number" ? l.ply : null,
+        `narration line ${l.index + 1} ("${l.text}") has a pause of ${pause.toFixed(2)} s at a full stop (a clear one has ${NARRATION_PAUSE_SECONDS} s): the voice may say an extra syllable there; hear that part alone, and if it does, write a comma for the full stop`,
+        Number(l.start.toFixed(2)),
+      );
     }
   }
   /*
