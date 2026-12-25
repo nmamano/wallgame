@@ -1,0 +1,74 @@
+/**
+ * One whole two-player game on one phone, by touch, from the home page to the
+ * winner. The iOS test (ios-ui-test/LocalGameTest.swift) does the same steps.
+ *
+ * Without Random Start the board has no walls. Player 1's cat crosses it from
+ * a8 to player 2's mouse on h1, two steps a turn; player 2's cat only steps
+ * down and up. The second step ends a turn, so no button is needed.
+ */
+import type { Locator, Page } from "playwright";
+
+const PLAYER_1_CAT = ["a8", "b7", "c6", "d5", "e4", "f3", "g2", "h1"];
+const PLAYER_2_CAT = ["h8", "h6", "h8", "h6", "h8", "h6", "h8"];
+
+/** A cell's centre, from the board's own labels: "a" to "h" and "1" to "8". */
+const cellCentre = async (page: Page, cell: string) => {
+  const board = page.locator("[data-board-coordinate]");
+  const file = board.getByText(cell[0], { exact: true });
+  const rank = board.getByText(cell[1], { exact: true });
+  const [column, row] = await Promise.all(
+    [file, rank].map((label) => label.locator("..").boundingBox()),
+  );
+  if (!column || !row) throw new Error(`no cell ${cell} on the board`);
+  return { x: column.x + column.width / 2, y: row.y + row.height / 2 };
+};
+
+export const playLocalGame = async (
+  page: Page,
+  screenshot: (name: string) => Promise<unknown>,
+): Promise<void> => {
+  // Touches through Chrome's protocol: page.touchscreen needs a context that
+  // was made with touch, and an app's web view has its own.
+  const chrome = await page.context().newCDPSession(page);
+  const touch = async (at: { x: number; y: number }) => {
+    await chrome.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [at],
+    });
+    await chrome.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  };
+  const tap = async (element: Locator) => {
+    await element.scrollIntoViewIfNeeded();
+    const box = await element.boundingBox();
+    if (!box) throw new Error("the element to tap is not on the screen");
+    await touch({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  };
+
+  await page.getByText("Play vs AI").first().waitFor();
+  await screenshot("1-home");
+  await tap(page.getByText("Find Others"));
+  await tap(page.getByText("Play Locally"));
+  // The first switch is Random Start, the second one is Rated.
+  await tap(page.getByRole("switch").first());
+  await tap(page.getByText("Start game"));
+
+  await page.locator("[data-board-coordinate]").first().waitFor();
+  await screenshot("2-start");
+  for (let turn = 1; turn < PLAYER_1_CAT.length; turn++) {
+    for (const cat of [PLAYER_1_CAT, PLAYER_2_CAT]) {
+      if (turn >= cat.length) continue;
+      await touch(await cellCentre(page, cat[turn - 1]));
+      await touch(await cellCentre(page, cat[turn]));
+      await page.waitForTimeout(400);
+    }
+    if (turn === 3) await screenshot("3-middle");
+  }
+  await page
+    .getByText(/wins|won/i)
+    .first()
+    .waitFor();
+  await screenshot("4-end");
+};

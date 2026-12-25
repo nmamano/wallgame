@@ -123,7 +123,7 @@ export default tseslint.config(
       ...tseslint.configs.recommendedTypeChecked,
       ...tseslint.configs.stylisticTypeChecked,
     ],
-    files: ["scripts/**/*.{ts,mts}"],
+    files: ["scripts/**/*.{ts,mts}", "mobile/test/**/*.ts"],
     languageOptions: {
       // "latest", not 2020: several harnesses use top-level await, which the
       // 2020 parser rejects outright as a syntax error.

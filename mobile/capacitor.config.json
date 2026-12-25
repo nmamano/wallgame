@@ -1,0 +1,6 @@
+{
+  "appId": "io.wallgame.app",
+  "appName": "Wall Game",
+  "webDir": "../frontend/dist",
+  "backgroundColor": "#030819"
+}

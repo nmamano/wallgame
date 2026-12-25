@@ -1,0 +1,72 @@
+import XCTest
+
+/// One whole two-player game in the installed app, by touch, from the home
+/// page to the winner: the same steps as test/local-game.ts, which says why.
+final class LocalGameTest: XCTestCase {
+  private let app = XCUIApplication(bundleIdentifier: "io.wallgame.app")
+  private let player1Cat = ["a8", "b7", "c6", "d5", "e4", "f3", "g2", "h1"]
+  private let player2Cat = ["h8", "h6", "h8", "h6", "h8", "h6", "h8"]
+
+  override func setUp() {
+    continueAfterFailure = false
+  }
+
+  func testLocalGame() {
+    app.launch()
+    XCTAssertTrue(app.webViews.staticTexts["Play vs AI"].waitForExistence(timeout: 90))
+    screenshot("1-home")
+    tap("Find Others")
+    tap("Play Locally")
+    // The first switch is Random Start, the second one is Rated.
+    let randomStart = app.webViews.switches.firstMatch
+    XCTAssertTrue(randomStart.waitForExistence(timeout: 20))
+    randomStart.tap()
+    tap("Start game")
+
+    XCTAssertTrue(label("h").waitForExistence(timeout: 30))
+    screenshot("2-start")
+    for turn in 1..<player1Cat.count {
+      for cat in [player1Cat, player2Cat] where turn < cat.count {
+        tapCell(cat[turn - 1])
+        tapCell(cat[turn])
+        Thread.sleep(forTimeInterval: 0.4)
+      }
+      if turn == 3 { screenshot("3-middle") }
+    }
+    let won = app.webViews.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS 'won' OR label CONTAINS 'wins'")
+    ).firstMatch
+    XCTAssertTrue(won.waitForExistence(timeout: 15))
+    screenshot("4-end")
+  }
+
+  private func tap(_ text: String) {
+    let element = app.webViews.descendants(matching: .any)[text].firstMatch
+    XCTAssertTrue(element.waitForExistence(timeout: 20), "no \(text)")
+    element.tap()
+  }
+
+  private func label(_ text: String) -> XCUIElement {
+    app.webViews.staticTexts[text].firstMatch
+  }
+
+  /// The labels stand in the cells of the first column (at the top) and of the
+  /// last row (at the right), so a cell's centre is 0.36 of a step from them.
+  private func tapCell(_ cell: String) {
+    let file = String(cell.first!)
+    let rank = String(cell.last!)
+    let step = (label("h").frame.maxX - label("a").frame.maxX) / 7
+    let x = label(file).frame.maxX - 0.36 * step
+    let y = label(rank).frame.minY + 0.36 * step
+    let origin = app.coordinate(withNormalizedOffset: .zero)
+    let from = app.frame.origin
+    origin.withOffset(CGVector(dx: x - from.x, dy: y - from.y)).tap()
+  }
+
+  private func screenshot(_ name: String) {
+    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    attachment.name = "ios-\(name)"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}
