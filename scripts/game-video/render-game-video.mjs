@@ -3910,6 +3910,11 @@ const stepArrow = (s, way = null) =>
     head: way === null,
     ...(s.waiting && { cell: GRID.cellX }),
   });
+/**
+ * The page's own board pictures. What reads a cell's colour or cuts out a
+ * pawn reads these: the strong arrow (TURN_LOOK) can fill a cell's edge.
+ */
+const pageFrames = [...boardFrames];
 /** Each pawn's art as a file (TURN_BOARDS), by pawnKey. */
 const PAWN_FILES = new Map();
 /**
@@ -6899,7 +6904,7 @@ const renderStyle = async (styleName) => {
         : `capture picture on ${name}: inside the cell, the pounce covers ${tried.map((t) => `${t.why} to the ${side(t.mirrored)}`).join(", ")}`,
     );
     const boardUrl = (i) =>
-      `data:image/png;base64,${readFileSync(boardFrames[i]).toString("base64")}`;
+      `data:image/png;base64,${readFileSync(pageFrames[i]).toString("base64")}`;
     const colourAt = (url, x, y) =>
       stage.evaluate(
         ([u, b]) => window.__cellColour(u, b),
@@ -7535,7 +7540,7 @@ const renderStyle = async (styleName) => {
       await stage.evaluate(
         ([url, box]) => window.__cellColour(url, box),
         [
-          `data:image/png;base64,${readFileSync(boardFrames[ev.ply + 1]).toString("base64")}`,
+          `data:image/png;base64,${readFileSync(pageFrames[ev.ply + 1]).toString("base64")}`,
           {
             x0: at.x - GRID.cellX / 2,
             y0: at.y - GRID.cellX / 2,
