@@ -3873,7 +3873,6 @@ test("one dry-run cycle: pick, direct, render, check, copy, review, post, log", 
           ply,
           kind: "zoom",
           frame: ["e4"],
-          sound: "fuahhh-1",
         })),
       })
     ).status,

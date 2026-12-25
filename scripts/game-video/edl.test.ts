@@ -995,15 +995,29 @@ describe("variety", () => {
   // Nil, 2026-10-28: "the exclamation mark and sweat is overused. 3 times.
   // add a rule that variety is important."
   const scared = (ply: number) => ({ ply, kind: "scared", cell: "e7" });
-  test("a moment kind, or an overlay asset, at most twice", () => {
-    expect(validateEdl({ ...base, events: [scared(8), scared(11)] }).ok).toBe(
-      true,
-    );
-    expect(
-      validateEdl({ ...base, events: [scared(8), scared(11), scared(14)] })
-        .errors,
-    ).toEqual([
-      "scared is used 3 times (plies 8, 11, 14); at most 2 in a video: vary the moments",
+  // 2026-11-20 (C76): "don't use the same effect twice".
+  const errors = (events: object[], more: object = {}) =>
+    validateEdl({ ...base, ...more, events }).errors;
+  const sound = (ply: number, key: string) => ({
+    ply,
+    kind: "sound",
+    sound: key,
+  });
+
+  test("a moment kind, or an overlay asset, once", () => {
+    expect(validateEdl({ ...base, events: [scared(8)] }).ok).toBe(true);
+    expect(errors([scared(8), scared(11)])).toEqual([
+      "scared is used 2 times (ply 8, ply 11); at most 1 in a video: vary the moments",
+    ]);
+    // Every react emoji is one kind.
+    const react = (ply: number, emoji: string) => ({
+      ply,
+      kind: "react",
+      cell: "e7",
+      emoji,
+    });
+    expect(errors([react(3, "skull"), react(9, "eyes")])).toEqual([
+      "react is used 2 times (ply 3, ply 9); at most 1 in a video: vary the moments",
     ]);
     const toast = (ply: number) => ({
       ply,
@@ -1012,23 +1026,32 @@ describe("variety", () => {
       asset: "chat-toast",
       text: "gg",
     });
-    expect(
-      validateEdl({ ...base, events: [toast(3), toast(9), toast(15)] }).errors,
-    ).toEqual([
-      "the overlay chat-toast is used 3 times (plies 3, 9, 15); at most 2 in a video: vary the moments",
+    expect(errors([toast(3), toast(9)])).toEqual([
+      "the overlay chat-toast is used 2 times (ply 3, ply 9); at most 1 in a video: vary the moments",
     ]);
   });
 
-  test("zoom, path and sound are not counted", () => {
-    const zoom = (ply: number) => ({ ply, kind: "zoom", frame: ["e7"] });
-    const sound = (ply: number) => ({ ply, kind: "sound", sound: "boom-4" });
-    const path = (ply: number) => ({ ply, kind: "path", cell: "e7" });
+  test("a meme sound once, on any kind of event and in the slots", () => {
     expect(
-      validateEdl({
-        ...base,
-        events: [1, 5, 9].flatMap((p) => [zoom(p), path(p), sound(p)]),
-      }).ok,
-    ).toBe(true);
+      errors([{ ...scared(8), sound: "boom-4" }, sound(11, "boom-4")]),
+    ).toContain(
+      "the sound boom-4 is used 2 times (ply 8, ply 11); at most 1 in a video: vary the moments",
+    );
+    expect(
+      errors([sound(3, "violin-1")], { finishSound: "violin-1" }),
+    ).toContain(
+      "the sound violin-1 is used 2 times (ply 3, finishSound); at most 1 in a video: vary the moments",
+    );
+  });
+
+  test("zoom, path and sound are kinds that may come again", () => {
+    const zoom = (ply: number) => ({ ply, kind: "zoom", frame: ["e7"] });
+    const path = (ply: number) => ({ ply, kind: "path", cell: "e7" });
+    const plies = [1, 5, 9];
+    const keys = ["boom-4", "hit-1", "gulp-1"];
+    expect(
+      errors(plies.flatMap((p, i) => [zoom(p), path(p), sound(p, keys[i])])),
+    ).toBeUndefined();
   });
 });
 

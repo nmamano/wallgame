@@ -193,7 +193,8 @@
  *            normal speed).
  *   events   optional; the events of one ply play in list order, after the
  *            move lands. Variety: a moment kind (all but zoom, path and
- *            sound) and an overlay asset may each be used at most twice. `sound` is optional on every kind but "sound" and
+ *            sound), an overlay asset and a meme sound may each be used
+ *            once (C76). `sound` is optional on every kind but "sound" and
  *            lands as its event starts. `soundDelay` (optional, seconds,
  *            EDL_LIMITS.soundDelaySeconds; not on a knock) starts it that
  *            much later, the event's picture unchanged (Wall Game Director,
@@ -861,14 +862,15 @@ export const EDL_LIMITS = {
   musicCues: 3,
   /** Each different track gets a credit line in the head row; two fit. */
   musicTracks: 2,
-  /** The most uses of one moment kind, or of one overlay asset (VARIED). */
-  sameMoment: 2,
+  /** The most uses of one moment kind (VARIED), overlay asset or sound. */
+  sameMoment: 1,
 };
 
 /**
  * The moment kinds a video may use at most EDL_LIMITS.sameMoment times
  * (variety). Not zoom, path or sound: each can fit a save, an escape and
- * the capture (Wall Game Director, 2026-10-29).
+ * the capture (Wall Game Director, 2026-10-29); one sound file still plays
+ * once.
  */
 const VARIED = [
   "scared",
@@ -2029,24 +2031,30 @@ export const validateEdl = (raw) => {
     }
   }
 
-  // Variety (Nil, 2026-10-28: "the exclamation mark and sweat is
-  // overused. 3 times. add a rule that variety is important"): a moment
-  // kind, and an overlay asset, at most EDL_LIMITS.sameMoment times. A
-  // zoom, a path and a sound can each be right for a save, an escape and
-  // the capture, so they are not counted.
+  // Variety: a moment kind, an overlay asset and a meme sound, the slots'
+  // too, at most EDL_LIMITS.sameMoment times (Nil, 2026-11-20, C76: "don't
+  // use the same effect twice"; before that 2: Nil, 2026-10-28, "the
+  // exclamation mark and sweat is overused. 3 times. add a rule that
+  // variety is important"). A zoom and a path can each be right for a save,
+  // an escape and the capture, so they are not counted.
   const uses = new Map();
+  const use = (what, where) =>
+    uses.set(what, [...(uses.get(what) ?? []), where]);
   for (const e of filled) {
-    const what = VARIED.includes(e.kind)
-      ? e.kind
-      : e.kind === "overlay"
-        ? `the overlay ${e.asset}`
-        : null;
-    if (what) uses.set(what, [...(uses.get(what) ?? []), e.ply]);
+    const where = `ply ${e.ply}`;
+    if (VARIED.includes(e.kind)) use(e.kind, where);
+    if (e.kind === "overlay") use(`the overlay ${e.asset}`, where);
+    for (const key of eventSoundKeys(e)) {
+      if (key !== "muted") use(`the sound ${key}`, where);
+    }
   }
-  for (const [what, plies] of uses) {
-    if (plies.length > EDL_LIMITS.sameMoment) {
+  for (const [slot, key] of Object.entries(slots)) {
+    use(`the sound ${key}`, slot);
+  }
+  for (const [what, places] of uses) {
+    if (places.length > EDL_LIMITS.sameMoment) {
       fail(
-        `${what} is used ${plies.length} times (plies ${plies.join(", ")}); at most ${EDL_LIMITS.sameMoment} in a video: vary the moments`,
+        `${what} is used ${places.length} times (${places.join(", ")}); at most ${EDL_LIMITS.sameMoment} in a video: vary the moments`,
       );
     }
   }
