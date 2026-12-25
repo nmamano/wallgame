@@ -2859,13 +2859,21 @@ const stubStatus = (dir: string) => {
   return path;
 };
 
-/** Wait for the app at `base` to answer. */
+/**
+ * Wait for the app at `base` to answer. A loaded machine can need many
+ * seconds to start it, so the wait is long, and it fails here, not at the
+ * test's first call.
+ */
 const answering = async (base: string) => {
-  for (let i = 0; i < 50; i++) {
+  const until = Date.now() + 25_000;
+  for (;;) {
     try {
       await fetch(`${base}/api/daily/state`);
       return;
-    } catch {
+    } catch (e) {
+      if (Date.now() > until) {
+        throw new Error(`the test app at ${base} never answered`, { cause: e });
+      }
       await Bun.sleep(100);
     }
   }
