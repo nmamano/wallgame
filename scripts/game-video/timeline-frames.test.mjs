@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   allocateFrameRanges,
+  frameAt,
   holdAfterClip,
   restAfterEvents,
 } from "./timeline-frames.mjs";
@@ -23,6 +24,31 @@ describe("video timeline frame allocation", () => {
     expect(ranges.every((range) => range.endFrame > range.startFrame)).toBe(
       true,
     );
+  });
+
+  test("an image cut into frames gives the next ones, on half frames, a frame each (v-2026-12-25-1, C111)", () => {
+    // As the renderer cuts it: 88.5 frames in pieces, then images of 1/30 s,
+    // each from one half frame to the next.
+    const edges = [0, ...Array.from({ length: 87 }, (_, i) => (i + 1) / 30)];
+    const cut = [...edges, 2.95].slice(1).map((end, i) => end - edges[i]);
+    const seconds = [...cut, ...Array(90).fill(1 / 30)];
+    const sum = seconds.reduce((all, s) => [...all, all.at(-1) + s], [0]);
+    // The sums miss the halves: with a plain round, two images share a frame.
+    const plain = sum.map((s) => Math.round(s * 30));
+    expect(plain.some((n, i) => i > 0 && n === plain[i - 1])).toBe(true);
+    const ranges = allocateFrameRanges(
+      seconds.map((s, i) => ({ kind: "move", ply: i, seconds: s, file: "x" })),
+      30,
+    );
+    expect(
+      ranges.slice(cut.length).map((r) => r.endFrame - r.startFrame),
+    ).toEqual(Array(90).fill(1));
+  });
+
+  test("a second goes to its nearest frame, a half and a hair under it go up", () => {
+    expect(
+      [92.4, 92.49999999999999, 92.5, 92.6].map((f) => frameAt(f / 30, 30)),
+    ).toEqual([92, 93, 93, 93]);
   });
 
   test("refuses a zero-duration output range", () => {

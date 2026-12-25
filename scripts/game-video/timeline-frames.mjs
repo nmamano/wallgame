@@ -1,4 +1,15 @@
 /**
+ * The video's frame at a second: the nearest one, and a half goes up. A pace
+ * of 0.55 s is 16.5 frames, so many images start on a half, and a sum of many
+ * parts of 1/30 s ends a hair under or over it: 92.49999999999999 is the same
+ * moment as 92.5. Everything that puts a second of the video on a frame uses
+ * this, or two of them can disagree by one frame.
+ * @param {number} seconds
+ * @param {number} fps
+ */
+export const frameAt = (seconds, fps) => Math.round(seconds * fps + 1e-6);
+
+/**
  * Convert timed timeline items to exact cumulative CFR frame ranges. With
  * `sample`, a draft at a lower rate than the timeline was made for: an item
  * that gets no frame is left out (it is never shot), not an error.
@@ -9,7 +20,7 @@ export function allocateFrameRanges(timeline, fps, { sample = false } = {}) {
   let seconds = 0;
   for (const [timelineIndex, item] of timeline.entries()) {
     seconds += item.seconds;
-    const targetEndFrame = Math.round(seconds * fps);
+    const targetEndFrame = frameAt(seconds, fps);
     if (targetEndFrame <= endFrame) {
       if (sample) continue;
       throw new Error(`timeline item ${timelineIndex} has zero frames`);
@@ -110,7 +121,7 @@ export function captionShowsAt({ images, text, landedAt }) {
  * copies it into the render record and builds the event strips on it.
  *
  * A move and an event start on a frame, so their seconds are snapped to the
- * frame allocateFrameRanges gives them: round(seconds * fps). A sound starts
+ * frame allocateFrameRanges gives them (frameAt). A sound starts
  * at its exact second in the mix, so it is only rounded.
  *
  * - moves: [{ ply, at }]: `at` is the first frame that shows the position
@@ -134,7 +145,7 @@ export function captionShowsAt({ images, text, landedAt }) {
  * }} input
  */
 export function videoTimeline({ moves, events, sounds, fps }) {
-  const onFrame = (t) => Number((Math.round(t * fps) / fps).toFixed(2));
+  const onFrame = (t) => Number((frameAt(t, fps) / fps).toFixed(2));
   return {
     moves: moves.map(({ ply, at }) => ({ ply, at: onFrame(at) })),
     events: [...events]

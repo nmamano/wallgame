@@ -280,6 +280,7 @@ import { boardSteps, loadPictures, paintBoard } from "./turn-boards.mjs";
 import {
   allocateFrameRanges,
   captionShowsAt,
+  frameAt,
   holdAfterClip,
   raceWaitsForFlash,
   restAfterEvents,
@@ -10729,14 +10730,14 @@ const renderStyle = async (styleName) => {
       );
       const edges = [from];
       if (mine.length > 0 || turn) {
-        const last = Math.round(to * FPS);
-        for (let n = Math.round(from * FPS) + 1; n < last; n += 1) {
+        const last = frameAt(to, FPS);
+        for (let n = frameAt(from, FPS) + 1; n < last; n += 1) {
           edges.push(n / FPS);
         }
       }
       edges.push(to);
       for (let k = 0; k + 1 < edges.length; k += 1) {
-        const t = Math.round(edges[k] * FPS) / FPS;
+        const t = frameAt(edges[k], FPS) / FPS;
         const list = mine.flatMap((h) => {
           const at = handAt(h, t);
           return at
@@ -10798,13 +10799,13 @@ const renderStyle = async (styleName) => {
       at = to;
       // The cut points inside this image, on the video's frames, each piece
       // at least one frame (allocateFrameRanges rounds the running time).
-      const first = Math.round(from * FPS);
-      const last = Math.round(to * FPS);
+      const first = frameAt(from, FPS);
+      const last = frameAt(to, FPS);
       const cuts = [
         ...new Set(
           pointerLines
             .flatMap((p) => [p.start, p.end])
-            .map((t) => Math.round(t * FPS))
+            .map((t) => frameAt(t, FPS))
             .filter((n) => n > first && n < last),
         ),
       ]
