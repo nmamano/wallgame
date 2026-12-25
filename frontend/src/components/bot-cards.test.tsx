@@ -7,6 +7,10 @@ import { colorFilterMap } from "@/lib/player-colors";
 import { BotCards } from "./bot-cards";
 import { OtherBotRows } from "./game-setup/other-bots";
 
+// The cats' paths start with it (lib/asset-url.ts). Vite puts it into the
+// build; Bun 1.5 has a default for it, but Bun 1.4, which CI runs, has none.
+process.env.BASE_URL ??= "/";
+
 const offer = (
   name: string,
   appearance: ListedBot["appearance"] = {},
