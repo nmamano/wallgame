@@ -3,13 +3,20 @@
  * replies only: there are no keys, and nothing here calls a platform.
  *
  * What must hold for each: the text posts exactly as approved; a secret is
- * never in a URL; the one public request comes after `beforeCommit`; and a
+ * never in a URL (but for the Threads refresh, and there no record keeps it);
+ * the one public request comes after `beforeCommit`; and a
  * failure is "not posted" only when the platform says so, else uncertain.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { dryRunTransport, errorText, NotPosted, sha256 } from "./transport.mjs";
+import {
+  dryRunTransport,
+  errorText,
+  liveTransport,
+  NotPosted,
+  sha256,
+} from "./transport.mjs";
 import {
   blueskyLength,
   findUrls,
@@ -43,6 +50,8 @@ import {
 } from "./post-threads.mjs";
 import { dryRunPublicUrl, r2PublicUrl, DRY_RUN_R2 } from "./public-url-r2.mjs";
 import { openTokenStore } from "./token-store.mjs";
+import { connectPage } from "./connect-page.mjs";
+import { openStore } from "./store.mjs";
 import {
   STORY_MAX_BYTES,
   instagramAuthCheck,
@@ -728,8 +737,14 @@ describe("Threads", () => {
       ).refreshed,
     ).toBe(true);
     expect(tokens.current()).toBe("NEW-1");
-    expect(transport.sent[0].headers?.authorization).toBe("Bearer SEED-TOKEN");
-    expectNoSecretInUrls(transport.sent, ["SEED-TOKEN"]);
+    // The token as the endpoint wants it: in the query, not in a header.
+    const REFRESH =
+      "https://graph.threads.com/refresh_access_token?grant_type=th_refresh_token&access_token=";
+    expect(transport.sent[0]).toMatchObject({
+      method: "GET",
+      url: `${REFRESH}SEED-TOKEN`,
+      headers: {},
+    });
     // Within a day: no request.
     await refreshThreadsToken({
       transport,
@@ -744,7 +759,7 @@ describe("Threads", () => {
       tokens,
       now: day("2026-10-28T10:00:01Z"),
     });
-    expect(transport.sent[1].headers?.authorization).toBe("Bearer NEW-1");
+    expect(transport.sent[1].url).toBe(`${REFRESH}NEW-1`);
     expect(store.read("threads")).toMatchObject({
       accessToken: "NEW-2",
       refreshedAt: "2026-10-28T10:00:01.000Z",
@@ -765,6 +780,161 @@ describe("Threads", () => {
     expect(outcome.refreshed).toBe(false);
     expect(outcome.error).toContain("too young");
     expect(tokens.current()).toBe("NEW-2");
+    expect(store.status("threads")).toMatchObject({
+      refreshedAt: "2026-10-28T10:00:01.000Z",
+      triedAt: "2026-10-29T10:00:02.000Z",
+      refreshError: outcome.error as string,
+    });
+    // It waits an hour after a failure, not a day; a success clears the error.
+    const at = async (iso: string) =>
+      (await refreshThreadsToken({ transport, tokens, now: day(iso) }))
+        .refreshed;
+    expect(await at("2026-10-29T10:59:00Z")).toBe(false);
+    expect(transport.sent).toHaveLength(2);
+    expect(await at("2026-10-29T11:00:03Z")).toBe(true);
+    expect(store.status("threads")?.refreshError).toBeNull();
+  });
+
+  /** Runs `body` with a stub in place of the network; gives the URLs it got. */
+  const withFetch = async (
+    answer: (url: string) => Response,
+    body: () => Promise<void>,
+  ) => {
+    const real = globalThis.fetch;
+    const urls: string[] = [];
+    globalThis.fetch = Object.assign(
+      (url: string | URL | Request) => {
+        urls.push(url as string);
+        return Promise.resolve().then(() => answer(url as string));
+      },
+      { preconnect: real.preconnect },
+    );
+    try {
+      await body();
+    } finally {
+      globalThis.fetch = real;
+    }
+    return urls;
+  };
+
+  test("the refresh's token goes to the network, and into no kept request, error or status", async () => {
+    const T = "SECRET-T";
+    const answers: ((url: string) => Response)[] = [
+      // A refusal that quotes the URL, and the token alone.
+      (url) =>
+        Response.json(
+          { error: { message: `bad request ${url} (${T})` } },
+          { status: 400 },
+        ),
+      // Network errors: the URL in the message, and in the cause.
+      (url) => {
+        throw new TypeError(`cannot reach ${url}`);
+      },
+      (url) => {
+        throw new TypeError("fetch failed", {
+          cause: new Error(`${url} ${T}`),
+        });
+      },
+    ];
+    for (const answer of answers) {
+      const store = connectedStore(T);
+      const transport = liveTransport();
+      let outcome: { refreshed: boolean; error?: string } | undefined;
+      const urls = await withFetch(answer, async () => {
+        outcome = await refreshThreadsToken({
+          transport,
+          tokens: threadsTokens(store),
+        });
+      });
+      expect(urls).toHaveLength(1);
+      expect(new URL(urls[0]).searchParams.get("access_token")).toBe(T);
+      expect(outcome?.error).toContain("access_token=<masked>");
+      const status = store.status("threads");
+      expect(status?.refreshError).toBe(outcome?.error);
+      expect(transport.sent).toHaveLength(1);
+      expect((transport.sent as Req[])[0].url).toEndWith(
+        "&access_token=<masked>",
+      );
+      const page = connectPage([
+        { platform: "threads", status, reasons: [], canConnect: true },
+      ]);
+      expect(page).toContain("The refresh failed at 20");
+      expect(
+        JSON.stringify([outcome, status, transport.sent, page]),
+      ).not.toContain(T);
+    }
+    const dry = dryRunTransport(() => ({ status: 200, json: null }));
+    await dry.request({ method: "GET", url: `https://h/p?access_token=${T}` });
+    expect(JSON.stringify(dry.sent)).not.toContain(T);
+  });
+
+  test("the app refreshes at its start; a failure is in /api/review/status, also after a restart", async () => {
+    const dataDir = tempDir();
+    const root = openStore(dataDir).dirs.root;
+    const store = openTokenStore(join(root, "tokens"));
+    store.write("threads", {
+      ...connectedStore("SECRET-T").read("threads")!,
+      accessExpiresAt: "2026-12-27T21:23:00.000Z",
+    });
+    const start = async (answer: Answer) => {
+      const transport = fakeLive(answer);
+      const daily = stopLater(
+        createDaily({
+          dataDir,
+          env: {},
+          live: () => transport,
+          schedule: false,
+        }),
+      );
+      await Bun.sleep(20);
+      const server: Server = createServer((req, res) => {
+        void daily.handle(
+          req,
+          res,
+          new URL(req.url ?? "/", "http://localhost"),
+        );
+      });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      const { port } = server.address() as AddressInfo;
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/api/review/status`);
+        const text = await res.text();
+        expect(text).not.toContain("SECRET");
+        const { tokens } = JSON.parse(text) as {
+          tokens: Record<string, Record<string, unknown> | null>;
+        };
+        return { tokens, tries: transport.sent.length };
+      } finally {
+        daily.stop();
+        server.close();
+      }
+    };
+    const refused = {
+      status: 400,
+      json: { error: { message: "no" } },
+    };
+    const first = await start(() => refused);
+    expect(first.tries).toBe(1);
+    const failed = {
+      accessExpiresAt: "2026-12-27T21:23:00.000Z",
+      refreshError: expect.stringContaining("HTTP 400") as string,
+      triedAt: expect.stringMatching(/^20/) as string,
+    };
+    expect(first.tokens.threads).toMatchObject(failed);
+    expect(first.tokens.youtube).toBeNull();
+    // The next start comes within the hour: no new try, the same error.
+    const second = await start(() => refused);
+    expect(second.tries).toBe(0);
+    expect(second.tokens).toEqual(first.tokens);
+    // An hour later it works again.
+    store.update("threads", { triedAt: "2026-12-25T00:00:00.000Z" });
+    const third = await start(() => ({
+      status: 200,
+      json: { access_token: "SECRET-NEW", expires_in: 5184000 },
+    }));
+    expect(third.tries).toBe(1);
+    expect(third.tokens.threads?.refreshError).toBeNull();
+    expect(store.read("threads")?.accessToken).toBe("SECRET-NEW");
   });
 
   test("after a failed publish, the container's status decides", async () => {

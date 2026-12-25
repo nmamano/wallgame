@@ -72,7 +72,7 @@ export const dryRunTransport = (reply) => {
 
 const planEntry = (req) => ({
   method: req.method,
-  url: req.url,
+  url: maskTokens(req.url),
   headers: req.headers,
   body:
     req.describe ??
@@ -80,10 +80,18 @@ const planEntry = (req) => ({
 });
 
 /**
+ * `text` without the value of any URL parameter whose name ends in token or
+ * key ("access_token=<masked>").
+ */
+export const maskTokens = (text) =>
+  text.replace(/([\w.-]*(?:token|key))=[^&\s#]+/gi, "$1=<masked>");
+
+/**
  * What the live transport keeps of a request it sent: no Authorization value,
  * and no body that a module marked `secretBody` (the Google token form holds
- * the client secret and the refresh token). The kept list goes into the
- * cycle record, which is not a secret store.
+ * the client secret and the refresh token). planEntry has already masked a
+ * token in the URL (the Threads refresh takes it only there). The kept list
+ * goes into the cycle record, which is not a secret store.
  */
 const redacted = (entry, req) => ({
   ...entry,
@@ -144,11 +152,7 @@ export const errorText = (err) => {
   const what = [cause.code, cause.message ?? String(cause)]
     .filter((x) => typeof x === "string" && x)
     .join(" ");
-  const masked = what.replace(
-    /([\w.-]*(?:token|key))=[^&\s#]+/gi,
-    "$1=<masked>",
-  );
-  return what ? `${text} (cause: ${masked.slice(0, 200)})` : text;
+  return what ? `${text} (cause: ${maskTokens(what).slice(0, 200)})` : text;
 };
 
 /**

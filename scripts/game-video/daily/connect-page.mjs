@@ -65,6 +65,11 @@ const connectionLines = (status) => {
   if (utc(status.refreshedAt) && status.refreshedAt !== status.connectedAt) {
     lines.push(`Last refreshed: ${escapeHtml(utc(status.refreshedAt))}`);
   }
+  if (status.refreshError) {
+    lines.push(
+      `<span class="err">The refresh failed at ${escapeHtml(utc(status.triedAt) ?? "?")}: ${escapeHtml(status.refreshError)}</span>`,
+    );
+  }
   return lines;
 };
 

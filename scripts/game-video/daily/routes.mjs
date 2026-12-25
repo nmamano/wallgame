@@ -447,7 +447,7 @@ const NO_MEMBER =
 export const CONNECT_MEMBER_ID = "6f26107a";
 const NOT_NIL = "only Nil can connect accounts";
 
-/** How often the app renews the Threads token; it renews once a day at most. */
+/** How often the app looks if the Threads token needs a refresh (a day old). */
 const THREADS_REFRESH_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const MUSIC_SLUGS = MUSIC_TRACKS.map((t) => t.slug);
@@ -2224,9 +2224,22 @@ export const createDaily = ({
     "GET /api/daily/window": (req, res, url) =>
       json(res, 200, recentVideos(store.items(), url.searchParams.get("item"))),
 
-    /** Counts, the next slot and the last one (scheduler.mjs status). */
+    /**
+     * Counts, the next slot and the last one (scheduler.mjs status), and for
+     * each platform of /daily/connect when its token ends and why its last
+     * refresh failed, for Growth's daily check. Never a token.
+     */
     "GET /api/review/status": (req, res) =>
-      json(res, 200, { ...scheduler.status(), tiktok: tiktokStatusBlock() }),
+      json(res, 200, {
+        ...scheduler.status(),
+        tiktok: tiktokStatusBlock(),
+        tokens: Object.fromEntries(
+          CONNECT_PLATFORMS.map((platform) => [
+            platform,
+            tokens.status(platform),
+          ]),
+        ),
+      }),
 
     /**
      * {by}: the latest TikTok draft is lost (Nil says it is not in his

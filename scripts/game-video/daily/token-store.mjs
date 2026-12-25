@@ -31,6 +31,7 @@ import { join } from "node:path";
  *   refreshExpiresAt?: string | null,
  *   refreshedAt?: string | null,
  *   triedAt?: string | null,
+ *   refreshError?: string | null,
  * }} TokenRecord
  */
 
@@ -43,6 +44,8 @@ export const PUBLIC_FIELDS = [
   "accessExpiresAt",
   "refreshExpiresAt",
   "refreshedAt",
+  "triedAt",
+  "refreshError",
 ];
 
 export const openTokenStore = (dir) => {

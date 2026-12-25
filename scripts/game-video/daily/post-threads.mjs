@@ -29,25 +29,21 @@
  * a token that expires cannot be refreshed. So nobody refreshes it by hand:
  * the token store keeps the newest token (threadsTokens), and
  * refreshThreadsToken renews it when it is a day old. The poster calls it
- * before each post, and the app also calls it once a day, so a week with no
- * post does not let the token lapse. The first long-lived token and the user
+ * before each post, and the app also calls it every 6 hours, so a week with
+ * no post does not let the token lapse. A failure shows on /daily/connect and
+ * in /api/review/status. The first long-lived token and the user
  * id come from /daily/connect (connect.mjs); the app's environment holds
  * only THREADS_APP_SECRET (THREADS_APP_ID is a constant in public-ids.mjs).
  *
- * The token goes only in the Authorization header. The pages' examples put
- * access_token in the query string and do not say that a Bearer header is
- * accepted; the Graph API accepts one, and the first live call proves it for
- * Threads. A query string would put the token in the plan and the logs.
+ * The token goes in the Authorization header, so that no URL holds it. ONE
+ * EXCEPTION: the refresh. With the header only, that endpoint answered "The
+ * parameter access_token is required" each day from 2026-12-10 to 12-25, so
+ * there the token is in the query, as on its page. The transport masks it in
+ * the kept requests, and refreshThreadsToken takes it out of its error text.
  *
  * FIRST LIVE POST CHECKLIST (for Wall Game Growth, on the first real post):
- * - The token is sent as "Authorization: Bearer". The Threads pages show it
- *   only as an access_token query parameter. Connect already reads /me this
- *   way, so a refusal shows there first. If a request answers 401 or
- *   "invalid token", this is the cause: report it to the code owner, and do
- *   not move the token into the URL.
  * - The token refresh: one day after Connect, /daily/connect shows a newer
- *   "refreshed" time for Threads. If it does not, the refresh failed: the
- *   post-log row does not show that, so look at the app log.
+ *   "refreshed" time for Threads, or why the refresh failed.
  * - The permalink in the post log opens the post.
  * - The R2 bucket wallgame-threads-video is empty after the post: the poster
  *   deletes its copy. An object that stays means the DELETE failed (see the
@@ -61,6 +57,8 @@
 import {
   NotPosted,
   PostFailed,
+  errorText,
+  maskTokens,
   ok,
   settleAfterFailedCommit,
   sha256,
@@ -79,8 +77,10 @@ const STATUS_POLL_MS = 60_000;
 const STATUS_POLLS = 5;
 /** After a failed publish: 3 reads, a minute apart (the docs' pace), so 2 min. */
 const SETTLE_READS = 3;
-/** The docs' floor for a refresh. */
+/** The docs' floor for a refresh: the token's age. */
 const REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
+/** After a failed refresh. A day's wait left few tries before a token ends. */
+const RETRY_AFTER_MS = 60 * 60 * 1000;
 
 const DRY_RUN_TOKEN = "<Threads token from /daily/connect>";
 
@@ -103,18 +103,20 @@ export const threadsTokens = (store) => {
         accessToken: token,
         refreshedAt: at,
         triedAt: at,
+        refreshError: null,
         accessExpiresAt: Number.isFinite(expiresInSeconds)
           ? new Date(Date.parse(at) + expiresInSeconds * 1000).toISOString()
           : null,
       }),
-    /** A failed refresh: keep the token, and do not try again for a day. */
-    tried: (at) => store.update("threads", { triedAt: at }),
+    /** A failed refresh: keep the token, and say why. */
+    failed: (at, error) =>
+      store.update("threads", { triedAt: at, refreshError: error }),
   };
 };
 
 /**
  * Renew the token when it is a day old (Connect counts as the first renewal).
- * A refusal waits a day like any failure. Returns
+ * After a failure it tries again an hour later at the earliest. Returns
  * {refreshed, error?}. It never throws: an old token that still works is
  * better than no post, and a token that no longer works fails the post with
  * the platform's own reason.
@@ -125,18 +127,20 @@ export const refreshThreadsToken = async ({
   now = () => new Date(),
 }) => {
   const at = now();
-  const last = tokens.triedAt();
-  if (last && at.getTime() - Date.parse(last) < REFRESH_AFTER_MS) {
+  const within = (last, ms) => last && at.getTime() - Date.parse(last) < ms;
+  if (
+    within(tokens.refreshedAt(), REFRESH_AFTER_MS) ||
+    within(tokens.triedAt(), RETRY_AFTER_MS)
+  ) {
     return { refreshed: false };
   }
   const dry = transport.mode === "dry-run";
+  const old = dry ? DRY_RUN_TOKEN : tokens.current();
   try {
     const reply = await transport.request({
       method: "GET",
-      url: THREADS_REFRESH_URL,
-      headers: {
-        authorization: `Bearer ${dry ? DRY_RUN_TOKEN : tokens.current()}`,
-      },
+      url: `${THREADS_REFRESH_URL}&${new URLSearchParams({ access_token: old })}`,
+      headers: {},
     });
     const token = reply.json?.access_token;
     if (!ok(reply) || typeof token !== "string" || !token) {
@@ -145,8 +149,9 @@ export const refreshThreadsToken = async ({
     if (!dry) tokens.save(token, at.toISOString(), reply.json?.expires_in);
     return { refreshed: true };
   } catch (err) {
-    if (!dry) tokens.tried(at.toISOString());
-    return { refreshed: false, error: String(err?.message ?? err) };
+    const error = maskTokens(errorText(err)).split(old).join("<masked>");
+    if (!dry) tokens.failed(at.toISOString(), error);
+    return { refreshed: false, error };
   }
 };
 
