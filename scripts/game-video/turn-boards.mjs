@@ -4,7 +4,8 @@
  *   arrow  the position with the strong arrow of the move that led to it,
  *          in place of the page's faint one: what the video shows;
  *   plain  the position with no arrow: from the start of the next turn;
- *   gone   the position without the pawns that move next: under their glide.
+ *   gone   the position without the pawns that move next, and without
+ *          those that get another size as they do: under their glide.
  * A cell is cleaned with the same cell of a board where it is empty, a gap
  * between two cells with the start board's (cleanPlan), and the pawns that
  * stay are drawn again from their own art at the places the page gave them.

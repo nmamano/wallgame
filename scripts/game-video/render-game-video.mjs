@@ -267,8 +267,10 @@ import {
   PIECE_GAP,
   TURN_GAP,
   arrowSvg,
+  catchGlide,
   cleanPlan,
   everyCell,
+  glideSpot,
   grownWall,
   planTurn,
   progressAt,
@@ -3864,6 +3866,15 @@ const TURN_STEPS = REPLAYED
       ).map((a) => {
         const mine = (p) => p.player === a.playerId && p.type === a.type;
         const way = everyCell(a.routes[a.routes.length - 1]);
+        // The catch: the last move ends on the other player's pawn.
+        const waiting =
+          k === REPLAYED.movers.length - 1
+            ? before.find(
+                (p) =>
+                  p.player !== a.playerId &&
+                  p.cell.join() === way[way.length - 1].join(),
+              )
+            : undefined;
         return {
           player: a.playerId,
           type: a.type,
@@ -3871,11 +3882,34 @@ const TURN_STEPS = REPLAYED
           points: way.map(cellAt),
           from: before.find(mine),
           to: after.find(mine),
+          waiting,
         };
       });
     })
   : [];
 const pawnKey = (p) => `p${p.player}-${p.type}`;
+/**
+ * The pawns that ply `i` does not move but whose place or size it changes:
+ * the page draws two pawns of one cell small, side by side. Each with the
+ * place it gets (`to`), so it goes there while the other one glides.
+ */
+const pawnsResized = (i) =>
+  pawnsOn(i).flatMap((p) => {
+    if (TURN_STEPS[i].some((s) => pawnKey(s) === pawnKey(p))) return [];
+    const to = pawnsOn(i + 1).find((q) => pawnKey(q) === pawnKey(p));
+    return to && ["x", "y", "w", "h"].some((v) => Math.abs(to[v] - p[v]) > 1e-4)
+      ? [{ ...p, to }]
+      : [];
+  });
+/** A step's strong arrow (turn.mjs), whole or as far as `way`. */
+const stepArrow = (s, way = null) =>
+  arrowSvg({
+    points: way ?? s.points,
+    color: side(s.player).hex,
+    pitch: GRID.pitchX,
+    head: way === null,
+    ...(s.waiting && { cell: GRID.cellX }),
+  });
 /** Each pawn's art as a file (TURN_BOARDS), by pawnKey. */
 const PAWN_FILES = new Map();
 /**
@@ -3963,33 +3997,21 @@ const TURN_LOOK = await (async () => {
         });
         arrow[i] = await paint("arrow", i, {
           ...ways,
-          arrows: TURN_STEPS[i - 1].map((s) =>
-            arrowSvg({
-              points: s.points,
-              color: side(s.player).hex,
-              pitch: GRID.pitchX,
-            }),
-          ),
+          arrows: TURN_STEPS[i - 1].map((s) => stepArrow(s)),
           pawns: drawn(pawns[i]),
         });
       }
       const next = TURN_STEPS[i] ?? [];
       if (next.length > 0 && shown.has(i)) {
-        const left = next.map((s) => s.from.cell);
-        const all = [...ways.cells, ...left];
+        const resized = pawnsResized(i);
+        const off = [...next.map((s) => s.from), ...resized];
+        const all = [...ways.cells, ...off.map((p) => p.cell)];
         gone[i] = await paint("gone", i, {
           cells: [...new Map(all.map((c) => [c.join(), c])).values()],
           gaps: ways.gaps,
           arrows: [],
-          // Those that stay: as after the move in a cell a pawn leaves.
           pawns: drawn(
-            pawns[i]
-              .filter((p) => !next.some((s) => pawnKey(s) === pawnKey(p)))
-              .map((p) =>
-                left.some((c) => c.join() === p.cell.join())
-                  ? (pawns[i + 1].find((q) => pawnKey(q) === pawnKey(p)) ?? p)
-                  : p,
-              ),
+            pawns[i].filter((p) => !off.some((o) => pawnKey(o) === pawnKey(p))),
           ),
         });
       }
@@ -10645,58 +10667,89 @@ const renderStyle = async (styleName) => {
     const steps = TURN_STEPS[turn.ply];
     const moving = stepsAt(steps, turn.pieces, t).map((m) => {
       const { step: s, k, at, way } = m;
-      const middle = cellAt(s.way[0]);
-      const goal = cellAt(s.way[s.way.length - 1]);
-      const mix = (a, b) => a + (b - a) * k;
+      const step = {
+        from: s.from,
+        start: cellAt(s.way[0]),
+        goal: cellAt(s.way[s.way.length - 1]),
+        at,
+        k,
+      };
+      const caught = s.waiting && capturePicture;
       return {
+        way: s.way,
+        k,
         ring: { player: s.player, type: s.type, at },
-        arrow:
-          k > 0
-            ? arrowSvg({
-                points: k < 1 ? way : s.points,
-                color: side(s.player).hex,
-                pitch: GRID.pitchX,
-                head: k >= 1,
-              })
-            : "",
+        arrow: k > 0 ? stepArrow(s, k < 1 ? way : null) : "",
+        capture: caught
+          ? {
+              ...catchGlide({
+                picture: capturePicture,
+                mover: WINNER_MOVED_LAST ? "cat" : "mouse",
+                step,
+                waiting: s.waiting,
+              }),
+              pounce: 1,
+            }
+          : null,
         // Off the middle of a cell that two pawns share.
-        pawn: {
-          src: fileUrl(PAWN_FILES.get(pawnKey(s))),
-          x: at.x + mix(s.from.x - middle.x, s.to.x - goal.x),
-          y: at.y + mix(s.from.y - middle.y, s.to.y - goal.y),
-          w: mix(s.from.w, s.to.w),
-          h: mix(s.from.h, s.to.h),
-        },
+        pawn: caught
+          ? null
+          : {
+              src: fileUrl(PAWN_FILES.get(pawnKey(s))),
+              ...glideSpot({ ...step, to: s.to }),
+            },
       };
     });
     const board =
       TURN_BOARDS?.gone[turn.ply] ??
       TURN_BOARDS?.plain[turn.ply] ??
       boardFrames[turn.ply];
+    const capture = moving.find((m) => m.capture)?.capture;
+    const resized = pawnsResized(turn.ply);
     return {
       board: fileUrl(board),
+      ...(capture && { capture }),
       turn: {
         // Where the narration's ring finds them (pointerOn).
         moving: moving.map((m) => m.ring),
         arrows: moving.map((m) => m.arrow),
         // The pawns it passes stand over its arrow, as they do at rest.
         pawns: [
-          ...pawnsOn(turn.ply + 1)
+          ...pawnsOn(turn.ply)
             .filter(
               (p) =>
                 !steps.some((s) => pawnKey(s) === pawnKey(p)) &&
+                !(
+                  capture &&
+                  steps.some(
+                    (s) => s.waiting && pawnKey(s.waiting) === pawnKey(p),
+                  )
+                ) &&
                 steps.some((s) =>
-                  s.way.slice(0, -1).some((c) => c.join() === p.cell.join()),
+                  s.way.some((c) => c.join() === p.cell.join()),
                 ),
             )
-            .map(({ x, y, w, h, ...p }) => ({
-              src: fileUrl(PAWN_FILES.get(pawnKey(p))),
-              x,
-              y,
-              w,
-              h,
-            })),
-          ...moving.map((m) => m.pawn),
+            .map((p) => {
+              // With the step that comes to its cell, or that leaves it.
+              const by = moving.find((m) =>
+                [m.way[0], m.way[m.way.length - 1]].some(
+                  (c) => c.join() === p.cell.join(),
+                ),
+              );
+              const middle = cellAt(p.cell);
+              const { x, y, w, h } = by
+                ? glideSpot({
+                    from: p,
+                    to: resized.find((r) => pawnKey(r) === pawnKey(p))?.to ?? p,
+                    start: middle,
+                    goal: middle,
+                    at: middle,
+                    k: by.k,
+                  })
+                : p;
+              return { src: fileUrl(PAWN_FILES.get(pawnKey(p))), x, y, w, h };
+            }),
+          ...moving.flatMap((m) => m.pawn ?? []),
         ],
         walls: turn.pieces.flatMap((p) => {
           if (p.kind !== "wall") return [];
@@ -10716,6 +10769,16 @@ const renderStyle = async (styleName) => {
     const i = s.state.path && boardIndexOf.get(s.state.board);
     if (i && TURN_BOARDS?.plain[i] && !s.state.erase) {
       s.state = { ...s.state, board: fileUrl(TURN_BOARDS.plain[i]) };
+    }
+  }
+  // A catcher that glided in is at its full size as it lands: no pounce.
+  const glided = turns.some(
+    (u) =>
+      u.landed - u.start > 1 / FPS && TURN_STEPS[u.ply].some((s) => s.waiting),
+  );
+  for (const s of glided ? shots : []) {
+    if (s.state.capture) {
+      s.state = { ...s.state, capture: { ...s.state.capture, pounce: 1 } };
     }
   }
   if (turns.length > 0) {
@@ -10847,8 +10910,10 @@ const renderStyle = async (styleName) => {
     The frames of the video: one range of frames per image. A draft at
     DRAFT_FPS gives no frame to some images (most of them a 1/30 s frame of
     an effect); those are not shot. The stills of the contact sheet are shot
-    all the same.
+    all the same. At the full rate each image must have a frame, so a draft
+    stops where its render would (VR1, review 241).
   */
+  if (DRAFT) allocateFrameRanges(timeline, FPS);
   const encodedRanges = allocateFrameRanges(timeline, videoFps, {
     sample: DRAFT,
   });

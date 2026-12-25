@@ -5,9 +5,11 @@
  * pawn's cell. INSIDE stays in the cell, so it covers no wall: at the
  * capture the walls are the story. POUNCE leaves the cell, so it is used
  * only where it covers no wall, no other pawn and no edge. Both are drawn
- * for a catcher from the right; one from the left mirrors them. The catcher
- * lands over CAPTURE_POUNCE_SECONDS as the move lands, with its click: it
- * grows from its feet to its box, so it never covers more than the box.
+ * for a catcher from the right; one from the left mirrors them. In the daily
+ * look the last step glides into this picture (turn.mjs catchGlide, C111).
+ * With no glide, the catcher lands over CAPTURE_POUNCE_SECONDS as the move
+ * lands, with its click: it grows from its feet to its box, so it never
+ * covers more than the box.
  *
  * KEEP THIS LOOK (Nil, 2026-12-07, C96, on lab-2026-12-07-23: "for the
  * mouse capture, i like that the cat and mouse don't get small. the cat

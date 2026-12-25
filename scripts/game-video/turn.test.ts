@@ -5,8 +5,10 @@ import {
   PIECE_GAP,
   alongWay,
   arrowSvg,
+  catchGlide,
   cleanPlan,
   everyCell,
+  glideSpot,
   grownWall,
   planTurn,
   progressAt,
@@ -144,6 +146,72 @@ describe("the glide and the arrow", () => {
     // The tip: 0.3 of a cell before the new cell's middle, at 1000 a picture.
     expect(arrowSvg(arrow)).toContain("200.0 140.0");
     expect(arrowSvg({ ...arrow, points: [way[0], way[0]] })).toBe("");
+  });
+
+  test("a pawn glides from its place and size to the ones it lands with", () => {
+    const [start, goal] = [way[0], way[1]];
+    const from = { x: 0.01, y: 0, w: 0.1, h: 0.1 };
+    const to = { x: 0.17, y: 0.02, w: 0.05, h: 0.05 };
+    const spot = (k: number) =>
+      Object.values(
+        glideSpot({
+          from,
+          to,
+          start,
+          goal,
+          at: alongWay([start, goal], k).at,
+          k,
+        }),
+      );
+    close(spot(0), Object.values(from));
+    close(spot(1), Object.values(to));
+    close(spot(0.5), [0.09, 0.01, 0.075, 0.075]);
+  });
+
+  test("a catch glides into the capture picture: no pawn gets small, and nothing jumps (C96, C111)", () => {
+    const [start, goal] = [way[0], way[1]];
+    const size = { w: 0.12, h: 0.12 };
+    const picture = {
+      cell: "kept",
+      cat: { x: 0.17, y: -0.08, w: 0.13, h: 0.13 },
+      mouse: { x: 0.12, y: -0.02, w: 0.1, h: 0.1 },
+    };
+    for (const mover of ["cat", "mouse"] as const) {
+      const other = mover === "cat" ? "mouse" : "cat";
+      const at = (k: number) =>
+        catchGlide({
+          picture,
+          mover,
+          step: {
+            from: { ...start, ...size },
+            start,
+            goal,
+            at: alongWay([start, goal], k).at,
+            k,
+          },
+          waiting: { ...goal, ...size },
+        });
+      // It starts as the board shows both pawns, by their corners.
+      close(Object.values(at(0)[mover]), [-0.06, -0.06, 0.12, 0.12]);
+      close(Object.values(at(0)[other]), [0.14, -0.06, 0.12, 0.12]);
+      // It ends as the picture that stays.
+      for (const pawn of ["cat", "mouse"] as const) {
+        close(Object.values(at(1)[pawn]), Object.values(picture[pawn]));
+        for (const k of [0.2, 0.5, 0.8]) {
+          expect(at(k)[pawn].w).toBeGreaterThanOrEqual(0.1);
+        }
+      }
+      expect(at(0.5).cell).toBe("kept");
+    }
+  });
+
+  test("the arrow of a catch stops before the cell that the two pawns fill", () => {
+    const arrow = { points: [way[0], way[1]], color: "#111", pitch: 0.2 };
+    // Its tip and white line end at the cell's edge: 0.2 - 0.16 / 2 = 0.12.
+    const tip = 1000 * (0.12 - 0.2 * (0.07 + 0.02));
+    expect(arrowSvg({ ...arrow, cell: 0.16 })).toContain(
+      `${tip.toFixed(1)} 0.0`,
+    );
   });
 
   test("a wall grows from its middle to its whole line", () => {

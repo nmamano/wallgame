@@ -116,6 +116,54 @@ export const stepsAt = (steps, pieces, t) =>
       return { step, k, ...alongWay(step.points, k) };
     });
 
+/** @typedef {{ x: number, y: number, w: number, h: number }} Spot a pawn's middle and size */
+
+/**
+ * A pawn on its way: from its own place and size to those it lands with. Both
+ * can be off the middle of their cell (two pawns in one, or a catch).
+ * @param {{ from: Spot, to: Spot, start: Point, goal: Point, at: Point, k: number }} step
+ *   `start`, `goal`: the middles of its first and last cell
+ * @returns {Spot}
+ */
+export const glideSpot = ({ from, to, start, goal, at, k }) => {
+  const mix = (a, b) => a + (b - a) * k;
+  return {
+    x: at.x + mix(from.x - start.x, to.x - goal.x),
+    y: at.y + mix(from.y - start.y, to.y - goal.y),
+    w: mix(from.w, to.w),
+    h: mix(from.h, to.h),
+  };
+};
+
+/**
+ * The capture picture (capture-look.mjs) while the last step glides (C96,
+ * C111): the pawn that moves runs into its place in the picture, and the one
+ * that waits goes to its own, each from its size on the board before. So
+ * neither gets the page's small size, and nothing jumps as the step lands.
+ * @template {{ cat: Spot, mouse: Spot }} P
+ * @param {{
+ *   picture: P, mover: "cat" | "mouse",
+ *   step: Omit<Parameters<typeof glideSpot>[0], "to">, waiting: Spot,
+ * }} c the picture's boxes by their top left corners
+ * @returns {P}
+ */
+export const catchGlide = ({ picture, mover, step, waiting }) => {
+  const other = mover === "cat" ? "mouse" : "cat";
+  const middle = (b) => ({ ...b, x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  const corner = (b) => ({ ...b, x: b.x - b.w / 2, y: b.y - b.h / 2 });
+  const run = glideSpot({ ...step, to: middle(picture[mover]) });
+  const { goal, k } = step;
+  const stay = glideSpot({
+    from: waiting,
+    to: middle(picture[other]),
+    start: goal,
+    goal,
+    at: goal,
+    k,
+  });
+  return { ...picture, [mover]: corner(run), [other]: corner(stay) };
+};
+
 /**
  * The middle of a pawn's ring (C106): the pawn's own point while it glides,
  * else its cell.
@@ -159,17 +207,30 @@ export const grownWall = ([x1, y1, x2, y2], k) => {
  * The arrow of a pawn's step, in cells (C111: the page's own arrow is 0.1
  * wide and faint, "really subtle compared to the giant hands"): its shaft,
  * the white line round it (as the hand has), its head, and how far from the
- * new cell's middle it ends, so the pawn's art stays free.
+ * new cell's middle it ends, so the pawn's art stays free. `round` rounds the
+ * head's corners.
  */
-const ARROW = { shaft: 0.22, edge: 0.07, head: 0.5, length: 0.3, clear: 0.3 };
+const ARROW = {
+  shaft: 0.22,
+  edge: 0.07,
+  head: 0.5,
+  length: 0.3,
+  clear: 0.3,
+  round: 0.04,
+};
 
 /**
  * A step's arrow as SVG, in a picture 1000 wide and high: from the old
  * cell's middle to the new cell's near side. `head` false: only the way so
- * far, behind a pawn that still glides.
- * @param {{ points: Point[], color: string, pitch: number, head?: boolean }} arrow
+ * far, behind a pawn that still glides. `cell`: a cell's width when the arrow
+ * must stay out of the new cell (a catch: its two pawns fill the cell).
+ * @param {{ points: Point[], color: string, pitch: number, head?: boolean, cell?: number }} arrow
  */
-export const arrowSvg = ({ points, color, pitch, head = true }) => {
+export const arrowSvg = ({ points, color, pitch, head = true, cell }) => {
+  const clear =
+    cell === undefined
+      ? ARROW.clear
+      : cell / pitch / 2 + ARROW.edge + ARROW.round / 2;
   const u = pitch * 1000;
   const p = points.map(({ x, y }) => [x * 1000, y * 1000]);
   const [end, from] = [p[p.length - 1], p[p.length - 2]];
@@ -177,9 +238,9 @@ export const arrowSvg = ({ points, color, pitch, head = true }) => {
   if (run < 1e-6) return "";
   const dir = [(end[0] - from[0]) / run, (end[1] - from[1]) / run];
   const back = (d) => [end[0] - dir[0] * d, end[1] - dir[1] * d];
-  const base = head ? back((ARROW.clear + ARROW.length) * u) : end;
+  const base = head ? back((clear + ARROW.length) * u) : end;
   const way = `M ${[...p.slice(0, -1), base].map((q) => q.map((v) => v.toFixed(1)).join(" ")).join(" L ")}`;
-  const tip = back(ARROW.clear * u);
+  const tip = back(clear * u);
   const side = (s) => [
     base[0] - dir[1] * s * (ARROW.head / 2) * u,
     base[1] + dir[0] * s * (ARROW.head / 2) * u,
@@ -189,12 +250,11 @@ export const arrowSvg = ({ points, color, pitch, head = true }) => {
     `<path d="${way}" fill="none" stroke="${c}" stroke-width="${(w * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const point = (w, c) =>
     `<path d="${tri}" fill="${c}" stroke="${c}" stroke-width="${(w * u).toFixed(1)}" stroke-linejoin="round"/>`;
-  const round = 0.04;
   return (
     line(ARROW.shaft + 2 * ARROW.edge, "#fff") +
-    (head ? point(round + 2 * ARROW.edge, "#fff") : "") +
+    (head ? point(ARROW.round + 2 * ARROW.edge, "#fff") : "") +
     line(ARROW.shaft, color) +
-    (head ? point(round, color) : "")
+    (head ? point(ARROW.round, color) : "")
   );
 };
 
