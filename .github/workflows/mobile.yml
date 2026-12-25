@@ -75,7 +75,9 @@ jobs:
             emulator.log
 
   ios:
-    runs-on: macos-26
+    # Intel: on 2026-12-25 GitHub twice had no Apple-chip Mac for us and gave the
+    # job up after 15 minutes. Both kinds are free.
+    runs-on: macos-26-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

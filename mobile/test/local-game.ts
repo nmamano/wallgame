@@ -23,23 +23,22 @@ const cellCentre = async (page: Page, cell: string) => {
   return { x: column.x + column.width / 2, y: row.y + row.height / 2 };
 };
 
+/** A point of the page, in its own pixels. */
+export interface PagePoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * `touch` must be a tap of the phone itself. Touches through Chrome's debug
+ * protocol are not the same in Android's web view: each click comes 0.3 s late,
+ * and a second touch in that time drops it (measured 2026-12-25).
+ */
 export const playLocalGame = async (
   page: Page,
+  touch: (at: PagePoint) => Promise<unknown>,
   screenshot: (name: string) => Promise<unknown>,
 ): Promise<void> => {
-  // Touches through Chrome's protocol: page.touchscreen needs a context that
-  // was made with touch, and an app's web view has its own.
-  const chrome = await page.context().newCDPSession(page);
-  const touch = async (at: { x: number; y: number }) => {
-    await chrome.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [at],
-    });
-    await chrome.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-  };
   const tap = async (element: Locator) => {
     await element.scrollIntoViewIfNeeded();
     const box = await element.boundingBox();
