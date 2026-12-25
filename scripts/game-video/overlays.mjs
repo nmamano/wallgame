@@ -1935,6 +1935,8 @@ export const tailLength = (tail, pitch) =>
 export const standsBeside = (asset) =>
   asset.draw === "sequence" && asset.tail === false && !asset.around;
 
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
 /**
  * The places beside a pawn for a clip that stands next to it
  * (standsBeside), at either size: its whole art (`full`) touches the
@@ -1958,7 +1960,6 @@ export const besidePlaces = (asset, reach, pawn, pitch, gap = 0) => {
     x1: pawn.x + pitch.x / 2,
     y1: pawn.y + pitch.y / 2,
   };
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const out = [];
   for (const size of [asset.size, ...(asset.small ? [asset.small] : [])]) {
     const { w, h } = size;
@@ -1998,6 +1999,24 @@ export const besidePlaces = (asset, reach, pawn, pitch, gap = 0) => {
  * touches no wall on that cell's edge line.
  */
 const WALL_CLEAR = 0.11;
+/**
+ * Whether the art at `full` stands nearer to `pawn` than to each other pawn,
+ * from its edge to their centres, in cells. As near is not nearer: such a
+ * clip reads as the one's or the other's.
+ * @param {{ x: number, y: number, w: number, h: number }} full
+ * @param {{ x: number, y: number }} pawn
+ * @param {{ x: number, y: number }[]} others
+ * @param {{ x: number, y: number }} pitch
+ */
+const nearestTo = (full, pawn, others, pitch) => {
+  const far = ({ x, y }) =>
+    Math.hypot(
+      (x - clamp(x, full.x, full.x + full.w)) / pitch.x,
+      (y - clamp(y, full.y, full.y + full.h)) / pitch.y,
+    );
+  return others.every((o) => far(pawn) < far(o) - RANK_TIE);
+};
+
 /** Two rank lengths, in cells, closer than this tie (placeNear). */
 const RANK_TIE = 1e-6;
 
@@ -2027,7 +2046,10 @@ const RANK_TIE = 1e-6;
  * tries them once more off the walls that lie on the edge of the pawn's row
  * or column (WALL_CLEAR): on a 6x6 board the clip is hardly wider than two
  * cells, and the wall over the next cell stopped each place above the mouse
- * in the corner (lab-2026-12-25-10 ply 11).
+ * in the corner (lab-2026-12-25-10 ply 11). There it takes only the places
+ * nearer to its pawn than to any other (nearestTo): the gap can put it at
+ * the cell of the seat's other pawn (VR1 238 N1). `offCell` says that it
+ * stands there.
  * @param {{ form: "clip", size: { w: number, h: number }, small?: { w: number, h: number }, tail?: boolean }} asset
  * @param {{ x0: number, y0: number, x1: number, y1: number, what: string, wall?: boolean }[]} busy
  * @param {(scale: number) => Reach} reach
@@ -2035,7 +2057,7 @@ const RANK_TIE = 1e-6;
  * @param {{ x: number, y: number, what: string }[]} others the centres of the other pawns
  * @param {{ x: number, y: number }} pitch a cell's size in the board
  * @param {{ walls?: { x0: number, y0: number, x1: number, y1: number }[], place?: string, gap?: number }} [options] every wall on the board as shown, the place the EDL names, and the gap of the second try
- * @returns {(Place & { tail: { from: { x: number, y: number }, to: { x: number, y: number }, points: [number, number][] } | null, over: { x0: number, y0: number, x1: number, y1: number }[], onWall: boolean }) | null}
+ * @returns {(Place & { tail: { from: { x: number, y: number }, to: { x: number, y: number }, points: [number, number][] } | null, over: { x0: number, y0: number, x1: number, y1: number }[], onWall: boolean, offCell: boolean }) | null}
  */
 export const placeNear = (
   asset,
@@ -2048,7 +2070,9 @@ export const placeNear = (
 ) => {
   const beside = standsBeside(asset);
   const candidates = beside
-    ? besidePlaces(asset, reach, pawn, pitch, gap)
+    ? besidePlaces(asset, reach, pawn, pitch, gap).filter(
+        (p) => gap === 0 || nearestTo(p.full, pawn, others, pitch),
+      )
     : overlayPlaces(asset, reach, { middles: true }).filter(
         (p) => place === undefined || p.where === place,
       );
@@ -2108,6 +2132,7 @@ export const placeNear = (
         tail: tail && { ...tail, points: tailPoints(tail, pitch) },
         over,
         onWall: onWall === 1,
+        offCell: gap > 0,
       };
     }
   }

@@ -40,6 +40,19 @@ export function restAfterEvents({ landedAt, pace, now, minRest }) {
   return Math.max(minRest, landedAt + pace - now);
 }
 
+/**
+ * How long a ply still holds for the clip that a pawn emotes on it: to the
+ * clip's end, and then the time that the next move's hand needs (`least`, 0
+ * with no hand), in whole frames. A clip that ended in the ply's own rest
+ * leaves the hand only what is left of that rest, so the ply holds for the
+ * remainder (VR1 238 N2).
+ * @param {{ end: number, now: number, least: number, fps: number }} t seconds
+ */
+export function holdAfterClip({ end, now, least, fps }) {
+  const frames = Math.ceil((end + least - now) * fps - 1e-6);
+  return Math.max(0, frames) / fps;
+}
+
 /** Beats of a ply that show the race's new numbers themselves. */
 const SHOWS_NEW_NUMBERS = ["explain", "flashback", "path"];
 /**

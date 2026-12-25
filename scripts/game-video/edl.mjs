@@ -697,6 +697,8 @@ export const LINT_KINDS = {
   "ring-on-crack": "stops",
   "skins-shared": "stops",
   "skins-own": "stops",
+  // No place at its pawn's cell was free (overlays.mjs placeNear).
+  "clip-off-cell": "note",
   "gg-card-moved": "note",
   "gg-card-waits": "note",
   "puzzle-frame": "note",

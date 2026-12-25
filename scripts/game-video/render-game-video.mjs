@@ -262,6 +262,7 @@ import { pageArrows, routeNear, routesBox } from "./page-arrows.mjs";
 import {
   allocateFrameRanges,
   captionShowsAt,
+  holdAfterClip,
   raceWaitsForFlash,
   restAfterEvents,
   videoTimeline,
@@ -5568,20 +5569,21 @@ const renderStyle = async (styleName) => {
     plyIndex,
     { ending = false, zoom = null } = {},
   ) => {
-    const live = liveOverlay();
-    if (!live || live.end === null) return;
-    if (!ending && !takesPawn(live.asset)) return;
+    // The next move's hand counts from the clip's end, so a clip that has
+    // just closed still counts.
+    const last = ending ? liveOverlay() : overlayWindows.at(-1);
+    if (!last || last.end === null) return;
+    if (!ending && (last.ev.ply !== plyIndex || !takesPawn(last.asset))) return;
     // Whole frames up to its end: the pop and fade put the end between two
     // frames, and a rounded-down hold cut the you-died card's reading time
     // by half a frame (v-2026-11-01-2 ply 63, once it waited for the skull).
-    const left = Math.ceil((live.end - elapsed) * FPS - 1e-6) / FPS;
-    if (left > 0.5 / FPS) {
-      // Then the next move's hand comes in, as after the ply's effects.
-      const rest =
-        left +
-        (ending
-          ? 0
-          : Math.ceil(handLeastSeconds(plyIndex + 1) * FPS - 1e-6) / FPS);
+    const rest = holdAfterClip({
+      end: last.end,
+      now: elapsed,
+      least: ending ? 0 : handLeastSeconds(plyIndex + 1),
+      fps: FPS,
+    });
+    if (rest > 0) {
       await emit(zoom ? playState(ply, { zoom }) : playState(ply), rest, {
         kind: zoom ? "swing-zoom" : "move",
         ply: plyIndex,
@@ -6282,6 +6284,14 @@ const renderStyle = async (styleName) => {
         }
       }
       Object.assign(w.place, place);
+      if (place.offCell) {
+        fault(
+          "clip-off-cell",
+          w.ev.ply,
+          `${where} stands just off the ${w.ev.pawn}'s cell (${placeName(place)}): no place at the cell was free; look at this ply, that it reads as the ${w.ev.pawn}'s`,
+          w.start,
+        );
+      }
       // How far it goes into the capture picture, where endingTouch let it
       // (none from the caption's place, off the board).
       const touch =

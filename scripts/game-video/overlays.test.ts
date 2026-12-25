@@ -898,8 +898,26 @@ describe("a green-screen clip stands next to its pawn (Nil, 2026-11-05, C59)", (
     const off = (pawn.y - c / 2 - (place!.full.y + place!.full.h)) / c;
     expect(off).toBeGreaterThan(0.1);
     expect(off).toBeLessThan(0.15);
+    expect(place?.offCell).toBe(true);
+    // The bot's cat on e1, next to its mouse: the clip off the wall stands
+    // as near to the one as to the other, so it has no place (VR1 238 N1).
+    const near = { x: 4.5 * c, y: 5.5 * c };
+    expect(
+      placeNear(
+        jjj,
+        [...busy, around(near)],
+        NO_REACH,
+        pawn,
+        [
+          { ...cat, what: "the cat" },
+          { ...near, what: "the blue cat" },
+        ],
+        pitch,
+      ),
+    ).toBeNull();
     // With no wall there, it stands on the cell, as before.
     const plain = placeNear(jjj, [around(pawn)], NO_REACH, pawn, [], pitch);
+    expect(plain?.offCell).toBe(false);
     const { x0, y0 } = around(pawn);
     expect(
       Math.min(

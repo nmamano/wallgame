@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { allocateFrameRanges, restAfterEvents } from "./timeline-frames.mjs";
+import {
+  allocateFrameRanges,
+  holdAfterClip,
+  restAfterEvents,
+} from "./timeline-frames.mjs";
 
 describe("video timeline frame allocation", () => {
   test("maps each move to a positive ordered frame and time range", () => {
@@ -28,6 +32,25 @@ describe("video timeline frame allocation", () => {
         30,
       ),
     ).toThrow("zero frames");
+  });
+});
+
+describe("the hold after a clip beside a pawn (C110)", () => {
+  const hold = (now, least) => holdAfterClip({ end: 20, now, least, fps: 30 });
+  test("a clip still up: to its end, then the hand's time", () => {
+    expect(hold(19, 0.3)).toBeCloseTo(1.3, 9);
+    expect(hold(19, 0)).toBeCloseTo(1, 9);
+  });
+  test("a clip that ended in the ply's rest: only what the hand still lacks", () => {
+    expect(hold(20.1, 0.3)).toBeCloseTo(0.2, 9);
+    expect(hold(20.3, 0.3)).toBe(0);
+    expect(hold(25, 0.4)).toBe(0);
+  });
+  test("with no hand, a clip that ended holds nothing", () => {
+    expect(hold(20.1, 0)).toBe(0);
+  });
+  test("whole frames, never short", () => {
+    expect(hold(19.99, 0.3) * 30).toBeCloseTo(10, 9);
   });
 });
 
