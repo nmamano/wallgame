@@ -55,6 +55,16 @@
  *                                  edit list, lint, render or check: the
  *                                  item is finished, and its vet lets it
  *                                  into review
+ *   real-board --video F --file F --copy-version V --nil-yes "<note>" --by NAME
+ *                                  (Wall Game Growth) a finished video made
+ *                                  with a camera, of a real board: --video is
+ *                                  an upright h264 MP4, --file the copy block
+ *                                  (as copy's), --nil-yes when and where Nil
+ *                                  said yes to this video and text. No game,
+ *                                  script, vet or review ask: the item is
+ *                                  approved at once and posts at a slot in
+ *                                  its turn, with no AI label. X only after
+ *                                  x-on. To change it: drop, then again
  *   storyboard --item ID [--edl F] one image of every position of the item's
  *                                  game (scripts/game-video/storyboard.ts, on
  *                                  this box: no 4090, no view of the game).
@@ -388,6 +398,7 @@ import * as tools from "./tools.mjs";
 import {
   currentScriptReview,
   isHeld,
+  isRealBoard,
   isSpecial,
   renderScriptReview,
   scriptAfterRender,
@@ -521,6 +532,7 @@ export const COMMAND_FLAGS = {
   "script-fix": "item script by why",
   "vet-prompt": "item",
   special: "from item video sources screen",
+  "real-board": "video file copy-version nil-yes by",
 };
 /** The app's address and the director docs: for tests and other boxes. */
 export const GLOBAL_FLAGS = "app docs";
@@ -816,15 +828,27 @@ const itemLines = (k, progress = null) => {
       ([p, o]) =>
         `OPTED IN to ${p} past its pause by ${o.by} (${o.at.slice(0, 16).replace("T", " ")} UTC)`,
     ),
-    `game ${g.gameId}: ${g.seats.map((x) => x.name).join(" vs ")}, ${g.movesCount} plies`,
-    resultLine(g),
-    ...g.facts,
+    ...(g
+      ? [
+          `game ${g.gameId}: ${g.seats.map((x) => x.name).join(" vs ")}, ${g.movesCount} plies`,
+          resultLine(g),
+          ...g.facts,
+        ]
+      : []),
     ...k.reviews.flatMap((r) => [
       `Nil ${r.action} at ${r.at}${r.notes ? ", notes verbatim:" : ""}`,
       ...(r.notes ? quoteLines(r.notes, "  ") : []),
     ]),
   ];
-  if (isSpecial(k)) {
+  if (isRealBoard(k)) {
+    lines.push(
+      `real-board item: a camera video, ${k.render.video.path} (${k.render.video.bytes} bytes, sha256 ${k.render.video.sha256.slice(0, 12)}, ${k.render.video.durationSeconds} s); no game, script, render or vet`,
+      ...(k.approval
+        ? [`approved by ${k.approval.by}: ${k.approval.nilYes}`]
+        : []),
+      ...storyWarning(k.render.video),
+    );
+  } else if (isSpecial(k)) {
     lines.push(
       `special item: a video made outside the renderer, of the posted ${k.source.specialFrom}; no edit list, render or check`,
       k.render
@@ -840,7 +864,7 @@ const itemLines = (k, progress = null) => {
   } else {
     lines.push("no edit list yet");
   }
-  if (k.render && !isSpecial(k)) {
+  if (k.render && !isSpecial(k) && !isRealBoard(k)) {
     lines.push(
       k.render.error
         ? `render ${k.render.jobId}: FAILED ${k.render.error}`
@@ -860,7 +884,7 @@ const itemLines = (k, progress = null) => {
       ),
     );
   }
-  if (k.vet !== undefined && k.render?.video) {
+  if (k.vet !== undefined && k.render?.video && !isRealBoard(k)) {
     lines.push(
       k.vet
         ? `independent review: ${k.vet.verdict.toUpperCase()} by ${k.vet.reviewer} at ${k.vet.at} (video ${k.vet.videoSha256.slice(0, 12)})${k.vet.verdict === "pass" ? "" : " (copy refuses)"}`
@@ -2015,6 +2039,22 @@ const commands = {
         `- SCRATCH: ${scratch} (your frames and files)`,
       ].join("\n"),
     );
+  },
+
+  /** Growth's camera video of a real board (store.addRealBoard). */
+  async "real-board"() {
+    const need = (name, what) =>
+      flag(name) ?? die(`real-board needs --${name} ${what}`);
+    const file = resolve(need("file", "<the copy block>"));
+    if (!existsSync(file)) die(`real-board: no file ${file}`);
+    const item = await app("POST", "/api/daily/real-board", {
+      video: resolve(need("video", "<mp4>")),
+      text: readFileSync(file, "utf8"),
+      copyVersion: need("copy-version", "<Growth's copy style>"),
+      nilYes: need("nil-yes", '"<when and where Nil said yes>"'),
+      by: need("by", '"<your agent name>"'),
+    });
+    console.log(await itemSummary(item.id));
   },
 
   /**

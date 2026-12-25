@@ -38,7 +38,7 @@ export const TIKTOK_INIT_URL =
 export const TIKTOK_STATUS_URL =
   "https://open.tiktokapis.com/v2/post/publish/status/fetch/";
 
-const MAX_ONE_CHUNK = 64 * 1024 * 1024;
+export const TIKTOK_MAX_BYTES = 64 * 1024 * 1024;
 /** 30 status requests a minute are allowed; one every 5 s is 12. */
 const STATUS_POLL_MS = 5_000;
 const STATUS_POLLS = 24;
@@ -140,7 +140,7 @@ export const postToTiktok = async ({
   sleep,
   beforeCommit,
 }) => {
-  if (video.length > MAX_ONE_CHUNK) {
+  if (video.length > TIKTOK_MAX_BYTES) {
     throw new Error(
       `the video is ${video.length} bytes; one TikTok chunk holds 64 MB at most`,
     );

@@ -58,6 +58,8 @@ import { COPY_LINES, copyHeldReason, copySha256 } from "./copy.mjs";
 import { MUSIC_TRACKS, mayPlay } from "../music-tracks.mjs";
 import { probe } from "./tools.mjs";
 import { vetChecks } from "./script.mjs";
+import { STORY_MIN_SECONDS } from "./post-instagram.mjs";
+import { TIKTOK_MAX_BYTES } from "./post-tiktok.mjs";
 import { isLabGame } from "../lab-game.mjs";
 
 /**
@@ -91,11 +93,18 @@ export const ITEM_STATES = [
  * tied to the game of the posted item it shows. Its video comes in by
  * `attachSpecial`, with no edit list, no render and no contact sheet. An
  * item from before kinds has no `kind` field: a game item (isSpecial).
+ * "real board": a finished video made with a camera, of a physical board
+ * (Wall Game Growth, 2026-12-25). It has no game, script, render or vet:
+ * Nil's yes comes to Growth with the video, and addRealBoard makes the item
+ * approved with it.
  */
-export const ITEM_KINDS = ["game", "special"];
+export const ITEM_KINDS = ["game", "special", "real board"];
 
 /** Whether the item is a special item (ITEM_KINDS). */
 export const isSpecial = (item) => item.kind === "special";
+
+/** Whether the item is a real-board item (ITEM_KINDS). */
+export const isRealBoard = (item) => item.kind === "real board";
 
 /**
  * Whether the item's video has an AI voice: its render result has at least
@@ -111,6 +120,7 @@ export const isNarrated = (item) =>
  * Whether the item's posts carry the platform's altered or AI content
  * label: a special shows altered footage of a real place (Wall Game PM,
  * 2026-11-26), and a narrated video has an AI voice (Nil, ask 2cff0f2e).
+ * Camera footage of a real board has neither, so the label would be false.
  */
 export const hasAiLabel = (item) => isSpecial(item) || isNarrated(item);
 
@@ -211,6 +221,35 @@ const musicProblem = (item) => {
   return bad && `the music ${bad.track} has the license ${bad.license}`;
 };
 
+/**
+ * Why a camera video cannot post to every platform, as lines. Phone files
+ * are often HEVC, and turned by a flag that some platforms ignore; the
+ * renderer's own videos are right by construction.
+ * @param {{ width: number, height: number, videoCodec: string,
+ *   audioCodec: string | null, duration: number, bytes: number }} v
+ */
+const cameraVideoProblems = (v) => [
+  ...(v.videoCodec === "h264"
+    ? []
+    : [`its video is ${v.videoCodec}, not h264`]),
+  ...(v.audioCodec === null || v.audioCodec === "aac"
+    ? []
+    : [`its sound is ${v.audioCodec}, not aac`]),
+  ...(v.height > v.width
+    ? []
+    : [`its frames are ${v.width}x${v.height}, not upright`]),
+  ...(v.duration >= STORY_MIN_SECONDS
+    ? []
+    : [
+        `it is ${v.duration} s; Instagram takes ${STORY_MIN_SECONDS} s at least`,
+      ]),
+  ...(v.bytes <= TIKTOK_MAX_BYTES
+    ? []
+    : [
+        `it is ${v.bytes} bytes; TikTok's upload here takes ${TIKTOK_MAX_BYTES} at most`,
+      ]),
+];
+
 /** Item states that a post may come from: the poster's own steps. */
 const POSTABLE = ["approved", "posting"];
 
@@ -266,7 +305,8 @@ export const LABELS = ["A", "B", "C"];
 /**
  * Where an item's production stands, derived from its fields. A special
  * item is "picked" until its video is attached, then "attached": it has no
- * list, render or check (attachSpecial).
+ * list, render or check (attachSpecial). A real-board item is "attached"
+ * from the start.
  */
 export const STAGES = [
   "picked",
@@ -278,7 +318,7 @@ export const STAGES = [
   "attached",
 ];
 export const stage = (item) =>
-  isSpecial(item)
+  isSpecial(item) || isRealBoard(item)
     ? item.render
       ? "attached"
       : "picked"
@@ -344,6 +384,11 @@ const SPECIAL_SETTLED = ["picked", "attached"];
  * lint, a capture, check) on a special item: it has none of them.
  */
 export const gameOnly = (item, step) => {
+  if (isRealBoard(item)) {
+    refuse(
+      `a real-board item has no game and no edit list: ${step} works only on a game item`,
+    );
+  }
   if (isSpecial(item)) {
     refuse(
       `a special item has no edit list: ${step} works only on a game item. ${item.id} gets its video from crew.mjs special --item ${item.id} --video <mp4> --sources <file> --screen <mp4>`,
@@ -701,6 +746,9 @@ export const openStore = (dataDir) => {
 
   /** Why the item's block cannot go to review, or null. */
   const staleCopy = (item) => {
+    // A real-board item's video, block and approval came together, with no
+    // review by us.
+    if (isRealBoard(item)) return null;
     const vet = currentVet(item);
     if (vet?.verdict !== "pass") {
       return vet
@@ -770,9 +818,18 @@ export const openStore = (dataDir) => {
   /**
    * Write a new draft item of `kind` (ITEM_KINDS). Its id is v-<UTC day>-<n>,
    * the day's next number (an item migrated from a day file has a letter
-   * instead). `what` is its first event.
+   * instead). `what` is its first event. `fill` sets more of the item before
+   * it is written; when it throws, there is no item.
    */
-  const newItem = ({ kind, candidate, style, styleVersion, source, what }) => {
+  const newItem = ({
+    kind,
+    candidate,
+    style,
+    styleVersion,
+    source,
+    what,
+    fill = () => undefined,
+  }) => {
     const now = new Date().toISOString();
     const day = utcDay();
     const taken = readdirSync(dirs.items)
@@ -785,7 +842,8 @@ export const openStore = (dataDir) => {
       kind,
       createdAt: now,
       updatedAt: now,
-      gameId: candidate.gameId,
+      // A real-board item has no game.
+      gameId: candidate?.gameId ?? null,
       source,
       candidate,
       style,
@@ -803,6 +861,7 @@ export const openStore = (dataDir) => {
       posts: {},
       events: [{ utc: now, what }],
     };
+    fill(item);
     writeItem(item);
     return item;
   };
@@ -1072,13 +1131,16 @@ export const openStore = (dataDir) => {
               copySha256,
             },
           ];
-          it.state = "finished";
+          // A real-board item has no review to go back to: a new item, with
+          // a new yes, brings its video back.
+          it.state = isRealBoard(it) ? "discarded" : "finished";
           it.approval = null;
           row = {
             utc: at,
             itemId: id,
             gameId: it.gameId,
-            edlSha256: isSpecial(it) ? null : it.edl.sha256,
+            // Only a game item has a list.
+            edlSha256: it.edl?.sha256 ?? null,
             videoSha256,
             copySha256,
             action: "withdraw",
@@ -1321,6 +1383,108 @@ export const openStore = (dataDir) => {
         },
         () => summary,
       );
+    },
+
+    /**
+     * A new real-board item (ITEM_KINDS): the camera video at `video` with
+     * Growth's `block` (copy.mjs, already checked), approved at once by
+     * Nil's yes, which `nilYes` records in Growth's words. So it posts at a
+     * slot as any approved item, with no review ask to Nil. The app cannot
+     * check the yes; it refuses an item with none.
+     * @param {{ video: string, block: any, nilYes: string, by: string }} o
+     *   video: an absolute path; by: the agent that took Nil's yes
+     */
+    addRealBoard({ video, block, nilYes, by }) {
+      const yes = String(nilYes ?? "").trim();
+      const who = String(by ?? "").trim();
+      if (!yes || yes.length > NOTES_MAX) {
+        refuse(
+          `real-board needs --nil-yes: when and where Nil said yes to this video and text (at most ${NOTES_MAX} characters). Without it nothing posts`,
+        );
+      }
+      if (!who) refuse("real-board needs --by: the agent that took Nil's yes");
+      if (typeof video !== "string" || !isAbsolute(video)) {
+        refuse("real-board needs --video: the absolute path of a file");
+      }
+      if (!existsSync(video) || !statSync(video).isFile()) {
+        refuse(`real-board --video: no file ${video}`);
+      }
+      let facts;
+      try {
+        facts = probe(video);
+      } catch (err) {
+        refuse(
+          `real-board --video: ${video} is not a video that ffprobe reads (${err.message})`,
+        );
+      }
+      const problems = cameraVideoProblems({
+        ...facts,
+        bytes: statSync(video).size,
+      });
+      if (problems.length) {
+        refuse(
+          `real-board --video: ${problems.join("; ")}. To make the file right: ffmpeg -i IN -vf "scale=1080:-2,format=yuv420p" -c:v libx264 -crf 20 -c:a aac -movflags +faststart OUT.mp4`,
+        );
+      }
+      const sha256 = fileSha256(video);
+      const twin = items().find(
+        (it) => it.state !== "discarded" && it.render?.video?.sha256 === sha256,
+      );
+      if (twin) refuse(`${twin.id} (${twin.state}) already has this video`);
+      return newItem({
+        kind: "real board",
+        candidate: null,
+        style: "real-board",
+        styleVersion: null,
+        source: { file: video },
+        what: `real-board video ${sha256.slice(0, 12)} from ${video}, with Nil's yes as ${who} wrote it: ${yes}`,
+        fill: (item) => {
+          const at = item.createdAt;
+          const path = join(dirs.videos, `${item.id}-real-board.mp4`);
+          const scratch = `${path}.${process.pid}.tmp`;
+          copyFileSync(video, scratch);
+          if (fileSha256(scratch) !== sha256) {
+            rmSync(scratch, { force: true });
+            refuse(
+              `real-board --video: ${video} changed during the copy, so nothing is kept`,
+            );
+          }
+          renameSync(scratch, path);
+          // The fields of a render that the post and its log row read.
+          item.render = {
+            jobId: null,
+            requestedAt: at,
+            finishedAt: at,
+            error: null,
+            ending: null,
+            edlSha256: null,
+            video: {
+              path,
+              bytes: statSync(path).size,
+              sha256,
+              durationSeconds: Number(facts.duration.toFixed(2)),
+            },
+            sheet: null,
+            effect: null,
+            sound: null,
+            music: [],
+          };
+          item.copy = {
+            block,
+            sha256: copySha256(block),
+            forVideoSha256: sha256,
+            storedAt: at,
+          };
+          item.approval = {
+            videoSha256: sha256,
+            copySha256: copySha256(block),
+            by: `Nil, through ${who}`,
+            at,
+            nilYes: yes,
+          };
+          item.state = "approved";
+        },
+      });
     },
 
     /**
@@ -2046,15 +2210,21 @@ export const openStore = (dataDir) => {
     /**
      * The director stops work on an item that Nil has not reviewed (a game
      * that does not make a video). It is discarded with the director's
-     * reason as an event; Nil's discards are review actions instead.
+     * reason as an event; Nil's discards are review actions instead. A
+     * real-board item is approved from the start, so Growth drops it there.
      */
     drop(id, why) {
       const reason = String(why ?? "").trim();
       if (!reason) refuse("drop needs the reason");
+      const realBoard = isRealBoard(needItem(id));
       return updateItem(
         id,
-        ["draft", "finished"],
+        realBoard ? ["approved"] : ["draft", "finished"],
         (item) => {
+          if (realBoard) {
+            item.state = "discarded";
+            return;
+          }
           expectStage(
             item,
             isSpecial(item) ? SPECIAL_SETTLED : SETTLED,
@@ -2062,7 +2232,7 @@ export const openStore = (dataDir) => {
           );
           item.state = "discarded";
         },
-        `dropped by the director: ${reason.slice(0, 300)}`,
+        `dropped${realBoard ? "" : " by the director"}: ${reason.slice(0, 300)}`,
       );
     },
   };

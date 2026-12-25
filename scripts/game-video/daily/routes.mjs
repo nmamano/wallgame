@@ -25,6 +25,9 @@
  *                       video made outside the renderer, of a posted item's
  *                       game; POST /api/daily/special/video gives it its
  *                       video after its script review passed
+ *   crew.mjs real-board -> POST /api/daily/real-board  a camera video of a
+ *                       real board, with Growth's block and Nil's yes:
+ *                       approved at once
  *
  * A finished item with a fresh block is in review: Nil approves, discards
  * or revises it on /review. An approved item posts at a slot (Wall Game
@@ -1930,6 +1933,23 @@ export const createDaily = ({
     return store.item(id) ?? fail(`there is no item ${id}`);
   };
 
+  /**
+   * Growth's block of a request ({text, copyVersion}), checked against the
+   * game, its players and its puzzle (copyProblems), or a refusal.
+   */
+  const checkedCopy = ({ text, copyVersion }, gameId, players, puzzle) => {
+    if (!COPY_VERSION.test(copyVersion ?? "")) {
+      throw new StepRefused(
+        "copy needs copyVersion, the name of Growth's copy style (e.g. growth-copy-1)",
+      );
+    }
+    const { copy, problems } = parseCopy(text);
+    if (!copy) throw new StepRefused(problems.join("; "));
+    const bad = copyProblems(copy, gameId, players, puzzle);
+    if (bad.length) throw new StepRefused(bad.join("; "));
+    return { ...copy, version: copyVersion };
+  };
+
   /** Items that are not over: neither posted nor discarded. */
   const OVER = ["posted", "discarded"];
   /** How many posted or discarded items the state lists, newest first. */
@@ -2407,6 +2427,26 @@ export const createDaily = ({
     },
 
     /**
+     * {video, text, copyVersion, nilYes, by}: a camera video of a real board
+     * with Growth's copy block and Nil's yes, approved at once
+     * (store.addRealBoard).
+     */
+    "POST /api/daily/real-board": async (req, res) => {
+      const body = await readJson(req);
+      const block = checkedCopy(body, null, [], null);
+      json(
+        res,
+        200,
+        store.addRealBoard({
+          video: body.video,
+          block,
+          nilYes: body.nilYes,
+          by: body.by,
+        }),
+      );
+    },
+
+    /**
      * {item, edl, claimRiskOk?, what?}: the director's edit decision list
      * for the item's game; `what`, after Nil's Revise only, is one line of
      * what the list changed.
@@ -2470,29 +2510,14 @@ export const createDaily = ({
     "POST /api/daily/copy": async (req, res) => {
       const body = await readJson(req);
       const item = itemOf(body.item);
-      if (!COPY_VERSION.test(body.copyVersion ?? "")) {
-        throw new StepRefused(
-          "copy needs copyVersion, the name of Growth's copy style (e.g. growth-copy-1)",
-        );
-      }
-      const { copy, problems } = parseCopy(body.text);
-      if (!copy) throw new StepRefused(problems.join("; "));
-      const bad = copyProblems(
-        copy,
+      const block = checkedCopy(
+        body,
         item.candidate.gameId,
         playerNames(item.candidate),
         // A puzzle video's captions may carry its link (copy.mjs).
         item.edl?.doc?.puzzle?.n ?? null,
       );
-      if (bad.length) throw new StepRefused(bad.join("; "));
-      json(
-        res,
-        200,
-        store.recordCopy(item.id, {
-          ...copy,
-          version: body.copyVersion,
-        }),
-      );
+      json(res, 200, store.recordCopy(item.id, block));
     },
 
     /**
@@ -3497,6 +3522,10 @@ export const logRow = (item, platform, result) => ({
   // The UTC day of the post (before the review queue: the cycle's day).
   day: result.at.slice(0, 10),
   itemId: item.id,
+  // What made the video (store.mjs ITEM_KINDS); rows before 2026-12-26 have
+  // no kind.
+  kind: item.kind ?? "game",
+  // Null for a real-board item, which has no game, so no swing.
   gameId: item.gameId,
   platform,
   mode: result.mode,
@@ -3524,9 +3553,9 @@ export const logRow = (item, platform, result) => ({
   music: item.render.music.map((cue) => cue.track),
   edlSha256: item.render.edlSha256,
   // Since 2026-10-26 the swing is the largest walking-distance jump, in steps.
-  swingSize: item.candidate.picks[0].size,
+  swingSize: item.candidate?.picks[0].size ?? null,
   // ply + 1, as the candidate stores it; the page shows the site's count.
-  swingMove: item.candidate.picks[0].moveNumber,
+  swingMove: item.candidate?.picks[0].moveNumber ?? null,
   approver: item.approval.by,
   // Who fired the slot by hand (crew.mjs slot --now), also on a retry of
   // that slot's item; null for a timed slot.
@@ -3614,9 +3643,10 @@ const DASHBOARD = `<!doctype html>
     if (!s.items.length) $("items").append(el("div", "box muted", "No item in work."));
     for (const k of s.items) {
       const box = el("div", "box");
-      const g = k.candidate;
+      // A real-board item has no game.
+      const g = k.candidate || { gameId: "no game", seats: [], facts: [], variant: "real board", movesCount: 0 };
       // A lab game (lab-game.mjs: its id starts "lab-") has no page on the site.
-      const lab = g.gameId.startsWith("lab-");
+      const lab = !k.candidate || g.gameId.startsWith("lab-");
       const game = lab ? el("span", null, g.gameId) : el("a", null, g.gameId);
       if (!lab) { game.href = "https://wallgame.io/game/" + encodeURIComponent(g.gameId); game.target = "_blank"; game.rel = "noopener"; }
       box.append(
@@ -3633,6 +3663,7 @@ const DASHBOARD = `<!doctype html>
           : [el("div", "muted", "No copy block from Wall Game Growth yet.")]),
         el("div", "muted", "style: " + k.style),
         el("div", "muted", k.kind === "special" ? "Special item: a video made outside the renderer, of the posted " + k.source.specialFrom
+          : k.kind === "real board" ? "A camera video of a real board. Nil's yes, as Growth wrote it: " + (k.approval ? k.approval.nilYes : "taken back")
           : k.edl ? "Director's edit list" : "No edit list yet; default ending " + s.suggestedEnding),
         ...(k.edl ? k.edl.summary.map((l) => el("div", null, l)) : []));
       const r = k.render;
@@ -3666,7 +3697,7 @@ const DASHBOARD = `<!doctype html>
     $("over").replaceChildren();
     if (!s.over.length) $("over").append(el("span", "muted", "None yet."));
     for (const o of s.over)
-      $("over").append(line(el("b", null, o.id + "  "), el("span", "pill", o.state), el("span", null, o.gameId + "  "),
+      $("over").append(line(el("b", null, o.id + "  "), el("span", "pill", o.state), el("span", null, (o.gameId || "real board") + "  "),
         el("span", "muted", (o.caption || "") + "  " + o.updatedAt)));
   };
 

@@ -169,7 +169,7 @@ export const parseCopy = (text) => {
  * game's playerNames (candidate.mjs); `puzzle` is the number of the
  * puzzle the item's video ends on (its edit list's puzzle.n), or null.
  * @param {CopyTexts} copy
- * @param {string} gameId
+ * @param {string | null} gameId null for a video of no game
  * @param {string[]} [players]
  * @param {number | null} [puzzle]
  */
@@ -340,8 +340,9 @@ export const copyHeldReason = (item) => {
   if (!item.copy) return null;
   const problems = copyProblems(
     item.copy.block,
-    item.candidate.gameId,
-    playerNames(item.candidate),
+    item.gameId,
+    // A real-board item has no game, so no players.
+    item.candidate ? playerNames(item.candidate) : [],
     item.edl?.doc?.puzzle?.n ?? null,
   );
   return problems.length
