@@ -264,7 +264,9 @@ export const arrowSvg = ({ points, color, pitch, head = true, cell }) => {
  * the cells to clean, each from a board where that cell is empty and no
  * arrow crosses it (null: none is), and the gaps between two cells of the
  * way, from the start board. Walls are only added, so a gap that a pawn
- * walked through is clean there.
+ * walked through is clean there. With no such board, the cell's corners (its
+ * label) come from one where no pawn stands on it: the arrow of a pawn that
+ * leaves for the first time on the last move starts in the middle.
  * @param {{ cells: number[][] }[]} boards the pawns' cells on each board
  * @param {number[][][][]} routes per board, the ways of the move that led to it
  */
@@ -274,12 +276,14 @@ export const cleanPlan = (boards, routes) => {
     (b, i) =>
       new Set([...b.cells.map(key), ...(routes[i] ?? []).flat().map(key)]),
   );
-  const from = (cell) => {
-    const i = busy.findIndex((set) => !set.has(key(cell)));
+  const taken = boards.map((b) => new Set(b.cells.map(key)));
+  const free = (sets) => (cell) => {
+    const i = sets.findIndex((set) => !set.has(key(cell)));
     return i === -1 ? null : i;
   };
   return {
-    from,
+    from: free(busy),
+    corners: free(taken),
     /** The gaps [cell, next cell] a board's ways cross. */
     gaps: (i) =>
       (routes[i] ?? []).flatMap((way) =>

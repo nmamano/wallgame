@@ -223,6 +223,31 @@ export const huntsFor = (variant: Variant): Hunt[] => {
 };
 
 /**
+ * The catch that a won position shows: the winner's hunter on the other
+ * side's pawn, their cell, and which of the two moved onto the other (`mover`
+ * made the last move: the loser's own mouse can walk into the cat). Null when
+ * no such two share a cell: a Classic cat on its own home is no catch, and
+ * two cats on one cell are none.
+ */
+export const catchOf = (
+  variant: Variant,
+  pawns: GamePawns,
+  { winner, mover }: { winner: PlayerId; mover: PlayerId },
+): (Hunt & { cell: Cell; moved: PawnRef; waiting: PawnRef }) | null => {
+  for (const hunt of huntsFor(variant)) {
+    const { hunter, target } = hunt;
+    if (hunter.player !== winner || target.player === winner) continue;
+    const cell = pawnCell(pawns, hunter.player, hunter.type);
+    const on = pawnCell(pawns, target.player, target.type);
+    if (!cell || !on || cell[0] !== on[0] || cell[1] !== on[1]) continue;
+    const [moved, waiting] =
+      mover === winner ? [hunter, target] : [target, hunter];
+    return { ...hunt, cell, moved, waiting };
+  }
+  return null;
+};
+
+/**
  * The pawn type of `player` that the other side hunts, when there is
  * exactly one: the mouse in Standard and Survival. Otherwise the reason:
  * a reactor must not show a cat as the prey (Wall Game PM, 2026-10-29), so

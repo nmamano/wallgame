@@ -42,6 +42,7 @@ export const boardSteps = ({
     ...cells.map((c) => ({
       do: "cell",
       from: clean.from(c),
+      corners: clean.corners(c) ?? 0,
       box: box(at(c), cell.x, cell.y),
     })),
     ...gaps.map(([a, b]) => {
@@ -132,8 +133,8 @@ export const paintBoard = async ({ board, steps }) => {
     const pad = 2;
     const [cw, ch] = [Math.round(w * 0.2), Math.round(h * 0.22)];
     g.fillRect(x0 + pad, y0 + pad, x1 - x0 - 2 * pad, y1 - y0 - 2 * pad);
-    copy(0, x0, y0, cw, ch);
-    copy(0, x1 - cw, y1 - ch, cw, ch);
+    copy(s.corners, x0, y0, cw, ch);
+    copy(s.corners, x1 - cw, y1 - ch, cw, ch);
   }
   return canvas.toDataURL("image/png").split(",")[1];
 };

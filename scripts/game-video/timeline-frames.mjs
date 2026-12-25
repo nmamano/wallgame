@@ -1,8 +1,9 @@
 /**
  * The video's frame at a second: the nearest one, and a half goes up. Some
  * images start on a half, and a sum of many parts of 1/30 s ends a hair under
- * or over it: 92.49999999999999 is the same moment as 92.5. Everything that puts a second of the video on a frame uses
- * this, or two of them can disagree by one frame.
+ * or over it: 92.49999999999999 is the same moment as 92.5. Everything that
+ * puts a second of the video on a frame uses this, or two of them can
+ * disagree by one frame.
  * @param {number} seconds
  * @param {number} fps
  */

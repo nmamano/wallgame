@@ -7,6 +7,7 @@ import type {
 } from "../../shared/domain/game-types";
 import { buildStandardInitialState } from "../../shared/domain/standard-setup";
 import {
+  catchOf,
   firstBlockedStep,
   huntPath,
   huntWalks,
@@ -216,6 +217,71 @@ describe("preyTypeOf: the one pawn of a seat that the other side hunts", () => {
     // Animal Cycle: player 2's mouse and dog are both hunted.
     const cycle = preyTypeOf("animal-cycle", 2);
     expect("reason" in cycle && cycle.reason).toContain("2 of player 2's");
+  });
+});
+
+describe("catchOf: the two pawns of the catch that ended a game", () => {
+  const standard = (
+    p1: { cat: Cell; mouse: Cell },
+    p2: { cat: Cell; mouse: Cell },
+  ) => ({ kind: "standard" as const, pawns: { 1: p1, 2: p2 } });
+  // Player 1's cat stands on player 2's mouse.
+  const caught = standard(
+    { cat: [2, 2], mouse: [3, 3] },
+    { cat: [0, 0], mouse: [2, 2] },
+  );
+  const cat = { player: 1, type: "cat" };
+  const mouse = { player: 2, type: "mouse" };
+
+  test("the winner's cat came onto the mouse, or the loser's mouse walked in", () => {
+    expect(catchOf("standard", caught, { winner: 1, mover: 1 })).toEqual({
+      hunter: cat,
+      target: mouse,
+      cell: [2, 2],
+      moved: cat,
+      waiting: mouse,
+    } as never);
+    expect(catchOf("standard", caught, { winner: 1, mover: 2 })).toMatchObject({
+      cell: [2, 2],
+      moved: mouse,
+      waiting: cat,
+    });
+  });
+
+  test("a turn of two pawns: the catch is the position's, whatever the turn names first", () => {
+    // Player 2's cat goes a4 -> b4, and then their mouse walks into the cat.
+    const { movers, states } = replayDistances({
+      variant: "standard",
+      boardWidth: 4,
+      boardHeight: 4,
+      initialState: {
+        ...corridor,
+        pawns: {
+          p1: { cat: [2, 2], mouse: [3, 3] },
+          p2: { cat: [0, 0], mouse: [2, 3] },
+        },
+      },
+      moves: ["Cb4.Mc2"],
+    });
+    expect(
+      catchOf("standard", states[1].pawns, { winner: 1, mover: movers[0] }),
+    ).toMatchObject({ cell: [2, 2], moved: mouse, waiting: cat });
+  });
+
+  test("two cats on one cell, or a Classic cat at home, are no catch", () => {
+    const cats = standard(
+      { cat: [1, 1], mouse: [3, 3] },
+      { cat: [1, 1], mouse: [0, 3] },
+    );
+    expect(catchOf("standard", cats, { winner: 1, mover: 1 })).toBeNull();
+    const home = {
+      kind: "classic" as const,
+      pawns: {
+        1: { cat: [0, 3] as Cell, home: [0, 3] as Cell },
+        2: { cat: [0, 0] as Cell, home: [3, 3] as Cell },
+      },
+    };
+    expect(catchOf("classic", home, { winner: 1, mover: 1 })).toBeNull();
   });
 });
 

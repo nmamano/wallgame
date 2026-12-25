@@ -233,6 +233,29 @@ describe("the clean board pictures", () => {
     expect(clean.from(cell(3))).toBeNull();
   });
 
+  test("a pawn that leaves for the first time on the last move: its cell's corners come from the last board, not from a picture of the pawn", () => {
+    // A cat waits on a1, and goes to b1 with the only move.
+    const late = cleanPlan(
+      [{ cells: [cell(0)] }, { cells: [cell(1)] }],
+      [[], [[cell(0), cell(1)]]],
+    );
+    expect(late.from(cell(0))).toBeNull();
+    expect(late.corners(cell(0))).toBe(1);
+    // A pawn that never leaves has no such board.
+    expect(clean.corners(cell(3))).toBeNull();
+    const [step] = boardSteps({
+      clean: late,
+      cells: [cell(0)],
+      gaps: [],
+      arrows: [],
+      pawns: [],
+      at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
+      cell: { x: 0.8, y: 0.8 },
+      pitch: { x: 1, y: 1 },
+    });
+    expect(step).toMatchObject({ do: "cell", from: null, corners: 1 });
+  });
+
   test("a board's steps: its cells, its gaps from the start board, the arrow, then the pawns", () => {
     expect(clean.cells(1)).toEqual([cell(0), cell(1)]);
     const steps = boardSteps({

@@ -120,6 +120,7 @@ import {
   BUILD_OUT_SECONDS,
 } from "./edl.mjs";
 import {
+  catchOf,
   firstBlockedStep,
   huntPath,
   huntsFor,
@@ -1914,29 +1915,6 @@ const FINISH_WORD = (() => {
   );
   return caught ? "CAUGHT" : null;
 })();
-/**
- * Whether the winner's own move made the catch: false when the loser's pawn
- * walked onto the winner's (a mouse into a cat). The last move names the
- * pawn it moved (standard notation "Me8"); the final position names the
- * winner's pawn that shares a cell with the loser's. True when either is
- * not known.
- */
-const WINNER_MOVED_LAST = (() => {
-  const live = replay.state.pawns;
-  const letter = String(history.at(-1)?.notation ?? "")
-    .split(".")
-    .find((t) => /^[A-Z]/.test(t))?.[0];
-  const moved = { C: "cat", M: "mouse", D: "dog", E: "elephant" }[letter];
-  if (!moved || !live) return true;
-  if (live.kind === "survival") return moved === "cat";
-  const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
-  const mine = Object.entries(live.pawns?.[outcome?.winnerId] ?? {});
-  const theirs = Object.entries(live.pawns ?? {})
-    .filter(([player]) => Number(player) !== outcome?.winnerId)
-    .flatMap(([, pawns]) => Object.values(pawns));
-  const catcher = mine.find(([, cell]) => theirs.some((c) => same(c, cell)));
-  return catcher ? catcher[0] === moved : true;
-})();
 const capturePlan = captureFeedbackPlan({
   isFinalPly: true,
   resultReason: outcome?.reason,
@@ -3311,9 +3289,12 @@ const cellAt = ([row, col]) => ({
  * names no cell (a resignation has no move). A pawn that steps twice in one
  * turn lands on its LAST cell: "Cb4.Cb5" is about b5 (z5S6UPIi ply 39, render
  * vet 2026-11-01: the capture picture looked for the caught mouse on b4 and
- * left the page's two small pawns on the catch).
+ * left the page's two small pawns on the catch). The move that ends the game
+ * with a catch is about the catch's cell: a turn of two pawns can name the
+ * other one first.
  */
 const cellOfPly = (plyIndex) => {
+  if (CATCH && plyIndex === history.length - 1) return CATCH.cell;
   const terms = String(history[plyIndex]?.notation ?? "")
     .split(".")
     .filter(Boolean);
@@ -3831,6 +3812,16 @@ const RACE_DISTANCES =
     ? REPLAYED.distances
     : null;
 
+/** The catch the game ended with (race-replay.ts catchOf), or null. */
+const CATCH =
+  REPLAYED && FINISH_WORD === "CAUGHT"
+    ? catchOf(
+        replay.state.config.variant,
+        REPLAYED.states[REPLAYED.movers.length].pawns,
+        { winner: outcome.winnerId, mover: REPLAYED.movers.at(-1) },
+      )
+    : null;
+
 /**
  * The pawns the page drew on board `i`, each with its owner, type and cell:
  * the page draws the pawns of one cell in the order of the state's list.
@@ -3852,6 +3843,7 @@ const pawnsOn = (i) => {
       : [];
   });
 };
+const pawnKey = (p) => `p${p.player}-${p.type}`;
 /**
  * Each ply's steps (turn.mjs, C111): the pawn, its way in points, its box
  * on the board before and after, and its art. Empty for a move of walls.
@@ -3866,14 +3858,10 @@ const TURN_STEPS = REPLAYED
       ).map((a) => {
         const mine = (p) => p.player === a.playerId && p.type === a.type;
         const way = everyCell(a.routes[a.routes.length - 1]);
-        // The catch: the last move ends on the other player's pawn.
+        // The catch: this step ends on the pawn that waits there.
         const waiting =
-          k === REPLAYED.movers.length - 1
-            ? before.find(
-                (p) =>
-                  p.player !== a.playerId &&
-                  p.cell.join() === way[way.length - 1].join(),
-              )
+          CATCH && k === REPLAYED.movers.length - 1 && mine(CATCH.moved)
+            ? before.find((p) => pawnKey(p) === pawnKey(CATCH.waiting))
             : undefined;
         return {
           player: a.playerId,
@@ -3887,7 +3875,6 @@ const TURN_STEPS = REPLAYED
       });
     })
   : [];
-const pawnKey = (p) => `p${p.player}-${p.type}`;
 /**
  * The pawns that ply `i` does not move but whose place or size it changes:
  * the page draws two pawns of one cell small, side by side. Each with the
@@ -6799,50 +6786,38 @@ const renderStyle = async (styleName) => {
 
   /**
    * The capture picture of the last board (CAPTURE_INSIDE, CAPTURE_POUNCE),
-   * or null. The two pawns are the one on the capture cell before the last
-   * move and the one that came onto it; the catcher is the winner's
-   * (WINNER_MOVED_LAST). Each is cut from that board, where it stands alone
-   * at full size, with its own cell's colour made clear (stage.html
-   * __pawnSprite). A square of the capture cell's colour covers the page's
-   * two small pawns.
+   * or null. The two pawns are CATCH's, as they stood before the last move:
+   * the one that waits on the capture cell and the one that comes onto it.
+   * Each is cut from that board, where it stands alone at full size, with its
+   * own cell's colour made clear (stage.html __pawnSprite). A square of the
+   * capture cell's colour covers the page's two small pawns.
    */
   const capturePicture = await (async () => {
     const L = LAST_BOARD;
-    if (!wallz || FINISH_WORD !== "CAUGHT" || L !== history.length) return null;
-    const cell = cellOfPly(L - 1);
-    if (!cell) return null;
+    if (!wallz || !CATCH || L !== history.length) return null;
+    const { cell } = CATCH;
     const at = cellAt(cell);
     const near = (p) =>
       Math.hypot((p.x - at.x) / GRID.pitchX, (p.y - at.y) / GRID.pitchY) < 0.3;
-    const same = (p, q) =>
-      Math.abs(p.x - q.x) < 1e-3 && Math.abs(p.y - q.y) < 1e-3;
-    const before = pawnSpots.get(L - 1) ?? [];
     const after = pawnSpots.get(L) ?? [];
-    const waiting = before.filter(near);
-    const left = before.filter(
-      (p) => !near(p) && !after.some((q) => same(p, q)),
-    );
-    // A turn can move both of a player's pawns ("Ch5.Mb4", c6KnUshV ply
-    // 30, render vet 2026-11-23): the one that came onto the cell started
-    // at most 2 steps from it (a pawn moves at most 2 a turn); the other
-    // went elsewhere.
-    const steps = (p) =>
-      Math.abs(p.x - at.x) / GRID.pitchX + Math.abs(p.y - at.y) / GRID.pitchY;
-    const moved = left.length > 1 ? left.filter((p) => steps(p) < 2.3) : left;
+    const before = pawnsOn(L - 1);
+    const spot = (ref) => before.find((p) => pawnKey(p) === pawnKey(ref));
+    const [moved, waiting] = [spot(CATCH.moved), spot(CATCH.waiting)];
     const name = termOfCell(cell);
-    if (waiting.length !== 1 || moved.length !== 1) {
+    // A third pawn on the cell would go under the picture.
+    const there = before.filter(near).length;
+    if (!moved || !waiting || there !== 1) {
       log(
-        `capture picture: none, ${waiting.length} pawn(s) on ${name} and ${moved.length} moved onto it`,
+        `capture picture: none, ${there} pawn(s) on ${name} before the catch, and the page shows ${moved ? "the" : "no"} pawn that comes and ${waiting ? "the" : "no"} pawn that waits`,
       );
       return null;
     }
-    const [catcher, caught] = WINNER_MOVED_LAST
-      ? [moved, waiting]
-      : [waiting, moved];
+    const [catcher, caught] =
+      CATCH.moved === CATCH.hunter ? [moved, waiting] : [waiting, moved];
     const s = GRID.cellX;
     const cellBox = { x: at.x - s / 2, y: at.y - s / 2, w: s, h: s };
     // The side the last move came from, the catcher's or the caught's.
-    const fromLeft = moved[0].x < at.x - GRID.pitchX * 0.3;
+    const fromLeft = moved.x < at.x - GRID.pitchX * 0.3;
     // A layout in the board image, mirrored on x for a catcher from the left.
     const layoutOn = (layout, mirrored) =>
       Object.fromEntries(
@@ -6918,17 +6893,9 @@ const renderStyle = async (styleName) => {
       yellow glow on the wall just placed, and the cell's rank label). A
       capture made before the pawn art was kept falls back to the cut.
     */
-    const endPawns = replay.state.pawns
-      ? boardPawns(replay.state.pawns).filter(
-          (q) => q.cell[0] === cell[0] && q.cell[1] === cell[1],
-        )
-      : [];
-    const winner = outcome?.winnerId ?? null;
     let artPage = null;
-    const sprite = async (p, file, winners) => {
-      const own = endPawns.filter((q) => (q.playerId === winner) === winners);
-      const found =
-        own.length === 1 ? seatPawnArt(own[0].playerId, own[0].type) : [];
+    const sprite = async (p, file) => {
+      const found = seatPawnArt(p.player, p.type);
       if (found.length === 1) {
         artPage ??= await newComposePage(browser, portraitPageOptions);
         const path = join(WORK, file);
@@ -6945,9 +6912,7 @@ const renderStyle = async (styleName) => {
         `capture picture: ${file} cut from the board, ${
           !pawnArt
             ? "this capture has no pawn art"
-            : own.length === 1
-              ? `${found.length} pawn arts for ${SEAT_COLORS(replay)[own[0].playerId]} ${own[0].type}, not one`
-              : `${own.length} ${winners ? "winning" : "losing"} pawns on the cell, not one`
+            : `${found.length} pawn arts for ${SEAT_COLORS(replay)[p.player]} ${p.type}, not one`
         }`,
       );
       const url = boardUrl(L - 1);
@@ -6969,8 +6934,8 @@ const renderStyle = async (styleName) => {
       return { src: fileUrl(path), art };
     };
     const boxes = layoutOn(pounce ? CAPTURE_POUNCE : CAPTURE_INSIDE, mirrored);
-    const mouse = await sprite(caught[0], "capture-mouse.png", false);
-    const cat = await sprite(catcher[0], "capture-cat.png", true);
+    const mouse = await sprite(caught, "capture-mouse.png");
+    const cat = await sprite(catcher, "capture-cat.png");
     await artPage?.close();
     // Where each pawn's art is drawn (its box less the picture's clear
     // margin): what an overlay avoids (pawnBoxes).
@@ -10689,7 +10654,7 @@ const renderStyle = async (styleName) => {
           ? {
               ...catchGlide({
                 picture: capturePicture,
-                mover: WINNER_MOVED_LAST ? "cat" : "mouse",
+                mover: CATCH.moved === CATCH.hunter ? "cat" : "mouse",
                 step,
                 waiting: s.waiting,
               }),
