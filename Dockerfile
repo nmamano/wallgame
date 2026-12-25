@@ -1,6 +1,7 @@
 # syntax = docker/dockerfile:1
 
-# Adjust BUN_VERSION as desired
+# The one home of the Bun version: the local checks read it from this line
+# (scripts/pinned-bun.sh). Change it in .github/workflows/ci.yml too.
 ARG BUN_VERSION=1.4.4
 FROM oven/bun:${BUN_VERSION}-slim AS base
 

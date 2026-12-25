@@ -203,6 +203,7 @@ describe("pre-push hook", () => {
       join(dir, "scripts/check-pushed-commits.sh"),
       "cat >/dev/null\n",
     );
+    writeFileSync(join(dir, "scripts/pinned-bun.sh"), 'exec "$@"\n');
     const seen = join(root, "seen.txt");
     writeFileSync(
       join(dir, "scripts/run-parallel.sh"),
@@ -238,10 +239,18 @@ describe("pre-push hook", () => {
   const runHook = (fail: string) => {
     const root = fixtureRoot();
     const dir = join(root, "hook");
-    const bin = join(root, ".bun/bin"); // the hook puts $HOME/.bun/bin first
+    const bin = join(root, "pinned"); // the stub of pinned-bun.sh adds it
+    const ownBin = join(root, ".bun/bin"); // the hook puts $HOME/.bun/bin first
     mkdirSync(join(dir, "scripts"), { recursive: true });
     mkdirSync(join(dir, ".husky"));
-    mkdirSync(bin, { recursive: true });
+    mkdirSync(bin);
+    mkdirSync(ownBin, { recursive: true });
+    // The machine's own Bun: no check may use it.
+    writeFileSync(join(ownBin, "bun"), "#!/bin/sh\nexit 9\n", { mode: 0o755 });
+    writeFileSync(
+      join(dir, "scripts/pinned-bun.sh"),
+      `PATH='${bin}':"$PATH" exec "$@"\n`,
+    );
     for (const file of [".husky/pre-push", "scripts/run-parallel.sh"]) {
       copyFileSync(join(repoRoot, file), join(dir, file));
     }

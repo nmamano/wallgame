@@ -7,8 +7,8 @@
     "start": "bun run server/index.ts",
     "dev": "FRONTEND_URL=http://localhost:5173 LISTEN_ADDRESS=127.0.0.1 bun run --hot server/index.ts",
     "migrate": "bun scripts/migrate.ts",
-    "test": "bun scripts/run-tests.ts",
-    "test:wsl": "wsl.exe -d Ubuntu -- bash -lc 'cd \"$PWD\" && env PATH=\"$HOME/.bun/bin:/usr/bin:/bin\" bun scripts/run-tests.ts'",
+    "test": "sh scripts/pinned-bun.sh bun scripts/run-tests.ts",
+    "test:wsl": "wsl.exe -d Ubuntu -- bash -lc 'cd \"$PWD\" && env PATH=\"$HOME/.bun/bin:/usr/bin:/bin\" bun run test'",
     "typecheck": "sh scripts/run-parallel.sh 'server+shared' 'bun x tsc --noEmit -p tsconfig.server.json' 'tests' 'bun x tsc --noEmit -p tsconfig.tests.json' 'scripts' 'bun x tsc --noEmit -p tsconfig.scripts.json' 'harness' 'bun x tsc --noEmit -p tsconfig.harness.json' 'frontend tests' 'bun x tsc --noEmit -p frontend/tsconfig.test.json' 'bot client' 'bun x tsc --noEmit -p official-custom-bot-client/tsconfig.json'",
     "build": "bun --cwd=frontend run build",
     "pawns:files": "bun scripts/generate-pawn-files.ts",
@@ -22,7 +22,7 @@
     "format:check": "bun x prettier --check .",
     "lint": "NODE_OPTIONS=--max-old-space-size=6144 bun x eslint . --fix --cache --cache-location .eslintcache",
     "lint:check": "NODE_OPTIONS=--max-old-space-size=6144 bun x eslint .",
-    "ci": "bun x prettier --check . && bun run lint:check && bun run typecheck && bun run test && bun run build",
+    "ci": "sh scripts/pinned-bun.sh sh -c 'bun x prettier --check . && bun run lint:check && bun run typecheck && bun run test && bun run build'",
     "cip": "bun x prettier --write . && bun run lint && bun run typecheck && bun run test && bun run build"
   },
   "dependencies": {

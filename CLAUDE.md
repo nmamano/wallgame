@@ -52,6 +52,10 @@ bun run test:wsl               # Same, from a Windows shell via WSL
 bun run ci                     # Full CI: format check, lint, test, build
 ```
 
+`test`, `ci` and the pre-push hook run with the Bun version that the Dockerfile
+pins, whatever the machine has (`scripts/pinned-bun.sh`). A bare `bun test FILE`
+does not.
+
 Every push also runs format check, lint, build and the full suite on GitHub
 Actions (`.github/workflows/ci.yml`).
 

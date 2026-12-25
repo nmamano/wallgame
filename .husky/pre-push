@@ -3,6 +3,9 @@ set -e
 
 # Make sure Bun is on PATH (Windows + Git Bash)
 export PATH="$HOME/.bun/bin:$PATH"
+# From here on, "bun" is the version that production and GitHub CI run. The
+# script must not read stdin: git's list of pushed commits waits there.
+PATH=$(sh scripts/pinned-bun.sh printenv PATH </dev/null)
 
 # ----- The pushed commits -----
 # No new ignored path and no personal email in a pushed commit; the reasons are
