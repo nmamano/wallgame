@@ -145,6 +145,32 @@ describe("a hand sets the walls (C110)", () => {
     expect(h.side).not.toBe("bottom");
   });
 
+  test("it crosses no pawn on its way in, between two walls and out", () => {
+    // lab-2026-12-24-44, the vet of v-2026-12-24-1: ply 5 crossed bro's cat
+    // and mouse, ply 22 the bot's cat and bro's mouse.
+    for (const [walls, pawns] of [
+      [
+        ["^g4", "^h4"],
+        ["c5", "a5", "h6", "h4"],
+      ],
+      [
+        ["^c6", "^h5"],
+        ["d3", "a5", "c7", "h4"],
+      ],
+    ]) {
+      const h = plan(8, walls, pawns);
+      expect(h.wayShare).toBeLessThanOrEqual(HAND_PAWN_SLIVER);
+      expect(h.pawnShare).toBeLessThanOrEqual(HAND_PAWN_SLIVER);
+    }
+    // With nothing in the way it stays with its arm, straight.
+    const free = plan(8, [">c3", "^d4"], []);
+    expect([free.enter, free.leave, free.bow]).toEqual([
+      free.side,
+      free.side,
+      0,
+    ]);
+  });
+
   test("the shortest hand still sets both walls, in order", () => {
     const h = plan(8, [">c3", ">c2"], [], { lead: 0.2 });
     const shown = frames(h);

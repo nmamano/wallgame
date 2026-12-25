@@ -9882,23 +9882,26 @@ const renderStyle = async (styleName) => {
       handRoom({
         landed,
         free: starts[a],
-        // A card in the caption's place is not on the board.
-        pictures: overlayWindows.filter((w) => w.place.where !== "caption"),
+        // A picture in the margin or the caption's place is not on the board.
+        pictures: overlayWindows.filter(
+          (w) => !OFF_BOARD.includes(w.place.where),
+        ),
       }),
       mine?.end ?? 0,
     );
     const least = handLeastSeconds(ply);
     const lead = Math.max(0, Math.min(HAND_IN[terms.length], landed - from));
     if (!fast && lead < least - 1e-6) {
+      // The first move comes after the starting position, whose beat has
+      // the first ply's own pace.
       const before = moveTimes.findLast((m) => m.at < landed - 1e-6);
+      const paced = before ? ply - 1 : ply;
       const hold =
-        Math.ceil(
-          (landed - (before?.at ?? 0) + least - (landed - from)) * 20 - 1e-6,
-        ) / 20;
+        Math.ceil((from + least - (before?.at ?? starts[a])) * 20 - 1e-6) / 20;
       fault(
         "hand-short",
         ply,
-        `the hand has ${lead.toFixed(2)} s to bring ${terms.join(" and ")} and needs ${least.toFixed(2)} s: ${hold > EDL_LIMITS.secondsPerMove[1] ? `shorten what plays on ply ${ply - 1}` : `give ply ${ply - 1} ${hold.toFixed(2)} secondsPerMove`}`,
+        `the hand has ${lead.toFixed(2)} s to bring ${terms.join(" and ")} and needs ${least.toFixed(2)} s: ${hold > EDL_LIMITS.secondsPerMove[1] ? `shorten what plays on ply ${paced}` : `give ply ${paced} ${hold.toFixed(2)} secondsPerMove`}`,
         landed,
       );
     }
@@ -9931,7 +9934,7 @@ const renderStyle = async (styleName) => {
       wall: SITE_WALL_RGB[color],
     });
     log(
-      `hand on ply ${ply}: ${terms.join(" ")} from the ${plan.side}, ${lead.toFixed(2)} s in, ${out.toFixed(2)} s out`,
+      `hand on ply ${ply}: ${terms.join(" ")} from the ${plan.enter} to the ${plan.leave}, arm ${plan.side}, ${lead.toFixed(2)} s in, ${out.toFixed(2)} s out${plan.wayShare > HAND_PAWN_SLIVER ? `, over ${(plan.wayShare * 100).toFixed(0)}% of a pawn on its way` : ""}`,
     );
     if (plan.pawnShare > HAND_PAWN_SLIVER) {
       fault(
@@ -10455,15 +10458,38 @@ const renderStyle = async (styleName) => {
             picture before it: on a busy 4090, 2 of 4 drafts of
             lab-2026-12-20-32 had such frames (2026-12-24: the REC clip gone
             for 2, an older board in 1). So each frame waits for the
-            pictures it shows.
+            pictures it shows: an <img>, an <image> of an SVG, and a
+            background, whose file an image of its own decodes.
           */
           await page.evaluate(async (s) => {
             window.__stage(s);
+            const shown = (el) => el.checkVisibility();
+            const files = [
+              ...document.querySelectorAll('[style*="background-image"]'),
+            ]
+              .filter(shown)
+              .map(
+                (el) => /^url\("(.+)"\)$/.exec(el.style.backgroundImage)?.[1],
+              )
+              .filter(Boolean);
+            const backgrounds = (window.__backgrounds ??= new Map());
+            for (const url of files) {
+              if (backgrounds.has(url)) continue;
+              const img = new Image();
+              img.src = url;
+              backgrounds.set(url, img);
+            }
             await Promise.all(
-              [...document.images]
-                .filter(
-                  (img) => img.getAttribute("src") && img.checkVisibility(),
-                )
+              [
+                ...[...document.images].filter((img) =>
+                  img.getAttribute("src"),
+                ),
+                ...[...document.querySelectorAll("image")].filter(
+                  (img) => img.href.baseVal,
+                ),
+              ]
+                .filter(shown)
+                .concat(files.map((url) => backgrounds.get(url)))
                 .map((img) => img.decode()),
             );
           }, toShoot[i].state);
