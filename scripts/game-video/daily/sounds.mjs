@@ -435,9 +435,9 @@ const repeatOf = (key, recent, field, oneInThree) => {
       .map((r) =>
         found(r).includes(key)
           ? r.id
-          : `${r.id}: ${found(r).join(", ")}, which counts as the same`,
+          : `${r.id} with ${found(r).join(", ")}, one sound with it`,
       )
-      .join(", ");
+      .join("; ");
   const inLast = recent.filter(has);
   if (inLast.length >= REPEAT_LIMIT) {
     return `is also in ${inLast.length} of the last ${recent.length} videos (${ids(inLast)})`;
