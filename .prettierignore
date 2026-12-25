@@ -17,6 +17,9 @@ frontend/src/components/ui/
 frontend/src/components/unused-components/
 frontend/src/routeTree.gen.ts
 deep-wallwars/
+# The native projects of the phone apps: written by Capacitor and the IDEs.
+mobile/android/
+mobile/ios/
 # Images, sounds and PDFs: Prettier has no parser for them, but it still
 # visits each one (985 files, most under frontend/public). Ignoring them takes
 # about 8-10 s off a whole-repo check of about 45-50 s (auntie-2, 2026-11-06).

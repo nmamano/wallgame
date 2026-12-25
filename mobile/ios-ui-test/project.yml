@@ -1,0 +1,22 @@
+# A test-only Xcode project, made by XcodeGen in the mobile workflow. It drives
+# the installed app from outside, so the app's own project needs no test target.
+name: LocalGame
+options:
+  deploymentTarget:
+    iOS: "17.4"
+targets:
+  LocalGame:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [LocalGameTest.swift]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: io.wallgame.app.uitest
+      SWIFT_VERSION: "5.0"
+schemes:
+  LocalGame:
+    build:
+      targets:
+        LocalGame: [test]
+    test:
+      targets: [LocalGame]
