@@ -7,12 +7,12 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { trackedLink, YOUTUBE_LINK } from "./copy.mjs";
 import { createItemPoster } from "./review-post.mjs";
 import { createDaily, logRow } from "./routes.mjs";
-import { reviewView } from "./review.mjs";
+import { directorText, reviewView } from "./review.mjs";
 import { openStore, PLATFORMS, stage } from "./store.mjs";
 import { testTmp } from "../test-tmp";
 
@@ -46,6 +46,10 @@ const encode = (name: string, size: string, codec: string[]): string => {
 };
 const UPRIGHT = encode("upright", "108x192", ["-c:v", "libx264"]);
 const LYING = encode("lying", "192x108", ["-c:v", "mpeg4"]);
+/** The same with the GPS tag that a phone writes. */
+const TAGGED = encode("tagged", "108x192", [
+  ...["-c:v", "libx264", "-metadata", "location=+12.3400+056.7800/"],
+]);
 
 interface Item {
   id: string;
@@ -142,6 +146,7 @@ describe("the way in", () => {
       [{ video: "real.mp4" }, "the absolute path"],
       [{ video: join(DIR, "none.mp4") }, "no file"],
       [{ video: LYING }, "not h264; its frames are 192x108, not upright"],
+      [{ video: TAGGED }, "it can tell where it was filmed (location"],
     ] as const) {
       expect((await add(change)).error).toContain(why);
     }
@@ -153,11 +158,46 @@ describe("the way in", () => {
     const { store, add, post } = await app();
     const first = await add();
     expect((await add()).error).toContain(
-      `${first.id} (approved) already has this video`,
+      `this is a video of ${first.id} (approved)`,
     );
     await post("/api/daily/drop", { item: first.id, why: "a new text" });
     expect((store.item(first.id) as Item).state).toBe("discarded");
     expect((await add()).state).toBe("approved");
+  });
+
+  test("a game video that Nil discarded or revised does not come in this way", async () => {
+    const { store, add } = await app();
+    const made = await add();
+    const game = { ...(store.item(made.id) as Item), kind: "game" };
+    const file = join(store.dirs.items, `${made.id}.json`);
+    const sha = made.render.video.sha256;
+    writeFileSync(file, JSON.stringify({ ...game, state: "discarded" }));
+    expect((await add()).error).toContain(`${made.id} (discarded)`);
+    // An older render, which only his review still names.
+    const revised = {
+      ...game,
+      state: "draft",
+      render: null,
+      reviews: [{ action: "revise", videoSha256: sha }],
+    };
+    writeFileSync(file, JSON.stringify(revised));
+    expect((await add()).error).toContain(`${made.id} (draft)`);
+  });
+
+  test("the ffmpeg line of the refusal makes a file that comes in, with no place in it", async () => {
+    const { add } = await app();
+    const line = /To make the file right: ffmpeg (.*)$/.exec(
+      (await add({ video: TAGGED })).error ?? "",
+    )![1];
+    const out = join(DIR, "made.mp4");
+    // Not scaled up: 1080 px takes seconds on a busy box.
+    const args = line.replaceAll('"', "").replace("1080", "108").split(" ");
+    execFileSync("ffmpeg", [
+      ...["-v", "error", "-y"],
+      ...args.map((a) => (a === "IN" ? TAGGED : a === "OUT.mp4" ? out : a)),
+    ]);
+    const { render } = await add({ video: out });
+    expect(readFileSync(render.video.path).includes("+12.34")).toBe(false);
   });
 
   test("Nil may take his yes back; the steps of a game video refuse it", async () => {
@@ -171,7 +211,13 @@ describe("the way in", () => {
       });
       expect(r.error).toContain(`${step} works only on a game item`);
     }
+    expect((await post("/api/daily/copy", { item: id })).error).toContain(
+      "crew.mjs drop, then crew.mjs real-board again",
+    );
     store.withdraw(id, { notes: "", by: "Nil", memberId: "m" });
+    const told = directorText(store.item(id) as Item, "withdraw", "");
+    expect(told).toContain(`${id} (real board)`);
+    expect(told).toContain("the item is discarded, and nothing posts");
     expect(store.item(id)).toMatchObject({
       state: "discarded",
       approval: null,

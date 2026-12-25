@@ -57,7 +57,12 @@
  * are the poster's.
  */
 import { copySha256 } from "./copy.mjs";
-import { isSpecial, renderScriptReview, StepRefused } from "./store.mjs";
+import {
+  isRealBoard,
+  isSpecial,
+  renderScriptReview,
+  StepRefused,
+} from "./store.mjs";
 import { DIRECTOR_AGENT_ID } from "./office.mjs";
 import { quoteLines } from "./quote.mjs";
 import { claimRisk, soundUses } from "./sounds.mjs";
@@ -215,7 +220,7 @@ export const reviewView = (store, nextSlot) => ({
 /** The director's message about one review action: everything to act on. */
 export const directorText = (item, action, notes) =>
   [
-    `REVIEW: Nil chose ${action.toUpperCase()} on ${item.id} (game ${item.gameId}).`,
+    `REVIEW: Nil chose ${action.toUpperCase()} on ${item.id} (${isRealBoard(item) ? "real board" : `game ${item.gameId}`}).`,
     ...(notes ? ["Notes, verbatim:", ...quoteLines(notes)] : ["Notes: (none)"]),
     `Video: ${item.render.video.path}`,
     {
@@ -223,8 +228,9 @@ export const directorText = (item, action, notes) =>
       approve: "It is approved and posts at the next slot.",
       discard:
         "It is discarded; carry its game over to a new item only if Nil's notes ask for it.",
-      withdraw:
-        "Nil took back his approval: it is in review again, with the same video and block. Nothing posts.",
+      withdraw: isRealBoard(item)
+        ? "Nil took back his yes: the item is discarded, and nothing posts. To post the video after all, Wall Game Growth needs a new yes and makes a new item (crew.mjs real-board)."
+        : "Nil took back his approval: it is in review again, with the same video and block. Nothing posts.",
     }[action],
   ].join("\n");
 

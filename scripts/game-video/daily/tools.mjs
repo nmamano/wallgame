@@ -84,6 +84,37 @@ export const probe = (video) => {
   };
 };
 
+/**
+ * What of a video file can tell where it was filmed: the names of its
+ * location tags, and its tracks that are neither picture nor sound (a phone
+ * keeps timed data there, also positions). A post publishes the exact bytes.
+ * @param {string} video
+ * @returns {string[]}
+ */
+export const placeTraces = (video) => {
+  const { stdout } = run("ffprobe", [
+    "-v",
+    "error",
+    "-show_entries",
+    "format_tags:stream=codec_type:stream_tags",
+    "-of",
+    "json",
+    video,
+  ]);
+  const info = JSON.parse(stdout);
+  const tags = [info.format, ...info.streams].flatMap((part) =>
+    Object.keys(part?.tags ?? {}),
+  );
+  return [
+    ...new Set([
+      ...tags.filter((name) => /location|gps/i.test(name)),
+      ...info.streams
+        .filter((s) => !["video", "audio"].includes(s.codec_type))
+        .map((s) => `a ${s.codec_type ?? "data"} track`),
+    ]),
+  ];
+};
+
 const round = (x, places = 2) => Number(x.toFixed(places));
 
 /**

@@ -75,6 +75,7 @@ import {
   scriptText,
   fixedApprovalProblem,
   gameOnly,
+  isRealBoard,
   hasAiLabel,
   isNarrated,
   utcDay,
@@ -2510,6 +2511,11 @@ export const createDaily = ({
     "POST /api/daily/copy": async (req, res) => {
       const body = await readJson(req);
       const item = itemOf(body.item);
+      if (isRealBoard(item)) {
+        throw new StepRefused(
+          `${item.id} is a real-board item: its text came with its video and Nil's yes. To change it: crew.mjs drop, then crew.mjs real-board again`,
+        );
+      }
       const block = checkedCopy(
         body,
         item.candidate.gameId,

@@ -56,7 +56,7 @@ import { isAbsolute, join } from "node:path";
 import { createHash } from "node:crypto";
 import { COPY_LINES, copyHeldReason, copySha256 } from "./copy.mjs";
 import { MUSIC_TRACKS, mayPlay } from "../music-tracks.mjs";
-import { probe } from "./tools.mjs";
+import { placeTraces, probe } from "./tools.mjs";
 import { vetChecks } from "./script.mjs";
 import { STORY_MIN_SECONDS } from "./post-instagram.mjs";
 import { TIKTOK_MAX_BYTES } from "./post-tiktok.mjs";
@@ -630,17 +630,18 @@ export const openStore = (dataDir) => {
       );
 
   /**
-   * The id of the item whose video has the sha256 `sha`, or null: its
-   * current render, or an older one that a vet or one of Nil's reviews
-   * names (only the latest render file is kept). Posted or not.
+   * Whether the item's video has, or had, the sha256 `sha`: its current
+   * render, or an older one that a vet or one of Nil's reviews names (only
+   * the latest render file is kept).
    */
+  const hadVideo = (it, sha) =>
+    it.render?.video?.sha256 === sha ||
+    (it.vets ?? []).some((v) => v.videoSha256 === sha) ||
+    (it.reviews ?? []).some((r) => r.videoSha256 === sha);
+
+  /** The id of the item that has or had this video, or null. Posted or not. */
   const storedVideoOf = (sha) =>
-    items().find(
-      (it) =>
-        it.render?.video?.sha256 === sha ||
-        (it.vets ?? []).some((v) => v.videoSha256 === sha) ||
-        (it.reviews ?? []).some((r) => r.videoSha256 === sha),
-    )?.id ?? null;
+    items().find((it) => hadVideo(it, sha))?.id ?? null;
 
   const read = (day) => {
     const path = cyclePath(day);
@@ -1417,20 +1418,33 @@ export const openStore = (dataDir) => {
           `real-board --video: ${video} is not a video that ffprobe reads (${err.message})`,
         );
       }
-      const problems = cameraVideoProblems({
-        ...facts,
-        bytes: statSync(video).size,
-      });
+      const traces = placeTraces(video);
+      const problems = [
+        ...cameraVideoProblems({ ...facts, bytes: statSync(video).size }),
+        // Phones write the GPS position into the file, and it can be Nil's
+        // home: these exact bytes go public (Reviewer 1, 2026-12-25).
+        ...(traces.length
+          ? [`it can tell where it was filmed (${traces.join(", ")})`]
+          : []),
+      ];
       if (problems.length) {
         refuse(
-          `real-board --video: ${problems.join("; ")}. To make the file right: ffmpeg -i IN -vf "scale=1080:-2,format=yuv420p" -c:v libx264 -crf 20 -c:a aac -movflags +faststart OUT.mp4`,
+          `real-board --video: ${problems.join("; ")}. To make the file right: ffmpeg -i IN -map_metadata -1 -vf "scale=1080:-2,format=yuv420p" -c:v libx264 -crf 20 -c:a aac -movflags +faststart OUT.mp4`,
         );
       }
       const sha256 = fileSha256(video);
+      // Only a dropped real-board video may come again: this way in must not
+      // post a video that Nil discarded or revised (Reviewer 1, 2026-12-25).
       const twin = items().find(
-        (it) => it.state !== "discarded" && it.render?.video?.sha256 === sha256,
+        (it) =>
+          hadVideo(it, sha256) &&
+          !(isRealBoard(it) && it.state === "discarded"),
       );
-      if (twin) refuse(`${twin.id} (${twin.state}) already has this video`);
+      if (twin) {
+        refuse(
+          `this is a video of ${twin.id} (${twin.state}), so it is no new real-board video`,
+        );
+      }
       return newItem({
         kind: "real board",
         candidate: null,
