@@ -123,9 +123,12 @@ export const paintBoard = async ({ board, steps }) => {
       continue;
     }
     // No board has this cell empty: its own colour, and its label's corner.
+    // The colour is the top right corner's: the page's faint arrow crosses
+    // the middle of an edge, and the label is at the top left or bottom right.
+    copy(s.corners, x0, y0, x1 - x0, y1 - y0);
     const probe = g.getImageData(
-      Math.round(x + w * 0.5),
-      Math.round(y + h * 0.03),
+      Math.round(x + w * 0.95),
+      Math.round(y + h * 0.05),
       1,
       1,
     ).data;
