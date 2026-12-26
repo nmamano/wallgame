@@ -90,8 +90,8 @@ type SessionMatchScore = Record<SessionPlayer["role"], number>;
 /**
  * What became of one attempt to open a game's websocket.
  *
- * The first four are the terminal outcomes of the socket's auth middleware
- * (`gameSocketAuth`); `authorized` means the handshake passed; `opened` and
+ * The first five are the terminal outcomes of the socket's auth middleware
+ * (up to `gameSocketAuth`); `authorized` means the handshake passed; `opened` and
  * `closed` are the socket itself.
  *
  * The pair that carries the diagnosis is `authorized` with no `opened` after
@@ -100,6 +100,7 @@ type SessionMatchScore = Record<SessionPlayer["role"], number>;
 export type SocketConnectOutcome =
   | "rejected-origin"
   | "rejected-token"
+  | "rejected-login"
   | "game-not-found"
   | "not-spectatable"
   | "authorized"

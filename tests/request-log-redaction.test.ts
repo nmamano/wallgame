@@ -26,6 +26,14 @@ describe("redactRequestLine", () => {
     );
   });
 
+  it("redacts the phone app's ticket beside it", () => {
+    expect(
+      redactRequestLine(
+        "<-- GET /ws/games/Z7LqQ38t?token=s0ck3t&ticket=t1ck3t",
+      ),
+    ).toBe("<-- GET /ws/games/Z7LqQ38t?token=<redacted>&ticket=<redacted>");
+  });
+
   it("redacts code and state on the OAuth callback and keeps other params", () => {
     expect(
       redactRequestLine(

@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { User } from "../shared/contracts/user";
 import { isAppOrigin } from "./app-origins";
+import { userOfTicket, userOfToken } from "./app-sessions";
 import { kindeClient, sessionManager } from "./kinde";
 
 /**
@@ -18,10 +19,17 @@ const GUEST: WhoIs = { kind: "guest" };
 
 /**
  * The phone app's login, in place of the site's cookies. An empty header counts
- * too. There are no app sessions yet, so none is good (info/mobile-apps.md).
+ * too.
  */
 const bringsOwnLogin = (c: Context): boolean =>
   c.req.header("authorization") !== undefined;
+
+/** The session token of the app, or "", which is never a good one. */
+export const bearerToken = (c: Context): string =>
+  /^Bearer (.+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
+
+const userOrRejected = (user: User | null): WhoIs =>
+  user ? { kind: "user", user } : { kind: "rejected" };
 
 /** In test mode, the x-test-user-id header names the user. */
 const testUser = (c: Context): User | null => {
@@ -44,7 +52,8 @@ const whoIsByCookies = async (c: Context): Promise<WhoIs> => {
 export const whoIs = async (c: Context): Promise<WhoIs> => {
   const user = testUser(c);
   if (user) return { kind: "user", user };
-  if (bringsOwnLogin(c)) return { kind: "rejected" };
+  if (bringsOwnLogin(c))
+    return userOrRejected(await userOfToken(bearerToken(c)));
   // From the app's pages, a cookie never counts.
   if (isAppOrigin(c.req.header("origin"))) return GUEST;
   return whoIsByCookies(c);
@@ -66,6 +75,14 @@ export const whoIsOrGuest = async (c: Context): Promise<WhoIs> => {
     console.warn("Optional auth check failed, proceeding as guest:", error);
     return GUEST;
   }
+};
+
+/** For a game socket: a ticket in its address decides alone, good or bad. */
+export const whoIsOnSocket = async (c: Context): Promise<WhoIs> => {
+  const ticket = c.req.query("ticket");
+  return ticket === undefined
+    ? whoIsOrGuest(c)
+    : userOrRejected(await userOfTicket(ticket));
 };
 
 /** What the two middlewares put on the context, for a wrapper to type itself. */

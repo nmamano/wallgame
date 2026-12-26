@@ -16,6 +16,7 @@ import { appCors } from "./app-origins";
 import { printRequestLine } from "./log-line";
 import { puzzlesRoute } from "./routes/puzzles";
 import { authRoute } from "./routes/auth";
+import { appSessionRoute } from "./routes/app-session";
 import { settingsRoute } from "./routes/settings";
 import { gamesRoute, botsRoute } from "./routes/games";
 import { rankingRoute } from "./routes/ranking";
@@ -127,6 +128,7 @@ export function createApp({ htmlShell }: { htmlShell?: HtmlShell } = {}) {
     .route("/bots", botsRoute)
     .route("/ranking", rankingRoute)
     .route("/campaign", campaignRoute)
+    .route("/app", appSessionRoute)
     .route("/", authRoute); // /api/login, /api/register, etc.
 
   // One handler serves every socket route (game, custom bot, eval), so this
