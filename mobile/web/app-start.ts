@@ -140,8 +140,10 @@ const holdsAGame = () => "appHold" in document.documentElement.dataset;
 const bar = document.createElement("div");
 const showBar = (text: string, buttons: Record<string, () => void> = {}) => {
   bar.id = "wall-game-app-bar";
+  // Sticky and not fixed: at the end of the page it takes its own height, so a
+  // player can scroll each button of the page out from under it.
   bar.style.cssText =
-    "position:fixed;inset:auto 0 0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#1e293b;color:#fff;font:16px system-ui,sans-serif";
+    "position:sticky;bottom:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#1e293b;color:#fff;font:16px system-ui,sans-serif";
   // The bar covers the buttons of a game, so it waits like the restart.
   const style = document.createElement("style");
   style.textContent = `html[data-app-hold] #${bar.id}{display:none!important}`;
