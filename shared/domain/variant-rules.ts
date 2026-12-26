@@ -176,6 +176,22 @@ export const goalSentenceFor = (variant: Variant): string | null => {
     : GOAL_SENTENCES[helpRulesFor(rules).captureKind];
 };
 
+/**
+ * The goal of a puzzle, said to its solver, who may know nothing of the game.
+ * A phone shows it in one line above the board, so keep it short.
+ */
+const PUZZLE_GOALS: Record<HelpVariantRules["captureKind"], string> = {
+  "cat-captures-mouse": "Catch the bot's mouse before it catches yours.",
+  "reach-home": "Get your cat home before the bot does.",
+  "animal-cycle": "Make the first capture.",
+};
+
+/** The goal of a puzzle with these rules, or null for one with no rules guide. */
+export const puzzleGoalFor = (variant: Variant): string | null => {
+  const rules = helpVariantFor(variant);
+  return rules === null ? null : PUZZLE_GOALS[helpRulesFor(rules).captureKind];
+};
+
 const EXECUTABLE_VARIANT_ORDER: readonly Variant[] = [
   "standard",
   "classic",

@@ -38,6 +38,7 @@ import type {
   WallPosition,
   PlayerId,
 } from "../../../shared/domain/game-types";
+import { puzzleGoalFor } from "../../../shared/domain/variant-rules";
 import type { PlayerColor } from "@/lib/player-colors";
 import { AudioControls } from "@/components/audio-controls";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
@@ -342,6 +343,7 @@ function PuzzlePage() {
         puzzleId={puzzle.id}
         puzzleName={puzzle.displayName}
         difficulty={puzzle.difficulty}
+        goal={puzzleGoalFor(puzzle.config.variant)}
         shareSlug={savedPuzzleSlug(puzzle)}
         nextPuzzleSlug={nextPuzzleSlug}
         // The ROW id, not the authored line's "1".."10": completion is
@@ -368,10 +370,14 @@ function PuzzlePage() {
     const launching = launchingId === puzzle.id;
     return shell(
       <div className="flex flex-col gap-3">
-        <p className="text-center text-sm text-muted-foreground">
-          You play {preview.humanColor}, and it is your move. Win the game
-          against {playback?.kind === "bot" ? playback.bot.name : "the bot"}.
-        </p>
+        <div className="text-center">
+          <p className="text-sm font-medium sm:text-base">
+            {puzzleGoalFor(puzzle.config.variant)}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            You play {preview.humanColor}, and it is your move.
+          </p>
+        </div>
         <Board
           rows={puzzle.config.boardHeight}
           cols={puzzle.config.boardWidth}
@@ -415,6 +421,7 @@ interface PuzzlePageContentProps {
   /** The name and tier come from the ROW now, not from the authored line. */
   puzzleName: string;
   difficulty: number | null;
+  goal: string | null;
   /** What a share link should carry — the puzzle's number when it has one. */
   shareSlug: string;
   /**
@@ -433,6 +440,7 @@ function PuzzlePageContent({
   puzzleId,
   puzzleName,
   difficulty,
+  goal,
   shareSlug,
   nextPuzzleSlug,
   onSolved,
@@ -654,10 +662,9 @@ function PuzzlePageContent({
                 <AudioControls />
               </div>
             </div>
-            <p className="text-sm text-muted-foreground mt-2">
-              Move your{" "}
-              <span className="text-red-500 font-medium">red cat</span> to your
-              home before your opponent does!
+            <p className="mt-2 text-sm text-muted-foreground">
+              <span className="font-medium text-foreground">{goal}</span> You
+              play <span className="font-medium text-red-500">red</span>.
             </p>
           </div>
 

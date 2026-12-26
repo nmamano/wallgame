@@ -4,6 +4,7 @@ import {
   executableRulesFor,
   helpRuleVariants,
   helpRulesFor,
+  puzzleGoalFor,
 } from "../../shared/domain/variant-rules";
 
 describe("authoritative variant rules", () => {
@@ -33,6 +34,15 @@ describe("authoritative variant rules", () => {
       "classic",
       "animal-cycle",
     ]);
+  });
+
+  it("tells a puzzle's goal from its rules: a Classic board has no mouse", () => {
+    expect(puzzleGoalFor("standard")).toBe(
+      "Catch the bot's mouse before it catches yours.",
+    );
+    expect(puzzleGoalFor("classic")).toBe(
+      "Get your cat home before the bot does.",
+    );
   });
 
   it("keeps Survival executable behavior explicit", () => {

@@ -18,6 +18,7 @@ import { buildPositionPreview } from "@/lib/position-preview";
 import { GameState } from "../../../shared/domain/game-state";
 import { BOT_GAME_TIME_CONTROL } from "../../../shared/domain/game-utils";
 import type { PuzzleRef } from "../../../shared/domain/game-types";
+import { puzzleGoalFor } from "../../../shared/domain/variant-rules";
 import type { GamePositionPuzzle } from "../../../shared/contracts/puzzles";
 
 /**
@@ -153,9 +154,11 @@ function GamePositionPuzzlePage() {
         <>
           <div className="text-center">
             <h1 className="text-2xl font-bold">{PUZZLE_NAME}</h1>
+            <p className="text-sm font-medium sm:text-base">
+              {puzzleGoalFor(view.state.config.variant)}
+            </p>
             <p className="text-sm text-muted-foreground">
-              You play {view.solverColor}, and it is your move. Win the game
-              against PuzzleBot: any win counts.
+              You play {view.solverColor}, your move. Any win counts.
             </p>
           </div>
           <Board

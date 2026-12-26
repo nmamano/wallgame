@@ -23,6 +23,7 @@ import { useMobileViewport } from "@/hooks/use-mobile-viewport";
 import { parseBestMoveOverlay } from "@/lib/best-move-overlay";
 import { avatarPawn } from "../../../shared/domain/pawns";
 import type { PlayerId } from "../../../shared/domain/game-types";
+import { puzzleGoalFor } from "../../../shared/domain/variant-rules";
 import { getGameHandshake, getPuzzleBannerName } from "@/lib/game-session";
 import { GameHelp } from "@/components/game-help";
 import {
@@ -94,6 +95,8 @@ function GamePageContent() {
     () => getPuzzleBannerName(getGameHandshake(id)),
     [id],
   );
+
+  const puzzleGoal = info.config && puzzleGoalFor(info.config.variant);
 
   // Eval bar state
   const isActivePlayer =
@@ -333,8 +336,8 @@ function GamePageContent() {
             compact ? "py-0.5 text-xs" : "px-36 py-2 text-sm"
           }`}
         >
-          {puzzleName ? `${puzzleName} - ` : "Puzzle - "}
-          catch PuzzleBot&apos;s mouse before it catches yours.
+          {puzzleName ?? "Puzzle"}
+          {puzzleGoal && `: ${puzzleGoal}`}
           {!compact && info.puzzleKind === "saved" && (
             <Link
               to="/puzzles"
