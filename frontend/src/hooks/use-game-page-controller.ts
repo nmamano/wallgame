@@ -1540,8 +1540,7 @@ export function useGamePageController(gameId: string) {
   useEffect(() => {
     setSpectatorRematchGameId(null);
   }, [gameId]);
-  const defaultShareUrl =
-    typeof window !== "undefined" ? window.location.href : undefined;
+  const defaultShareUrl = `${siteOrigin()}${currentSitePath()}`;
   const resolvedShareUrl = isRemoteFlow
     ? (matchShareUrl ?? defaultShareUrl)
     : defaultShareUrl;

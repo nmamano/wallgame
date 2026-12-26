@@ -63,13 +63,10 @@ export function MatchingStagePanel({
   waitingReason,
 }: MatchingStagePanelProps) {
   const [copied, setCopied] = useState(false);
-  const resolvedShareUrl =
-    shareUrl ??
-    (typeof window !== "undefined" ? window.location.href : undefined);
 
   const handleCopyLink = () => {
-    if (!resolvedShareUrl || typeof navigator === "undefined") return;
-    void navigator.clipboard.writeText(resolvedShareUrl);
+    if (!shareUrl || typeof navigator === "undefined") return;
+    void navigator.clipboard.writeText(shareUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -109,14 +106,14 @@ export function MatchingStagePanel({
       </p>
       <div className="flex items-center gap-2">
         <code className="flex-1 bg-muted p-2 rounded text-xs truncate">
-          {resolvedShareUrl ?? "Share link unavailable"}
+          {shareUrl ?? "Share link unavailable"}
         </code>
         <Button
           size="icon"
           variant="outline"
           className="h-8 w-8 shrink-0"
           onClick={handleCopyLink}
-          disabled={!resolvedShareUrl}
+          disabled={!shareUrl}
         >
           {copied ? (
             <Check className="h-4 w-4 text-green-500" />
