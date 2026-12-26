@@ -60,8 +60,11 @@ has to judge if a change is compatible, and a rollback works too.
 
 Tool: `@capgo/capacitor-updater` with our own server. Task 2 proved it on an
 Android emulator and an iOS simulator (2026-12-25): after each kind of bad build
-the phone goes back to the build before and plays without a server. The cases are
-in `mobile/test/updates.ts`; the workflow "Mobile" runs them.
+in the test the phone goes back to the build before and plays without a server.
+The cases are in `mobile/test/updates.ts`; the workflow "Mobile" runs them. One
+known exception: an iPhone trusts a build that lacks a file which the build
+before had under the same name, until the next start of the app. Its repair still
+loads then.
 
 **Limit from Apple.** The license allows downloaded web code (3.3.1 B), but no
 "additional features" outside the App Store (3.3.1 C, guideline 2.5.2). So an
