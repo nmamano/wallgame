@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { PlayerId } from "../../shared/domain/game-types";
-import { scoreGame, type EngineLink, type GameToScore } from "./engine-eval";
+import { readFileSync } from "node:fs";
+import {
+  sameButForLooks,
+  scoreGame,
+  type EngineLink,
+  type GameToScore,
+} from "./engine-eval";
 
 /**
  * An engine that scores position k as k / 10 and refuses the position
@@ -87,5 +93,45 @@ describe("scoreGame (the evaluation bar's numbers for one game)", () => {
     expect(await failure(fakeLink({ refuse: 2 }).link)).toContain(
       "evaluate ply 2: terminal",
     );
+  });
+});
+
+describe("sameButForLooks: the 4090's bot-client config against this one", () => {
+  const text = readFileSync(
+    new URL(
+      "../../official-custom-bot-client/transformer.prod.config.json",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  interface Config {
+    bots: Record<string, unknown>[];
+    engineCommands: Record<string, string>;
+  }
+  const edited = (edit: (c: Config) => void) => {
+    const config = JSON.parse(text) as Config;
+    edit(config);
+    return JSON.stringify(config);
+  };
+
+  test("other looks are the same config, also a look that is gone (2026-12-26, the new pawns)", () => {
+    expect(sameButForLooks(text, text)).toBe(true);
+    const looks = edited((c) => {
+      c.bots[0].appearance = { color: "gray", dogStyle: "no-such-dog.svg" };
+      delete c.bots[1].appearance;
+    });
+    expect(sameButForLooks(text, looks)).toBe(true);
+  });
+
+  test("an engine command, a bot's variants or a missing bot is another config", () => {
+    for (const edit of [
+      (c: Config) => {
+        const [name] = Object.keys(c.engineCommands);
+        c.engineCommands[name] += " --samples 1";
+      },
+      (c: Config) => (c.bots[0].variants = {}),
+      (c: Config) => c.bots.pop(),
+    ])
+      expect(sameButForLooks(text, edited(edit))).toBe(false);
   });
 });

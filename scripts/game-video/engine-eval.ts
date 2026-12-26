@@ -12,17 +12,17 @@
  * nothing on the 4090. It runs at nice 10, as ~/nil/infra/DESKTOP-COMPUTE.md
  * asks of every long desktop job (desktop-run cannot hold a stdio pipe, so
  * it is not used). Before a caller starts any engine, engineConfig compares
- * the bot-client config here with the 4090's copy and stops if they differ,
- * because the engine command is read from this copy and run with the 4090's
- * paths. The engine seeds its search from the session id, which is
+ * the bot-client config here with the 4090's copy and stops if they differ
+ * (but for the bots' looks), because the engine command is read from this copy
+ * and run with the 4090's paths. The engine seeds its search from the session id, which is
  * `daily-<gameId>`, but the parallel search still varies: a rerun of 5
  * games on the same engine build moved single positions by at most 0.07
  * (measured 2026-10-25).
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
   configFileSchema,
   type ConfigFile,
@@ -270,9 +270,26 @@ export const scoreGame = async (
   }
 };
 
+/**
+ * True when two bot-client configs are the same but for the bots' looks
+ * (`appearance`): the 4090 gets new looks only when the bots restart, days
+ * after main (2026-12-26: new pawns stopped every engine score), and no
+ * engine reads them. Any other difference counts.
+ */
+export const sameButForLooks = (a: string, b: string): boolean => {
+  const withoutLooks = (text: string) => {
+    // Not through the schema: it may refuse a look that is no longer in use.
+    const config = JSON.parse(text) as { bots: object[] };
+    return {
+      ...config,
+      bots: config.bots.map((bot) => ({ ...bot, appearance: undefined })),
+    };
+  };
+  return isDeepStrictEqual(withoutLooks(a), withoutLooks(b));
+};
+
 /** Stops the run if the 4090's bot-client config is not this one. */
 export const assertSameConfigOnGpu = (gpuHost: string, configText: string) => {
-  const local = createHash("sha256").update(configText).digest("hex");
   const proc = Bun.spawnSync({
     cmd: [
       "ssh",
@@ -280,14 +297,14 @@ export const assertSameConfigOnGpu = (gpuHost: string, configText: string) => {
       "-o",
       "BatchMode=yes",
       gpuHost,
-      `sha256sum ${REMOTE_BOT_CONFIG}`,
+      `cat ${REMOTE_BOT_CONFIG}`,
     ],
   });
-  const remote = proc.stdout.toString().split(/\s/)[0];
-  if (proc.exitCode !== 0 || remote !== local) {
-    throw new Error(
-      `bot-client config differs on the 4090 (here ${local.slice(0, 16)}, there ${remote.slice(0, 16) || "unreadable"})`,
-    );
+  if (proc.exitCode !== 0) {
+    throw new Error("the 4090's bot-client config is unreadable");
+  }
+  if (!sameButForLooks(configText, proc.stdout.toString())) {
+    throw new Error("bot-client config differs on the 4090");
   }
 };
 
