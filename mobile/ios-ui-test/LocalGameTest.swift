@@ -30,7 +30,11 @@ class AppTest: XCTestCase {
     // "Find Others" has the same switches, but only "Play Locally" has this
     // button. The first switch is Random Start, the second one is Rated.
     tap(text("Play Locally"), untilExists: text("Start game"))
-    app.webViews.switches.firstMatch.tap()
+    // The app remembers the choice of the last game.
+    let randomStart = app.webViews.switches.firstMatch
+    let isOn = "\(randomStart.value ?? "")"
+    print("PROOF Random Start is \(isOn)")
+    if isOn != "0" { randomStart.tap() }
     tap(text("Start game"), untilExists: label("h"))
     screenshot("2-start")
     for turn in 1..<player1Cat.count {

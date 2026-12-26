@@ -53,10 +53,11 @@ export const playLocalGame = async (
   // "Find Others" has the same switch, but only "Play Locally" has this button.
   const start = page.getByText("Start game");
   await start.waitFor();
-  await tap(page.getByRole("switch", { name: "Random Start" }));
-  await page
-    .getByRole("switch", { name: "Random Start", checked: false })
-    .waitFor();
+  // The app remembers the choice of the last game.
+  const isOn = { name: "Random Start", checked: true };
+  if (await page.getByRole("switch", isOn).isVisible())
+    await tap(page.getByRole("switch", isOn));
+  await page.getByRole("switch", { ...isOn, checked: false }).waitFor();
   await tap(start);
 
   await page.locator("[data-board-coordinate]").first().waitFor();

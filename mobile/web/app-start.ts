@@ -114,6 +114,9 @@ const check = async (own: string) => {
 };
 
 const start = async () => {
+  // Capacitor can send the answer to a page's first call to the page before it
+  // (ionic-team/capacitor#8616). So nobody waits for the first one.
+  void updater("current", {});
   const { bundle } = await updater("current", {});
   const own =
     bundle.id === "builtin"
