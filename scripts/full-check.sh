@@ -72,8 +72,6 @@ recorded() {
 recorded && exit 0
 
 # ----- One full check at a time for this clone -----
-# The programs this script starts close the lock (9>&-), so none of them can
-# hold it after the script ends.
 exec 9>"$state/lock"
 if ! flock -n 9; then
   echo "→ Another full check runs; this one waits for it."
@@ -83,12 +81,36 @@ fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/wallgame-full-check.XXXXXX") || exit 2
 log=$work/log
+
+# Runs one program and waits for it. In the background, because bash runs a trap
+# only when its foreground command has ended. It closes the lock (9>&-), so
+# nothing that outlives this script holds it.
+child=""
+run() {
+  local code
+  "$@" <&0 9>&- &
+  child=$!
+  wait "$child"
+  code=$?
+  child=""
+  return "$code"
+}
 unit=""
 stop_job() {
   [[ -z $unit ]] || "${SSH[@]}" "$host" systemctl --user stop "$unit" 9>&-
   unit=""
 }
-trap 'echo "✗ Stopped."; stop_job; exit 130' HUP INT TERM
+stopped() {
+  trap '' HUP INT TERM
+  echo "✗ Stopped."
+  if [[ -n $child ]]; then
+    kill -TERM "$child" 2>/dev/null
+    wait "$child"
+  fi
+  stop_job
+  exit 130
+}
+trap stopped HUP INT TERM
 
 # ----- On the other machine -----
 # run_there and judge return 0 (green), 1 (red), 3 (no verdict, try again) or
@@ -97,14 +119,14 @@ why=""
 
 send_commit() {
   # One ref per commit, so a push only ever adds one.
-  "${SSH[@]}" "$host" "mkdir -p $CACHE && { [ -d $CACHE/repo.git ] || git init -q --bare $CACHE/repo.git; }" 9>&- &&
-    GIT_SSH_COMMAND="${SSH[*]}" git push -q --no-verify "$host:$CACHE/repo.git" "$sha:refs/full-check/$sha" 9>&- &&
-    "${SSH[@]}" "$host" "cat >$CACHE/full-check-run.sh" <"$here/full-check-run.sh" 9>&-
+  run "${SSH[@]}" "$host" "mkdir -p $CACHE && { [ -d $CACHE/repo.git ] || git init -q --bare $CACHE/repo.git; }" &&
+    run env GIT_SSH_COMMAND="${SSH[*]}" git push -q --no-verify "$host:$CACHE/repo.git" "$sha:refs/full-check/$sha" &&
+    run "${SSH[@]}" "$host" "cat >$CACHE/full-check-run.sh" <"$here/full-check-run.sh"
 }
 
 # Waits until the job has an exit code or its unit is gone.
 wait_for_job() {
-  local folder=$1 end=$((SECONDS + JOB_LIMIT)) answer
+  local folder=$1 end=$((SECONDS + JOB_LIMIT))
   local look='
     cd "$HOME/$1" || exit 1
     for _ in $(seq 50); do
@@ -114,73 +136,72 @@ wait_for_job() {
     done
     echo runs'
   while ((SECONDS < end)); do
-    answer=$("${SSH[@]}" "$host" bash -s -- "$folder" "$unit" <<<"$look" 9>&-)
-    case $answer in
+    run "${SSH[@]}" "$host" bash -s -- "$folder" "$unit" <<<"$look" >"$work/answer"
+    case $(<"$work/answer") in
       ended) return 0 ;;
       runs) ;;
-      *) sleep 15 ;; # no answer: the machine can come back
+      *) run sleep 15 ;; # no answer: the machine can come back
     esac
   done
   return 1
 }
 
 run_there() {
-  local started folder code
+  local folder code
   why="it does not take the commit"
   send_commit >>"$log" 2>&1 || return 4
 
   # shellcheck disable=SC2016 # the other machine's $HOME, $PATH and $PWD
-  started=$("$runner" --wait 60 "wg-gate-$short" "$THREADS" "$MEMORY" -- \
+  run "$runner" --wait 60 "wg-gate-$short" "$THREADS" "$MEMORY" -- \
     bash -c 'PATH=$1:$PATH CHROME_PATH=$2 exec bash "$HOME/$3/full-check-run.sh" "$4" "$HOME/$3/repo.git" "$PWD/result"' \
     full-check "$(git config wallgame.fullCheckPath || echo /usr/bin)" \
-    "$(git config wallgame.fullCheckChrome)" "$CACHE" "$sha" 9>&-)
+    "$(git config wallgame.fullCheckChrome)" "$CACHE" "$sha" >"$work/started"
   code=$?
   why="it did not start the job (exit $code)"
   [[ $code == 0 ]] || return 4
-  unit=$(sed -n 's/^started //p' <<<"$started")
-  folder=$(sed -n 's/^folder: ~\/\([^ ]*\) .*/\1/p' <<<"$started")
+  unit=$(sed -n 's/^started //p' "$work/started")
+  folder=$(sed -n 's/^folder: ~\/\([^ ]*\) .*/\1/p' "$work/started")
   [[ -n $unit && -n $folder ]] || return 4
   echo "→ $short runs on the other machine, in ~/$folder"
 
-  wait_for_job "$folder" || {
-    stop_job
-    why="no result after $((JOB_LIMIT / 60)) minutes"
-    return 4
-  }
-  unit=""
+  why="no result after $((JOB_LIMIT / 60)) minutes"
+  wait_for_job "$folder" || return 4
   why="its result did not arrive"
-  scp -q -o BatchMode=yes -o ConnectTimeout=10 "$host:$folder/*" "$work/" 9>&- || return 3
+  run scp -q -o BatchMode=yes -o ConnectTimeout=10 "$host:$folder/*" "$work/" || return 3
+  # Without an exit code it may still run, whatever systemctl said.
+  ! grep -q '^exit=' "$work/meta" || unit=""
   judge
 }
 
 # The verdict of the job folder's copy in $work.
 judge() {
-  local code
+  local code said
   code=$(sed -n 's/^exit=//p' "$work/meta")
+  said=$(tail -n 1 "$work/result" 2>/dev/null)
   if [[ -e $work/freezes ]]; then
     why="the machine paused the job"
     # A red is not hidden: what failed is in the log.
     [[ $code != 1 ]] || why="$why, and checks failed in that run (see above)"
     return 3
   fi
-  case $code in
-    0)
-      [[ $(tail -n 1 "$work/result") == verdict=green ]] && return 0
-      why="exit 0 without a green result"
-      ;;
-    1) return 1 ;;
-    3)
+  case $code:$said in
+    0:verdict=green) return 0 ;;
+    1:verdict=red) return 1 ;;
+    3:*)
       why=$(sed -n 's/^✗ No verdict: //p' "$log" | tail -n 1)
       return 4
       ;;
-    75) why="no free slot in time; nothing ran" ;;
-    "") why="the job ended without an exit code (stopped, or out of memory)" ;;
-    *) why="the job ended with exit $code" ;;
+    75:*) why="no free slot in time; nothing ran" ;;
+    :*) why="the job ended without an exit code (stopped, or out of memory)" ;;
+    *) why="the job ended with exit $code and the result '$said'" ;;
   esac
   return 3
 }
 
 # ----- The run, and what it leaves -----
+facts() { grep -v '^verdict=' "$work/result" 2>/dev/null | tr '\n' ' '; }
+# One line per try, so a red in a paused run stays on record too.
+note() { echo "$(date -u +%FT%TZ) $sha $1 where=$where $(facts)${2:+why=$2}" >>"$state/history.log"; }
 verdict=4
 where=there
 host=$(git config wallgame.fullCheckHost)
@@ -192,36 +213,42 @@ else
     find "$work" -mindepth 1 -delete
     run_there
     verdict=$?
+    stop_job
     [[ ! -s $log ]] || cat "$log"
-    ((verdict == 3)) || break
+    ((verdict > 1)) || break
+    note none "$why"
     echo "→ No verdict from the other machine (try $try of $TRIES): $why"
+    ((verdict == 3)) || break
   done
 fi
 if ((verdict > 1)); then
   echo "→ The check runs here, because the other machine gives no verdict: $why"
   echo "  Load here: $(cut -d' ' -f1-3 /proc/loadavg)"
   where=here
-  bash "$here/full-check-run.sh" "$sha" "$common" "$work/result" 9>&- 2>&1 | tee "$log"
-  verdict=${PIPESTATUS[0]}
+  : >"$log"
+  tail -n +1 -f --pid=$$ "$log" 9>&- &
+  follow=$!
+  run bash "$here/full-check-run.sh" "$sha" "$common" "$work/result" >>"$log" 2>&1
+  verdict=$?
+  sleep 1 # tail looks once a second
+  kill "$follow" && wait "$follow" 2>/dev/null
 fi
 
-facts=$(grep -v '^verdict=' "$work/result" | tr '\n' ' ')
 case $verdict in
   0)
     { echo "checked=$(date -u +%FT%TZ)" && echo "where=$where" && cat "$work/result"; } >"$work/record" &&
       mv "$work/record" "$state/green/$sha"
-    result=green
-    echo "✅ $short is green. $facts"
+    note green
+    echo "✅ $short is green. $(facts)"
+    find "$work" -delete
     ;;
   1)
-    result=red
+    note red
     echo "❌ $short is red: see the failed checks above. The whole log: $log"
     ;;
   *)
-    result=none
+    note none
     echo "✗ $short has no verdict. The whole log: $log"
     ;;
 esac
-echo "$(date -u +%FT%TZ) $sha $result where=$where $facts" >>"$state/history.log"
-[[ $result != green ]] || find "$work" -delete
 exit "$verdict"

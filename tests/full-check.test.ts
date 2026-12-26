@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -20,6 +20,9 @@ import { join, resolve } from "node:path";
  * the test asks for. The checks themselves are stubs too.
  */
 
+// Each run starts dozens of programs, and this machine can be busy.
+setDefaultTimeout(20_000);
+
 const script = resolve(import.meta.dir, "../scripts/full-check.sh");
 const zero = "0".repeat(40);
 const roots: string[] = [];
@@ -38,7 +41,11 @@ const GREEN: Job = { exit: 0, verdict: "green", log: "all good" };
 const RED: Job = { exit: 1, verdict: "red", log: "❌ Tests failed" };
 
 /** `jobs` in the order they start; `here` is the verdict of a run here. */
-const setUp = (jobs: Job[], here: "green" | "red" = "green") => {
+const setUp = (
+  jobs: Job[],
+  here: "green" | "red" = "green",
+  jobsGoOn = false,
+) => {
   const root = mkdtempSync(join(tmpdir(), "full-check-"));
   roots.push(root);
   const repo = join(root, "repo");
@@ -58,7 +65,15 @@ const setUp = (jobs: Job[], here: "green" | "red" = "green") => {
     `${skipOptions}\nshift\ncd '${there}' && HOME='${there}' exec bash -c "$*"`,
   );
   stub("scp", `${skipOptions}\ncp '${there}'/$(echo "$1" | cut -d: -f2) "$2"`);
-  stub("systemctl", "exit 1");
+  const asked = join(root, "asked.txt");
+  const stops = join(root, "stops.txt");
+  stub(
+    "systemctl",
+    `case "$*" in
+*" stop "*) echo "$*" >> '${stops}' ;;
+*) echo "$*" >> '${asked}'; exit ${jobsGoOn ? "0" : "1"} ;;
+esac`,
+  );
   jobs.forEach((job, i) => {
     const dir = join(there, `jobs/${String(i + 1)}`);
     mkdirSync(dir, { recursive: true });
@@ -143,7 +158,24 @@ echo "folder: ~/jobs/$n (log, cmd, meta)"`,
         .map((tip) => `refs/heads/x ${tip} refs/heads/x ${zero}\n`)
         .join(""),
     }).status === 0;
-  return { run, recorded, commit, git, sha, there };
+  const start = () =>
+    spawn("bash", ["scripts/full-check.sh"], {
+      cwd: repo,
+      env,
+      stdio: "ignore",
+    });
+  return {
+    run,
+    start,
+    recorded,
+    commit,
+    git,
+    sha,
+    there,
+    asked: () => lines(asked),
+    stopped: () => lines(stops),
+    history: () => lines(join(repo, ".git/full-check/history.log")),
+  };
 };
 
 describe("full check: when a run counts", () => {
@@ -197,18 +229,38 @@ describe("full check: when a run counts", () => {
     expect(box.recorded(box.sha)).toBe(false);
   });
 
-  it("no slot or a stopped job runs again; exit 0 alone is not green", () => {
+  it("no slot or a stopped job runs again, and an exit code alone is no verdict", () => {
     const box = setUp([{ exit: 75 }, {}, { exit: 0, verdict: "red" }]);
     const { status, out, jobs, here } = box.run();
     expect(out).toContain("no free slot in time");
     expect(out).toContain("ended without an exit code");
-    expect(out).toContain("exit 0 without a green result");
+    expect(out).toContain("exit 0 and the result 'verdict=red'");
     expect(jobs).toHaveLength(3);
     // After the third try the same checks run here, and their verdict counts.
     expect(here).toEqual([box.sha]);
     expect(status).toBe(0);
     expect(box.recorded(box.sha)).toBe(true);
-  }, 20_000);
+    // Every try is in the history, and the job with no exit code was stopped.
+    expect(box.history()).toHaveLength(4);
+    expect(box.stopped()).toEqual(["--user stop job-2"]);
+
+    const crash = setUp([{ exit: 1 }, GREEN]);
+    const second = crash.run();
+    expect(second.out).toContain("exit 1 and the result ''");
+    expect(second.jobs).toHaveLength(2);
+    expect(second.status).toBe(0);
+  });
+
+  it("stops the job on the other machine when it is stopped itself", async () => {
+    const box = setUp([{}], "green", true);
+    const child = box.start();
+    const ended = new Promise((done) => child.on("exit", done));
+    while (box.asked().length === 0) await Bun.sleep(20);
+    child.kill("SIGTERM");
+    expect(await ended).toBe(130);
+    expect(box.stopped()).toEqual(["--user stop job-1"]);
+    expect(box.recorded(box.sha)).toBe(false);
+  });
 
   it("runs here when the other machine cannot, and a red here is red", () => {
     const refused = setUp([], "red");
