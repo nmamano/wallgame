@@ -2,8 +2,8 @@
  * The updater's proof on the connected Android phone or emulator: good builds
  * install, with only their changed files, and after each kind of bad build the
  * app is back on the build before and plays without a server. The iPhone test
- * (ios-ui-test/UpdatesTest.swift) does the same steps, without the slow phone,
- * the fault in the checker and the builds that wait on the phone.
+ * (ios-ui-test/UpdatesTest.swift) does the same steps, without the slow phone
+ * and the builds that wait on the phone.
  *
  *   node mobile/test/updates.ts <folder for the screenshots>
  *

@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { writeBuildFile } from "../build-app.ts";
 
 const DIST = join(import.meta.dirname, "../dist");
@@ -46,7 +46,17 @@ const BUILDS_BY_NAME: Record<string, (folder: string) => void> = {
     while (!/^0[a-f]/.test(writeBuildFile(at)));
   },
   "code-error": (at) => prepend(at, siteCode, 'throw new Error("bad build");'),
-  "missing-file": (at) => rmSync(join(at, homePage)),
+  // Under a new name, as changed code has in a real build. With the old name the
+  // iPhone shows the page from its memory, and the build is good until the next
+  // start of the app (seen on 2026-12-25).
+  "missing-file": (at) => {
+    const path = join(at, siteCode);
+    const [oldName, newName] = [basename(homePage), "index-new-name.js"];
+    const code = readFileSync(path, "utf8");
+    if (!code.includes(oldName)) throw new Error("who loads the home page?");
+    writeFileSync(path, code.replaceAll(oldName, newName));
+    rmSync(join(at, homePage));
+  },
   "white-page": (at) => writeFileSync(join(at, siteCode), ""),
   "broken-checker": (at) =>
     prepend(at, "app-start.js", 'throw new Error("bad checker");'),

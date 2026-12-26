@@ -25,6 +25,7 @@ final class UpdatesTest: AppTest {
     until("the tap loads the build again") { self.starts().contains("white-page") }
     until("and the phone goes back again", goBack) { self.starts().last == "good" }
     goesBack("broken-checker", reports: false)
+    goesBack("checker-fault", reports: true)
 
     // Killed during the first start of a bad build, before the phone goes back.
     use("killed")
