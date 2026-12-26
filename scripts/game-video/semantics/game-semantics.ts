@@ -193,7 +193,8 @@ export interface StoredItem {
   id: string;
   state: string;
   updatedAt: string;
-  candidate: StoredCandidate;
+  /** Null for a video that shows no game (store.mjs, a real-board video). */
+  candidate: StoredCandidate | null;
   posts?: Record<string, { ok?: boolean; at?: string } | null>;
 }
 
@@ -221,7 +222,7 @@ export const recentEndings = (
   now: number,
 ): RecentEnding[] =>
   items.flatMap((item) => {
-    if (!RECENT_STATES.includes(item.state)) return [];
+    if (!RECENT_STATES.includes(item.state) || !item.candidate) return [];
     if (!(item.candidate.result as GameResult | undefined)?.reason) return [];
     if (item.state === "posted") {
       const times = Object.values(item.posts ?? {}).flatMap((p) =>

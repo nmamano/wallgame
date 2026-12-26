@@ -2397,6 +2397,17 @@ describe("cycle 14: recentEndings keeps the video items of the last 3 days (C84,
       boardHeight: 8,
     });
   });
+
+  test("a video with no game (a real-board video) has no ending and does not stop the scan (v-2026-12-26-1)", () => {
+    const r = recentEndings(
+      [
+        { ...item("real-board", "approved"), candidate: null },
+        item("approved", "approved"),
+      ],
+      now,
+    );
+    expect(r.map((x) => x.itemId)).toEqual(["approved"]);
+  });
 });
 
 describe("cycle 15: C99 reversed by C100, and the walk-in ending (VR1 N1 of cycle 13)", () => {
