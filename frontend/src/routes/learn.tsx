@@ -19,7 +19,7 @@ A capture occurs whenever a cat and the opponent's mouse occupy the same cell, r
 
 Each player is identified by a color. Player 1's cat and mouse start on the left and Player 2's cat and mouse start on the right, like this:
 
-<img src="${assetUrl("/starting-position.png")}" alt="Starting position" width="500" class="mx-auto my-4 rounded-lg shadow-md" />
+<img src="${assetUrl("/starting-position.png?v=2")}" alt="Starting position" width="500" class="mx-auto my-4 rounded-lg shadow-md" />
 
 Player 1 moves first. Each move consists of up to two actions, which can be:
 
@@ -41,7 +41,7 @@ const notationContent = `
 
 Wall Game uses a standard notation system similar to chess. Squares are identified by a (lowercase) letter indicating the column (left to right) followed by a number indicating the row (bottom to top).
 
-<img src="${assetUrl("/board-coordinates.png")}" alt="Board coordinates" width="500" class="mx-auto my-4 rounded-lg shadow-md" />
+<img src="${assetUrl("/board-coordinates.png?v=2")}" alt="Board coordinates" width="500" class="mx-auto my-4 rounded-lg shadow-md" />
 
 Boards never have more than 26 columns.
 
