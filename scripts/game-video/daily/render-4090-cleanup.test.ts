@@ -32,7 +32,7 @@ import {
   REMOTE_MAY_RUN,
   REMOTE_STARTED,
 } from "./render-4090.mjs";
-import { PAWN_ART_PROBE } from "../capture-cache.mjs";
+import { PAWN_ART_PROBE, VERSION_PROBE } from "../capture-cache.mjs";
 import { testTmp } from "../test-tmp";
 
 const RETRY_MS_IN_TEST = 20;
@@ -71,7 +71,10 @@ const setup = (mode: Mode, scpFails = "") => {
   // A capture, for the lint (it reads the cache).
   const capture = join(remote, CAPTURE_CACHE, GAME_ID);
   mkdirSync(capture, { recursive: true });
-  writeFileSync(join(capture, "capture.json"), `{"probe":"${PAWN_ART_PROBE}"}`);
+  writeFileSync(
+    join(capture, "capture.json"),
+    `${VERSION_PROBE}${PAWN_ART_PROBE}]}`,
+  );
 
   script(
     join(bin, "ssh"),

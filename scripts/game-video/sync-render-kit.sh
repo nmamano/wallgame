@@ -21,8 +21,9 @@
 # they are missing.
 set -euo pipefail
 
-host="${1:?usage: sync-render-kit.sh <ssh target of the 4090 WSL>}"
-kit="nil/wallgame-video"
+host="${1:?usage: sync-render-kit.sh <ssh target of the 4090 WSL> [folder]}"
+# Another folder is a scratch kit, for a draft with code that is not shipped.
+kit="${2:-nil/wallgame-video}"
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo"
 

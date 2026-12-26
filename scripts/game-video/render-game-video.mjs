@@ -459,7 +459,17 @@ const GAME_ID = rawGame
   .filter(Boolean)
   .at(-1);
 
-const ORIGIN = "https://wallgame.io";
+/**
+ * The site whose page is captured: the live one, or with --site a build on
+ * this computer that is not live yet (a test draft of a new look). That one has
+ * no games, so it takes only a lab game, whose replay is a file.
+ */
+const LIVE_SITE = "https://wallgame.io";
+const ORIGIN = arg("site", LIVE_SITE);
+if (ORIGIN !== LIVE_SITE && !isLabGame(GAME_ID)) {
+  console.error(`--site takes a lab game only, not ${GAME_ID}`);
+  process.exit(2);
+}
 
 /**
  * The looks a render can take. Board task e8d26610 step 2: Nil picks one after
@@ -1759,6 +1769,8 @@ const CAPTURE_INPUTS = {
   // stage's own look (paintTrap; Nil, 2026-10-30, C27: "B is the best look.
   // all others have weird gaps").
   siteWallGlow: false,
+  // A draft of a site that is not live must never serve a real render.
+  ...(ORIGIN === LIVE_SITE ? {} : { site: ORIGIN }),
   // The list's cats (edl.mjs skins, C96): absent with none, so one capture
   // serves every list with none.
   skins: EDL ? skinsKey(EDL) : undefined,

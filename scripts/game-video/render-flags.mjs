@@ -22,6 +22,7 @@ export const USAGE =
   "       [--browser chromium|chrome] [--encoder x264|nvenc] [--workers N]\n" +
   "       [--from-cache] [--cache DIR] [--plies FROM..TO] [--lint [--capture]] [--draft]\n" +
   "       [--lab-dir DIR]   (a lab game's files, default ~/nil/wallgame-lab)\n" +
+  "       [--site http://127.0.0.1:PORT]   (a lab game on a site that is not live yet)\n" +
   "       [--narration-dir DIR]   (the speech of the list's narration, narration/narrate.mjs)";
 
 /**
@@ -54,6 +55,7 @@ export const FLAGS = {
   out: "value",
   plies: "value",
   "seconds-per-move": "value",
+  site: "value",
   sounds: "value",
   style: "value",
   work: "value",
@@ -88,6 +90,15 @@ export const cliRefusal = (argv) => {
     };
   }
   const flag = (name) => argv.includes(`--${name}`);
+  // Another host could answer with anything, so only this computer's own
+  // address; the site's server for it is serve-site.ts.
+  const site = argv[argv.indexOf("--site") + 1];
+  if (flag("site") && !/^http:\/\/127\.0\.0\.1:\d+$/.test(site)) {
+    return {
+      code: 2,
+      stderr: `--site is this computer's own address, http://127.0.0.1:PORT, not ${site}`,
+    };
+  }
   // --capture: the daily app's capture-only job (crew.mjs lint --capture,
   // Wall Game PM, 2026-11-17) captures the game live (one view), saves the
   // capture and lints from it. Only that.

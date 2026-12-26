@@ -119,6 +119,21 @@ describe("the renderer's flags", () => {
     // And no listed flag is dead.
     expect([...flags].filter((n) => !read.has(n))).toEqual([]);
   });
+
+  test("--site takes this computer's own address only", () => {
+    const at = (site: string) => refuse("--edl", "x.json", "--site", site);
+    expect(at("http://127.0.0.1:4173").status).toBeNull();
+    for (const site of [
+      "https://attacker.example",
+      "http://127.0.0.1:80@attacker.example",
+      "http://127.0.0.1.attacker.example:80",
+      "http://192.168.0.2:4173",
+    ]) {
+      expect(at(site).stderr).toContain(
+        "--site is this computer's own address",
+      );
+    }
+  });
 });
 
 describe("the lint (--lint)", () => {
