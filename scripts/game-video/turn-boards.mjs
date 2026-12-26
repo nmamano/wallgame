@@ -136,6 +136,16 @@ export const paintBoard = async ({ board, steps }) => {
     const pad = 2;
     const [cw, ch] = [Math.round(w * 0.2), Math.round(h * 0.22)];
     g.fillRect(x0 + pad, y0 + pad, x1 - x0 - 2 * pad, y1 - y0 - 2 * pad);
+    // The cell's edge is the page's, but for the arrow in its middle: each
+    // side is one pixel of it, from beside the corner, drawn along the side.
+    const cells = pictures.get(`board${s.corners}`);
+    const [right, below] = [x1 - x0 - 2 * cw, y1 - y0 - 2 * ch];
+    for (const top of [y0, y1 - pad]) {
+      g.drawImage(cells, x0 + cw, top, 1, pad, x0 + cw, top, right, pad);
+    }
+    for (const left of [x0, x1 - pad]) {
+      g.drawImage(cells, left, y0 + ch, pad, 1, left, y0 + ch, pad, below);
+    }
     copy(s.corners, x0, y0, cw, ch);
     copy(s.corners, x1 - cw, y1 - ch, cw, ch);
   }
