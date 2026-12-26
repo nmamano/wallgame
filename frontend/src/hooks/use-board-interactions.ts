@@ -20,6 +20,7 @@ import {
 } from "../../../shared/domain/pawns";
 import type { BoardPawn, Arrow } from "@/components/board";
 import {
+  usesOneOfTwo,
   fillsActionBudget,
   canEnqueue,
   enqueueToggle,
@@ -182,6 +183,8 @@ export interface BoardInteractionsResult {
   setDraggingPawnId: React.Dispatch<React.SetStateAction<string | null>>;
 
   // Derived state
+  /** One action of a turn with two is made, and the turn still runs. */
+  oneOfTwoUsed: boolean;
   canCommit: boolean;
   canUndo: boolean;
 }
@@ -858,6 +861,16 @@ export function useBoardInteractions(
   );
 
   // Derived state
+  const oneOfTwoUsed =
+    !!gameState &&
+    controllablePlayerId !== null &&
+    stagedActions.length > 0 &&
+    usesOneOfTwo(
+      gameState,
+      controllablePlayerId,
+      stagedActions,
+      maxStagedActions,
+    );
   const activeQueue = queueMode === "staged" ? stagedActions : premovedActions;
   const canCommit = activeQueue.length > 0 && canInteract;
   const canUndo = activeQueue.length > 0 && canInteract;
@@ -910,6 +923,7 @@ export function useBoardInteractions(
     setDraggingPawnId,
 
     // Derived state
+    oneOfTwoUsed,
     canCommit,
     canUndo,
   };

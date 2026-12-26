@@ -116,6 +116,7 @@ import {
   type ControllerSelectorState,
 } from "@/game/controller-selectors";
 import { useBoardInteractions } from "@/hooks/use-board-interactions";
+import { ONE_ACTION_USED } from "@/components/end-turn-button";
 import { isEmbedded } from "@/lib/embedded-mode";
 import { ratedSeatPrompt } from "@/lib/rated-seat-prompt";
 import { currentSitePath } from "@/lib/auth-links";
@@ -1352,7 +1353,7 @@ export function useGamePageController(gameId: string) {
    * Staging stays open while the socket is down - the player keeps planning
    * and keeps the actions they already chose, and the queue is submitted once
    * the socket returns. Only SENDING is withheld, and it is withheld visibly:
-   * a Finish move button that looks live and quietly does nothing is the same
+   * an End turn button that looks live and quietly does nothing is the same
    * dishonesty as the stale board this change removes.
    */
   const isReconnecting = transportState !== "open";
@@ -1776,6 +1777,11 @@ export function useGamePageController(gameId: string) {
     const previousLength = previousHistoryLengthRef.current;
     if (historyCursor !== null && historyEntryCount > previousLength) {
       setHasNewMovesWhileRewound(true);
+    }
+    // A takeback: the actions that wait for the player's return from the
+    // history belong to a position that is gone.
+    if (historyEntryCount < previousLength) {
+      stagedActionsSnapshotRef.current = null;
     }
     previousHistoryLengthRef.current = historyEntryCount;
   }, [historyEntryCount, historyCursor]);
@@ -2955,7 +2961,10 @@ export function useGamePageController(gameId: string) {
 
   useEffect(() => {
     if (!gameState) return;
-    if (stagedActions.length > 0 && gameState.turn !== activeLocalPlayerId) {
+    // They belong to the player's own turn in a running game.
+    const canStillPlayThem =
+      gameState.status === "playing" && gameState.turn === activeLocalPlayerId;
+    if (stagedActions.length > 0 && !canStillPlayThem) {
       setStagedActions([]);
     }
   }, [gameState, activeLocalPlayerId, stagedActions.length, setStagedActions]);
@@ -3512,8 +3521,12 @@ export function useGamePageController(gameId: string) {
         )
       : null;
   const manualActionsDisabled = !controllerAllowsInteraction;
+  const oneOfTwoUsed = !viewingHistory && boardInteractions.oneOfTwoUsed;
   const hasActionMessage =
-    Boolean(actionError) || Boolean(selectedPawn) || isReconnecting;
+    Boolean(actionError) ||
+    Boolean(selectedPawn) ||
+    isReconnecting ||
+    oneOfTwoUsed;
   const actionStatusText = isReconnecting
     ? transportState === "gone"
       ? "This game is no longer available."
@@ -3523,7 +3536,9 @@ export function useGamePageController(gameId: string) {
     : (actionError ??
       (selectedPawn
         ? `Selected ${selectedPawn.type} (${cellToStandardNotation(selectedPawn.cell, rows)})`
-        : null));
+        : oneOfTwoUsed
+          ? ONE_ACTION_USED
+          : null));
 
   const pendingActionsCount = canActNow
     ? stagedActions.length
@@ -3913,6 +3928,7 @@ export function useGamePageController(gameId: string) {
     isCellDropValid,
     stagedActions: viewingHistory ? [] : stagedActions,
     premovedActions: viewingHistory ? [] : premovedActions,
+    oneOfTwoUsed,
     pendingActionsCount: boardPendingActionsCount,
     activeLocalPlayerId: boardActiveLocalPlayerId,
     hasActionMessage,

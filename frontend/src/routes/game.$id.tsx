@@ -739,6 +739,7 @@ function GamePageContent() {
                   boardProps={gameBoardProps}
                   stagedActions={board.stagedActions}
                   premovedActions={board.premovedActions}
+                  oneOfTwoUsed={board.oneOfTwoUsed}
                   activeLocalPlayerId={board.activeLocalPlayerId}
                   hasActionMessage={board.hasActionMessage}
                   actionError={board.actionError}

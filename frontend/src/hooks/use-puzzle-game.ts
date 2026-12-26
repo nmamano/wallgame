@@ -41,6 +41,7 @@ export interface UsePuzzleGameResult {
     typeof useBoardInteractions
   >["handlePawnDragEnd"];
   handleCellDrop: ReturnType<typeof useBoardInteractions>["handleCellDrop"];
+  oneOfTwoUsed: boolean;
   canCommit: ReturnType<typeof useBoardInteractions>["canCommit"];
   canUndo: ReturnType<typeof useBoardInteractions>["canUndo"];
 
@@ -583,6 +584,7 @@ export function usePuzzleGame(puzzle: Puzzle): UsePuzzleGameResult {
     lineLength,
     handleCommit,
     handleUndo: boardInteractions.undoLastAction,
+    oneOfTwoUsed: boardInteractions.oneOfTwoUsed,
     canCommit: boardInteractions.canCommit,
     canUndo: boardInteractions.canUndo,
     boardPawns: boardPawnsWithPreview,

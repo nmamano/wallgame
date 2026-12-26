@@ -40,6 +40,7 @@ export interface UseSoloCampaignGameResult {
     typeof useBoardInteractions
   >["handlePawnDragEnd"];
   handleCellDrop: ReturnType<typeof useBoardInteractions>["handleCellDrop"];
+  oneOfTwoUsed: boolean;
   canCommit: ReturnType<typeof useBoardInteractions>["canCommit"];
   canUndo: ReturnType<typeof useBoardInteractions>["canUndo"];
 
@@ -369,6 +370,7 @@ export function useSoloCampaignGame(
     previewAnnotation: boardInteractions.previewAnnotation,
     handleCommit,
     handleUndo: boardInteractions.undoLastAction,
+    oneOfTwoUsed: boardInteractions.oneOfTwoUsed,
     canCommit: boardInteractions.canCommit,
     canUndo: boardInteractions.canUndo,
     boardPawns: boardPawnsWithPreview,

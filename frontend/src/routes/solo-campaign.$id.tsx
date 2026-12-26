@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useCallback } from "react";
 import { Board } from "@/components/board";
+import { EndTurnButton, ONE_ACTION_USED } from "@/components/end-turn-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SoloCampaignInfoPanel } from "@/components/solo-campaign-info-panel";
@@ -95,6 +96,7 @@ function SoloCampaignLevelContent({
     handleCellDrop,
     handleCommit,
     handleUndo,
+    oneOfTwoUsed,
     canCommit,
     canUndo,
     // Arrows
@@ -268,7 +270,7 @@ function SoloCampaignLevelContent({
       })()}
 
       {/* Action buttons */}
-      <div className="flex gap-2 justify-center">
+      <div className="flex flex-wrap gap-2 justify-center">
         <Button
           variant="outline"
           onClick={handleUndo}
@@ -278,10 +280,14 @@ function SoloCampaignLevelContent({
           <Undo2 className="h-4 w-4" />
           Undo
         </Button>
-        <Button onClick={handleCommit} disabled={!canCommit} className="gap-1">
-          <Check className="h-4 w-4" />
-          Confirm Move
-        </Button>
+        <EndTurnButton
+          hasActions={stagedActions.length > 0}
+          oneOfTwoUsed={oneOfTwoUsed}
+          icon={<Check className="h-4 w-4" />}
+          onClick={handleCommit}
+          disabled={!canCommit}
+          className="gap-1"
+        />
       </div>
 
       {/* Status messages */}
@@ -295,9 +301,9 @@ function SoloCampaignLevelContent({
           Your turn. Click on the board to make a move.
         </p>
       )}
-      {stagedActions.length > 0 && stagedActions.length < 2 && (
+      {oneOfTwoUsed && (
         <p className="text-center text-sm text-muted-foreground mt-4">
-          {stagedActions.length}/2 actions staged. Add another or confirm.
+          {ONE_ACTION_USED}
         </p>
       )}
     </div>

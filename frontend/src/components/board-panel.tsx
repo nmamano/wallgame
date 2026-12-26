@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { AlertCircle } from "lucide-react";
 import { Board, type BoardProps } from "@/components/board";
+import { EndTurnButton } from "@/components/end-turn-button";
 import { EvaluationBar } from "@/components/evaluation-bar";
 import type {
   PlayerId,
@@ -38,6 +39,7 @@ interface BoardPanelProps {
   // Staged actions
   stagedActions: unknown[];
   premovedActions: unknown[];
+  oneOfTwoUsed: boolean;
   activeLocalPlayerId: PlayerId | null;
   hasActionMessage: boolean;
   actionError: string | null;
@@ -82,6 +84,7 @@ export function BoardPanel({
   boardProps,
   stagedActions,
   premovedActions,
+  oneOfTwoUsed,
   activeLocalPlayerId,
   hasActionMessage,
   actionError,
@@ -169,7 +172,7 @@ export function BoardPanel({
       <div
         className={`${mobileMode ? "mt-1 mb-0.5" : "mt-2 lg:mt-4 mb-1 lg:mb-2"} w-full select-none ${
           showStagedActionControls
-            ? `grid grid-cols-3 items-center ${mobileMode ? "gap-1" : "gap-2 lg:gap-3"}`
+            ? `grid grid-cols-[minmax(5rem,auto)_1fr_auto] items-center ${mobileMode ? "gap-1" : "gap-2 lg:gap-3"}`
             : "flex items-center justify-start"
         }`}
       >
@@ -183,9 +186,7 @@ export function BoardPanel({
                 onClick={clearStagedActions}
                 disabled={!hasPendingActions}
               >
-                <span className="truncate block">
-                  {mobileMode ? "Clear" : "Clear staged actions"}
-                </span>
+                Clear
               </Button>
             </div>
             <div
@@ -203,7 +204,9 @@ export function BoardPanel({
               )}
             </div>
             <div className="flex justify-end min-w-0">
-              <Button
+              <EndTurnButton
+                hasActions={stagedActions.length > 0}
+                oneOfTwoUsed={oneOfTwoUsed}
                 size="sm"
                 variant="outline"
                 className={`${mobileMode ? "h-6 px-1.5 text-[9px]" : "h-7 lg:h-9 px-2 lg:px-3 text-[clamp(9px,1.1vw,11px)] lg:text-[clamp(10px,0.9vw,13px)]"} whitespace-nowrap w-full`}
@@ -213,11 +216,7 @@ export function BoardPanel({
                   gameState?.turn !== activeLocalPlayerId ||
                   isReconnecting
                 }
-              >
-                <span className="truncate block">
-                  {mobileMode ? "Finish" : "Finish move"}
-                </span>
-              </Button>
+              />
             </div>
           </>
         )}

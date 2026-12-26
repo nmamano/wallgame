@@ -46,6 +46,7 @@ import type {
 } from "../../../shared/domain/game-types";
 import { puzzleGoalFor } from "../../../shared/domain/variant-rules";
 import type { PlayerColor } from "@/lib/player-colors";
+import { EndTurnButton, ONE_ACTION_USED } from "@/components/end-turn-button";
 import { AudioControls } from "@/components/audio-controls";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -499,6 +500,7 @@ function PuzzlePageContent({
     handleCellDrop,
     handleCommit,
     handleUndo,
+    oneOfTwoUsed,
     canCommit,
     canUndo,
     // Arrows
@@ -822,7 +824,7 @@ function PuzzlePageContent({
       })()}
 
       {/* Action buttons */}
-      <div className="flex gap-2 justify-center">
+      <div className="flex flex-wrap gap-2 justify-center">
         <Button
           variant="outline"
           onClick={handleUndo}
@@ -832,14 +834,14 @@ function PuzzlePageContent({
           <Undo2 className="h-4 w-4" />
           Undo
         </Button>
-        <Button
+        <EndTurnButton
+          hasActions={stagedActions.length > 0}
+          oneOfTwoUsed={oneOfTwoUsed}
+          icon={<Check className="h-4 w-4" />}
           onClick={handleCommit}
           disabled={!canCommit || puzzleStatus !== "playing"}
           className="gap-1"
-        >
-          <Check className="h-4 w-4" />
-          Confirm Move
-        </Button>
+        />
       </div>
 
       {/* Status messages */}
@@ -855,13 +857,11 @@ function PuzzlePageContent({
             Your turn. Click on the board to make a move.
           </p>
         )}
-      {stagedActions.length > 0 &&
-        stagedActions.length < 2 &&
-        puzzleStatus === "playing" && (
-          <p className="text-center text-sm text-muted-foreground mt-4">
-            {stagedActions.length}/2 actions staged. Add another or confirm.
-          </p>
-        )}
+      {oneOfTwoUsed && puzzleStatus === "playing" && (
+        <p className="text-center text-sm text-muted-foreground mt-4">
+          {ONE_ACTION_USED}
+        </p>
+      )}
     </div>
   );
 }

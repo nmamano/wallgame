@@ -14,8 +14,8 @@ Always respect the rules in `.cursor/rules/basic-rules.mdc`.
 
 ## Semantics
 
-- The "Finish move" button cannot be premoved.
-- The "Clear staged actions" button works for premoved actions.
+- The "End turn" button cannot be premoved.
+- The "Clear" button works for premoved actions.
 - The visual of the actions (walls and pawn moves) should clearly indicate when actions are premoves.
 - Premoved actions must be "locally legal" - Legal if the opponent just skipped their next move. When the opponent move comes, premoved actions may become illegal. Those don't get staged, they get removed.
 - You can only premove actions for the next move (i.e., up to 2 actions). You can't queue additional actions for future moves. 
@@ -41,9 +41,9 @@ Sequential legality: legality during promotion is evaluated against the current 
 
 Atomic promotion: promotion from premove to staged happens in one controller step with a deterministic order (the order the user queued them).
 
-Auto-commit: if after promotion staged reaches 2 actions, it auto-commits as a move. The Finish Move button itself is not premovable.
+Auto-commit: if after promotion staged reaches 2 actions, it auto-commits as a move. The End turn button itself is not premovable.
 
-Clear semantics: "Clear staged actions" clears both staged and premoved actions.
+Clear semantics: "Clear" clears both staged and premoved actions.
 
 Game end: premoves are cleared on game end (and on any full reset/resync that discards local intent).
 

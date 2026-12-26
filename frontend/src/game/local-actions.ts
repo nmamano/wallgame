@@ -4,7 +4,7 @@ import type {
   GamePawnType,
 } from "../../../shared/domain/game-types";
 import type { GameState } from "../../../shared/domain/game-state";
-import { requirePawnCell } from "../../../shared/domain/pawns";
+import { hasPawn, requirePawnCell } from "../../../shared/domain/pawns";
 import { actionsEqual, buildDoubleStepPaths } from "@/lib/gameViewModel";
 
 export type LocalAction = Action;
@@ -95,6 +95,20 @@ export const fillsActionBudget = (
 ): boolean =>
   actions.length > 0 &&
   actionPointsUsed(state, playerId, actions) === availableActions;
+
+/** One action of a turn with two is made, and the turn still runs. */
+export const usesOneOfTwo = (
+  state: GameState,
+  playerId: PlayerId,
+  actions: LocalQueue,
+  availableActions: number,
+): boolean =>
+  availableActions === 2 &&
+  // The page asks while it draws, so an action of another position must not throw.
+  actions.every(
+    ({ type }) => type === "wall" || hasPawn(state.pawns, playerId, type),
+  ) &&
+  actionPointsUsed(state, playerId, actions) === 1;
 
 const simulateActions = (
   state: GameState,

@@ -12,8 +12,10 @@ import {
   promote,
   promotePremovesAtTurnStart,
   resolveDoubleStep,
+  usesOneOfTwo,
   type LocalQueue,
 } from "../../frontend/src/game/local-actions";
+import { buildAnimalCycleInitialState } from "../../shared/domain/animal-cycle-setup";
 import { buildStandardInitialState } from "../../shared/domain/standard-setup";
 
 const TEST_CONFIG: GameConfiguration = {
@@ -298,5 +300,46 @@ describe("promote", () => {
     expect(result.dropped.length).toBe(1);
     expect(result.stagedNext.length).toBe(0);
     expect(result.premoveCleared).toBe(true);
+  });
+});
+
+describe("usesOneOfTwo", () => {
+  const step = { type: "cat", target: [0, 1] } as const;
+  const wall = {
+    type: "wall",
+    target: [4, 4],
+    wallOrientation: "vertical",
+  } as const;
+
+  it("is true for one step or one wall, and not for a whole turn", () => {
+    const state = buildState();
+    expect(usesOneOfTwo(state, 1, [step], 2)).toBe(true);
+    expect(usesOneOfTwo(state, 1, [wall], 2)).toBe(true);
+    expect(usesOneOfTwo(state, 1, [], 2)).toBe(false);
+    // Both can still be there while the connection is down.
+    expect(usesOneOfTwo(state, 1, [step, wall], 2)).toBe(false);
+    // Two steps can be one entry.
+    expect(usesOneOfTwo(state, 1, [{ type: "cat", target: [0, 2] }], 2)).toBe(
+      false,
+    );
+  });
+
+  it("is false, and does not throw, for a pawn that this player does not have", () => {
+    const state = new GameState(
+      {
+        ...TEST_CONFIG,
+        variant: "animal-cycle",
+        variantConfig: buildAnimalCycleInitialState(9, 9),
+      },
+      0,
+    );
+    // Player 1 has the cat and the elephant.
+    expect(usesOneOfTwo(state, 1, [{ type: "mouse", target: [0, 1] }], 2)).toBe(
+      false,
+    );
+  });
+
+  it("is never true in a turn that has only one action", () => {
+    expect(usesOneOfTwo(buildState(), 1, [step], 1)).toBe(false);
   });
 });
