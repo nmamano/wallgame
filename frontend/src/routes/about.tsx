@@ -2,11 +2,21 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MarkdownPage } from "@/components/markdown-page";
 import { DISCORD_INVITE_URL } from "@/lib/external-links";
 import { isEmbedded } from "@/lib/embedded-mode";
+import { TRACKS } from "@/lib/music";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/about")({
   component: About,
 });
+
+const musicCredits = (embedded: boolean) =>
+  TRACKS.map(({ title, artist, link, uppbeatCode }) => {
+    const name = embedded ? title : `[${title}](${link})`;
+    const source = uppbeatCode
+      ? `, from Uppbeat (license code ${uppbeatCode})`
+      : "";
+    return `- ${name} by ${artist}${source}`;
+  }).join("\n");
 
 /**
  * Inside a portal frame the page keeps every word it can and loses every link
@@ -50,6 +60,10 @@ The game is inspired by classic strategy games like ${
     ? "Blockade"
     : "[Blockade](https://en.wikipedia.org/wiki/Blockade_(board_game))"
 }.
+
+Music:
+
+${musicCredits(embedded)}
 
 ## Privacy and Terms
 

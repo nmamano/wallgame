@@ -11,12 +11,51 @@
 
 import { assetUrl } from "@/lib/asset-url";
 
-const PLAYLIST = [
-  assetUrl("/audio/songs/song1.mp3"),
-  assetUrl("/audio/songs/song2.mp3"),
-  assetUrl("/audio/songs/song3.mp3"),
-  assetUrl("/audio/songs/song4.mp3"),
+interface Track {
+  file: string;
+  title: string;
+  artist: string;
+  link: string;
+  /** Uppbeat gives one for each track and asks for it in the credit. */
+  uppbeatCode?: string;
+}
+
+/**
+ * The music of a game, in playing order. The licenses demand a credit for each
+ * track, so the About page makes its credits from this list. Where the files
+ * come from: credits.txt.
+ */
+export const TRACKS: Track[] = [
+  {
+    file: "/audio/songs/song1.mp3",
+    title: "Deja Vus",
+    artist: "YannZ",
+    link: "https://yannz41.itch.io/contemplative-fantasy-music-pack",
+  },
+  {
+    file: "/audio/songs/song2.mp3",
+    title: "Tea For Two",
+    artist: "Aaron Paul Low",
+    link: "https://uppbeat.io/t/aaron-paul-low/tea-for-two",
+    uppbeatCode: "X0N7LOSHFEN7ASRE",
+  },
+  {
+    file: "/audio/songs/song3.mp3",
+    title: "A Legend",
+    artist: "Ian Aisling",
+    link: "https://uppbeat.io/t/ian-aisling/a-legend",
+    uppbeatCode: "W9XP9L3NUPBCYFBS",
+  },
+  {
+    file: "/audio/songs/song4.mp3",
+    title: "Skippy Mr. Sunshine",
+    artist: "Fernweh Goldfish",
+    link: "https://uppbeat.io/t/fernweh-goldfish/skippy-mr-sunshine",
+    uppbeatCode: "I49DJYJFOJILPLCJ",
+  },
 ];
+
+const PLAYLIST = TRACKS.map((track) => assetUrl(track.file));
 
 const MUSIC_VOLUME = 0.3;
 
