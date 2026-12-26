@@ -266,7 +266,8 @@ export const arrowSvg = ({ points, color, pitch, head = true, cell }) => {
  * way, from the start board. Walls are only added, so a gap that a pawn
  * walked through is clean there. With no such board, the cell's corners (its
  * label) come from one where no pawn stands on it: the arrow of a pawn that
- * leaves for the first time on the last move starts in the middle.
+ * leaves for the first time on the last move starts in the middle. Else from
+ * one where two pawns do: the page draws those small, off the corners.
  * @param {{ cells: number[][] }[]} boards the pawns' cells on each board
  * @param {number[][][][]} routes per board, the ways of the move that led to it
  */
@@ -276,14 +277,17 @@ export const cleanPlan = (boards, routes) => {
     (b, i) =>
       new Set([...b.cells.map(key), ...(routes[i] ?? []).flat().map(key)]),
   );
-  const taken = boards.map((b) => new Set(b.cells.map(key)));
-  const free = (sets) => (cell) => {
-    const i = sets.findIndex((set) => !set.has(key(cell)));
+  const first = (test) => {
+    const i = boards.findIndex((_, b) => test(b));
     return i === -1 ? null : i;
   };
+  const pawnsOn = (cell, b) =>
+    boards[b].cells.filter((c) => key(c) === key(cell)).length;
   return {
-    from: free(busy),
-    corners: free(taken),
+    from: (cell) => first((b) => !busy[b].has(key(cell))),
+    corners: (cell) =>
+      first((b) => pawnsOn(cell, b) === 0) ??
+      first((b) => pawnsOn(cell, b) > 1),
     /** The gaps [cell, next cell] a board's ways cross. */
     gaps: (i) =>
       (routes[i] ?? []).flatMap((way) =>

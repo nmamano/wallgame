@@ -241,8 +241,13 @@ describe("the clean board pictures", () => {
     );
     expect(late.from(cell(0))).toBeNull();
     expect(late.corners(cell(0))).toBe(1);
-    // A pawn that never leaves has no such board.
+    // A pawn that never leaves: from a board where another joins it, if any.
     expect(clean.corners(cell(3))).toBeNull();
+    const joined = cleanPlan(
+      [{ cells: [cell(0), cell(1)] }, { cells: [cell(1), cell(1)] }],
+      [[], [[cell(0), cell(1)]]],
+    );
+    expect(joined.corners(cell(1))).toBe(1);
     const [step] = boardSteps({
       clean: late,
       cells: [cell(0)],
