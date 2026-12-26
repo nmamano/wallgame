@@ -47,6 +47,10 @@ export const playLocalGame = async (
   };
 
   await page.getByText("Play vs AI").first().waitFor();
+  // With no server, this message takes the place of the bot cards some seconds
+  // after the start, and the buttons below it move up. A tap that is on its way
+  // then misses its button (seen on 2026-12-26).
+  await page.getByText("No official bot is available").waitFor();
   await screenshot("1-home");
   await tap(page.getByText("Find Others"));
   await tap(page.getByText("Play Locally"));
