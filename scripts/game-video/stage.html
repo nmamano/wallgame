@@ -1486,8 +1486,8 @@
               <img id="capMouse" />
               <img id="capCat" />
             </div>
-            <!-- Over the capture picture: a replay ending dissolves from
-                 the position before the catch to the catch as it landed. -->
+            <!-- Over the capture picture: a replay ending of a move with no
+                 glide dissolves from the position before it. -->
             <img id="boardPrev" class="hidden" />
             <div id="pawnFx" class="hidden">
               <div id="pawnWin"><div id="pawnCrop"></div></div>
@@ -3885,10 +3885,11 @@
       const paintFlashback = (f) => {
         const on = !!f && f.sepia > 0;
         show($("vhsFx"), on);
-        $("boardImg").style.filter = on
-          ? "sepia(" + f.sepia + ") saturate(" + (1 - 0.3 * f.sepia) + ")"
-          : "";
+        // Only its own filter: paintEnding, before it, sets and clears the
+        // board's (this one cleared a ko's dark board, 2026-11-01 to 12-26).
         if (!on) return;
+        $("boardImg").style.filter =
+          "sepia(" + f.sepia + ") saturate(" + (1 - 0.3 * f.sepia) + ")";
         $("vhsFx").style.opacity = Math.min(1, f.sepia * 3);
         $("vhsBand").style.top = ((f.t * 93) % 107) - 7 + "%";
         $("vhsLabel").textContent = f.label ?? "";
@@ -4683,12 +4684,18 @@
         const t = e.t;
 
         if (e.kind === "replay") {
+          const { impact } = window.__ENDINGS.replay;
           $("boardCam").style.transformOrigin =
             e.zoom.x * 100 + "% " + e.zoom.y * 100 + "%";
           $("boardCam").style.transform = "scale(" + e.zoom.scale + ")";
-          show($("boardPrev"), true);
-          $("boardPrev").src = e.before;
-          $("boardPrev").style.opacity = 1 - span(t, 0.5, 1.4);
+          // The catch glides in again (render-game-video.mjs lastTurn). A
+          // move with no glide dissolves in, short: a long one showed each
+          // pawn twice (Wall Game Director, 2026-12-26).
+          show($("boardPrev"), !!e.before && t < impact);
+          if (e.before) {
+            $("boardPrev").src = e.before;
+            $("boardPrev").style.opacity = 1 - span(t, impact - 0.2, impact);
+          }
           show($("replayBadge"), true);
           $("replayBadge").classList.toggle("right", e.badge === "right");
           $("replayBadge").querySelector(".dot").style.opacity =
@@ -4721,9 +4728,10 @@
           show($("crack"), e.crack);
           if (e.crack) paintCracks(e.at.x, e.at.y, easeOut3(span(t, 0, 0.35)));
           const g = span(t, 0.15, 0.6);
-          boardFilter(
-            "grayscale(" + g + ") brightness(" + (1 - 0.55 * g) + ")",
-          );
+          // The catch goes dark, the board stays as it is (Wall Game
+          // Director, 2026-12-26: the look of the videos Nil approved).
+          $("captureFx").style.filter =
+            "grayscale(" + g + ") brightness(" + (1 - 0.55 * g) + ")";
           if (t >= window.__ENDINGS.gg.cardFrom) {
             const p = easeOut3(
               span(t, window.__ENDINGS.gg.cardFrom, window.__ENDINGS.gg.cardIn),

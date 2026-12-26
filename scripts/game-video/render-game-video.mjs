@@ -1079,6 +1079,8 @@ const STAMP_LAND_AT = 0.3;
  * the board at the stamp's size).
  */
 const STAMP_MAX_WIDTH = 0.9;
+/** How long a replay ending holds the position before the move, at least. */
+const REPLAY_STILL_SECONDS = 0.3;
 /**
  * Where a ko ending's banner starts on the board, its slant with it (stage.html
  * #koBanner; measured 2026-12-26). A catch that reaches under it moves the
@@ -7112,7 +7114,7 @@ const renderStyle = async (styleName) => {
       Settled; emit plays its pounce frame by frame. It stays under every
       ending (Wall Game Director, 2026-10-29: without it the catch shrank
       back to two small icons under a gg or ko, and 2026-12-26 under a
-      replay, which dissolves to it from the position before the catch); a
+      replay, which ends on it); a
       ko throws the caught pawn off, so only the catcher stays.
       Keep it (Nil, 2026-12-07, C96: the cat and mouse do not get small;
       capture-look.mjs).
@@ -10920,6 +10922,29 @@ const renderStyle = async (styleName) => {
     });
     shots.splice(0, shots.length, ...cutShots);
     timeline.splice(0, timeline.length, ...cutTimeline);
+  }
+  /*
+    A replay ending plays the last move again as it was: its frames before
+    the impact show the turn's own glide, which lands on the impact (Wall
+    Game Director, 2026-12-26: "the viewer wants to see the catch again").
+    A turn too long for the replay runs faster.
+  */
+  const lastTurn = turns.find(
+    (u) => u.ply === history.length - 1 && u.landed - u.start > 1 / FPS,
+  );
+  for (const s of lastTurn ? shots : []) {
+    const e = s.state.ending;
+    if (e?.kind !== "replay") continue;
+    const { impact } = endingTimings.replay;
+    const long = lastTurn.landed - lastTurn.start;
+    const from = Math.max(REPLAY_STILL_SECONDS, impact - long);
+    const k = Math.max(0, (e.t - from) / (impact - from));
+    s.state = {
+      ...s.state,
+      ...(e.t < impact - 1e-6 &&
+        turnFrame(lastTurn, lastTurn.start + k * long)),
+      ending: { ...e, before: null },
+    };
   }
   /*
     The narration's pawn rings (pointerLines): an image a line starts or

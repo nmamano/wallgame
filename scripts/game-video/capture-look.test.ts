@@ -25,7 +25,7 @@ describe("the capture look (Nil, 2026-12-07, C96: keep it)", () => {
     expect(mouse).toBeGreaterThan(0);
     expect(cat).toBeGreaterThan(mouse);
   });
-  test("a replay ending dissolves to it: the old position lies over it", () => {
+  test("a dissolve from the position before the catch lies over it", () => {
     const stage = readFileSync(join(import.meta.dir, "stage.html"), "utf8");
     const prev = stage.indexOf('id="boardPrev"');
     expect(prev).toBeGreaterThan(stage.indexOf('id="capCat"'));
