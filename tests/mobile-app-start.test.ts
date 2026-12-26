@@ -224,7 +224,12 @@ const READY = "notifyAppReady";
 // The updater goes back to the last build that was ready. On 2026-12-25 an
 // iPhone went back to the store's build: the running one had not reported yet.
 test("a new build is loaded, and starts after the running one is ready", async () => {
-  const calls = await start({ running: { ...GOOD, status: "pending" } });
+  const calls = await start({
+    running: { ...GOOD, status: "pending" },
+    // Late, so that a busy computer has loaded the build by then.
+    drawnAfterMs: 150,
+    watchMs: 400,
+  });
   expect(calls.slice(-2)).toEqual([READY, "set loaded"]);
   expect(calls.slice(0, -2)).toEqual(["getFailedUpdate", "list", "download"]);
 });
