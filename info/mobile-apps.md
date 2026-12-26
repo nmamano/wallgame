@@ -97,16 +97,19 @@ wants a web address for it.
   ended. While it stands, that login gets "deleted" and no new account. Without
   it, a tab that is still open would make a new account at once.
 
-**Report and block** (Apple 1.2, Google's user content policy). We store no chat,
-so the server keeps the last 20 lines of a running game in memory, and a report
-saves them for 90 days. A report can also be about a name. Block hides a player's
-chat and lobby games, by account, or by browser id for a guest; that id is never
-sent out. Google also wants the terms accepted before the first message. Somebody
-must read the reports.
+**No chat in the app** in the first version: Apple calls "random or anonymous chat"
+unwelcome, and our guests chat with strangers.
 
-**Cheaper, for the first version: no chat in the app.** Then only names need a
-report. Apple also calls "random or anonymous chat" unwelcome, and our guests chat
-with strangers. This is my recommendation.
+**Players' names still need four things**, because both stores ask for them for
+everything that players write for others, with no exception for an app without chat
+(Apple 1.2, Google's user content policy, read again 2026-12-26):
+
+- a report. We save the name, how often it was reported and our decision, until 30
+  days after the decision, and never who reported it. Somebody must read them;
+- a block, on the player's own device: it hides that name and its open games;
+- a filter for new names. No request for a game carries a name, so the settings
+  route is the only way in;
+- the terms, accepted before the first name.
 
 ## 5. Links and privacy
 
@@ -131,7 +134,7 @@ A site visitor sees only 5 and 6.
 3. One place for site, API and socket addresses.
 4. "Who is this" in one function; app sessions, tickets, CORS, app origins.
 5. Account deletion, with its text on the privacy page.
-6. Reports; block and terms too if the app has chat.
+6. Reports, block, filter and terms for players' names, also without chat.
 7. App bundle per deploy, the exact-build check, "please update". A deploy that
    changes `mobile/web/` needs a green run of the workflow "Mobile" first: a
    fault in the update check could keep phones on a build for ever.
