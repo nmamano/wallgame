@@ -4,6 +4,7 @@ import type {
   SerializedGameState,
 } from "../../../shared/domain/game-types";
 import type { ServerMessage } from "../../../shared/contracts/websocket-messages";
+import { siteSocketUrl } from "@/lib/site-origin";
 
 export interface GameClientHandlers {
   onState?: (state: SerializedGameState) => void;
@@ -11,13 +12,8 @@ export interface GameClientHandlers {
   onError?: (message: string) => void;
 }
 
-const buildSocketUrl = (gameId: string, token: string): string => {
-  const base = new URL(window.location.origin);
-  base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
-  base.pathname = `/ws/games/${gameId}`;
-  base.search = `token=${token}`;
-  return base.toString();
-};
+const buildSocketUrl = (gameId: string, token: string): string =>
+  siteSocketUrl(`/ws/games/${gameId}`, { token });
 
 export class GameClient {
   private socket: WebSocket | null = null;

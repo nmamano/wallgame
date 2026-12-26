@@ -7,6 +7,8 @@
  * on at that moment.
  */
 
+import { siteOrigin } from "./site-origin";
+
 export type AuthAction = "login" | "register";
 
 /** The page the player is on, as a site path with its query. */
@@ -18,4 +20,5 @@ export const currentSitePath = (): string =>
 export const authHref = (
   action: AuthAction,
   returnPath: string = currentSitePath(),
-): string => `/api/${action}?return=${encodeURIComponent(returnPath)}`;
+): string =>
+  `${siteOrigin()}/api/${action}?return=${encodeURIComponent(returnPath)}`;

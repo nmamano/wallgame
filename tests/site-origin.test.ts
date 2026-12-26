@@ -1,0 +1,79 @@
+/**
+ * The one place for our server's address (frontend/src/lib/site-origin.ts): the
+ * page's own address on the site, and the tag's in the phone app.
+ */
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { Glob } from "bun";
+import { authHref } from "../frontend/src/lib/auth-links";
+import { siteOrigin, siteSocketUrl } from "../frontend/src/lib/site-origin";
+
+const globals = globalThis as { window?: unknown; document?: unknown };
+const before = { window: globals.window, document: globals.document };
+afterEach(() => {
+  Object.assign(globals, before);
+});
+
+const openPage = (origin: string, tag?: string) => {
+  globals.window = { location: { origin, pathname: "/play", search: "" } };
+  globals.document = {
+    querySelector: (selector: string) =>
+      tag && selector === 'meta[name="wall-game-server"]'
+        ? { content: tag }
+        : null,
+  };
+};
+
+test("the site uses its own address", () => {
+  openPage("https://wallgame.io");
+  expect(siteOrigin()).toBe("https://wallgame.io");
+  expect(siteSocketUrl("/ws/lobby")).toBe("wss://wallgame.io/ws/lobby");
+  expect(authHref("login")).toBe(
+    "https://wallgame.io/api/login?return=%2Fplay",
+  );
+});
+
+test("a development page has a socket without encryption", () => {
+  openPage("http://localhost:5173");
+  expect(siteSocketUrl("/ws/games/g1", { token: "a&b" })).toBe(
+    "ws://localhost:5173/ws/games/g1?token=a%26b",
+  );
+});
+
+test.each(["capacitor://localhost", "https://localhost"])(
+  "the app (%s) uses the server's address",
+  (page) => {
+    openPage(page, "https://wallgame.io");
+    expect(siteOrigin()).toBe("https://wallgame.io");
+    expect(siteSocketUrl("/ws/live-games")).toBe(
+      "wss://wallgame.io/ws/live-games",
+    );
+  },
+);
+
+test("the app build writes the tag that the site's code reads", () => {
+  const build = readFileSync(
+    new URL("../mobile/build-app.ts", import.meta.url),
+    "utf8",
+  );
+  expect(build).toContain('<meta name="wall-game-server" content="');
+});
+
+/** The files that need the page's own address, and why. */
+const OWN_ADDRESS: Record<string, string> = {
+  "lib/site-origin.ts": "the one place",
+  "main.tsx": "the page counts: which links stay on the page",
+};
+const BUILDS_AN_ADDRESS =
+  /location\.(origin|host)\b|fetch\(\s*["'`]\/|(action|href)="\/api|new WebSocket\(["'`]/;
+
+test("no other file of the site builds a server address", async () => {
+  const root = new URL("../frontend/src/", import.meta.url).pathname;
+  const found: string[] = [];
+  for await (const file of new Glob("**/*.{ts,tsx}").scan(root)) {
+    if (file.includes(".test.") || file in OWN_ADDRESS) continue;
+    if (BUILDS_AN_ADDRESS.test(readFileSync(root + file, "utf8")))
+      found.push(file);
+  }
+  expect(found).toEqual([]);
+});

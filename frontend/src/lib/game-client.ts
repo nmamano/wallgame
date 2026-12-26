@@ -21,6 +21,7 @@ import type {
   ActionRequestPayload,
   ActionNackCode,
 } from "../../../shared/contracts/controller-actions";
+import { siteSocketUrl } from "@/lib/site-origin";
 
 /**
  * What the page can tell the player about the connection.
@@ -102,13 +103,8 @@ const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 10000] as const;
 const reconnectDelayFor = (attempt: number): number =>
   RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];
 
-const buildSocketUrl = (gameId: string, token: string): string => {
-  const base = new URL(window.location.origin);
-  base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
-  base.pathname = `/ws/games/${gameId}`;
-  base.search = `token=${token}`;
-  return base.toString();
-};
+const buildSocketUrl = (gameId: string, token: string): string =>
+  siteSocketUrl(`/ws/games/${gameId}`, { token });
 
 export class GameClient {
   private socket: WebSocket | null = null;

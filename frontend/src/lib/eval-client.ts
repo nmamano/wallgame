@@ -4,6 +4,7 @@ import type {
   EvalServerMessage,
   EvalHistoryEntry,
 } from "../../../shared/contracts/eval-protocol";
+import { siteSocketUrl } from "@/lib/site-origin";
 
 // Re-export for consumers
 export type { EvalHistoryEntry } from "../../../shared/contracts/eval-protocol";
@@ -22,15 +23,11 @@ export interface EvalClientHandlers {
   onOpen?: () => void;
 }
 
-const buildEvalSocketUrl = (gameId: string, socketToken?: string): string => {
-  const base = new URL(window.location.origin);
-  base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
-  base.pathname = `/ws/eval/${gameId}`;
-  if (socketToken) {
-    base.searchParams.set("token", socketToken);
-  }
-  return base.toString();
-};
+const buildEvalSocketUrl = (gameId: string, socketToken?: string): string =>
+  siteSocketUrl(
+    `/ws/eval/${gameId}`,
+    socketToken ? { token: socketToken } : {},
+  );
 
 /**
  * WebSocket client for requesting position evaluations from official bots.

@@ -58,8 +58,9 @@ import { messageFromApiErrorBody } from "@/lib/api-error";
 import { browserSendEvent } from "@/lib/analytics";
 import { browserStorage } from "@/lib/browser-storage";
 import { PUZZLE_START_EVENT, puzzleParams } from "@/lib/puzzle-events";
+import { siteOrigin } from "@/lib/site-origin";
 
-const client = hc<ApiRoutes>("/");
+const client = hc<ApiRoutes>(siteOrigin() || "/");
 
 export const api = client.api;
 

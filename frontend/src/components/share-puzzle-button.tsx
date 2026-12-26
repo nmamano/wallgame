@@ -5,6 +5,7 @@ import {
   puzzleShareUrl,
   type PuzzleKind,
 } from "../../../shared/domain/puzzle-links";
+import { siteOrigin } from "@/lib/site-origin";
 
 interface SharePuzzleButtonProps {
   kind: PuzzleKind;
@@ -50,7 +51,7 @@ export function SharePuzzleButton({
 
   const handleShare = async () => {
     if (typeof window === "undefined") return;
-    const url = puzzleShareUrl(kind, id, window.location.origin);
+    const url = puzzleShareUrl(kind, id, siteOrigin());
 
     try {
       await navigator.clipboard.writeText(url);
