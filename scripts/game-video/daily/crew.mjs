@@ -79,7 +79,7 @@
  *                                  sound with a high claim risk is listed
  *                                  last, and `direct` refuses it. Then the
  *                                  WINDOW: the sounds and pictures of the
- *                                  last 3 videos made, and which are out
+ *                                  last 4 videos made, and which are out
  *   direct --item ID --edl F [--claim-risk-ok K,K] [--no-lint]
  *          [--what "<one line>"]
  *                                  the director's edit decision list for the

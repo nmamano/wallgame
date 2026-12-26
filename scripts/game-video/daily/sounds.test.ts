@@ -307,7 +307,7 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
     events: sounds.map((sound) => ({ sound })),
   });
 
-  test("the last 3 made, newest first: vetted, approved or posted, not the item itself", () => {
+  test("the last 4 made, newest first: vetted, approved or posted, not the item itself", () => {
     expect(recentVideos(items, "v-5").map((r) => r.id)).toEqual([
       "v-3",
       "v-2",
@@ -317,6 +317,7 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
       "v-5",
       "v-3",
       "v-2",
+      "v-1",
     ]);
     // The linted item never counts, even vetted.
     expect(recentVideos(items, "v-3").map((r) => r.id)).toEqual([
@@ -347,6 +348,39 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
     expect(repeatedMemeNotes(list(["laugh-2"]), older)).toEqual([
       "WARNING: laugh-2 goes in at most 1 video of any 3 in a row, and it is in 1 of the last 2 (v-1): Nil hears the repeat (C33); pick another sound",
     ]);
+  });
+
+  test("rewind-1 is rare: in any of the last 4 it warns, from a flashback or a replay ending, never a puzzle's", () => {
+    const ends = (id: string, hour: number, doc: object) => ({
+      ...made(id, `2026-12-20T${hour}:00:00Z`, []),
+      edl: { doc: { finishSound: "horn-1", events: [], ...doc } },
+    });
+    const plain = [11, 12, 13].map((h) => ends(`r-${h}`, h, { ending: "gg" }));
+    const replay = { ending: "replay", finishSound: "violin-1", events: [] };
+    const flashback = {
+      finishSound: "violin-1",
+      events: [{ kind: "flashback", sound: "rewind-1" }],
+    };
+    const said =
+      "WARNING: rewind-1 is rare, at most 1 video of any 5 in a row, and it is in 1 of the last 4 (r-10): Nil hears the repeat (C33); pick another sound";
+    for (const doc of [replay, flashback]) {
+      const recent = recentVideos([ends("r-10", 10, doc), ...plain], null);
+      for (const next of [replay, flashback]) {
+        expect(repeatedMemeNotes(next, recent)).toContain(said);
+      }
+      expect(windowLines(recent).at(-1)).toContain("rewind-1");
+      // One video later it is free again.
+      const later = recentVideos(
+        [ends("r-10", 10, doc), ...plain, ends("r-14", 14, { ending: "gg" })],
+        null,
+      );
+      expect(repeatedMemeNotes(replay, later).join()).not.toContain("rewind-1");
+    }
+    const puzzled = recentVideos(
+      [ends("r-10", 10, { ending: "gg", puzzle: { ply: 3 } }), ...plain],
+      null,
+    );
+    expect(repeatedMemeNotes(replay, puzzled).join()).not.toContain("rewind-1");
   });
 
   test("the pictures too: 2 of the last 3, or a one-in-three one in the last 2; the bars and the resign flag never", () => {

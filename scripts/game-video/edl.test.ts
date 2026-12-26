@@ -692,8 +692,10 @@ describe("checkEdlAgainstGame", () => {
     const errorsOf = (raw: object): string[] =>
       (validateEdl(raw).errors as string[] | undefined) ?? [];
     const games = ["Ce7", "^h4", "Cf7", "Ce6"];
+    // The replay ending rewinds the board too (below).
+    const gg = { ...base, ending: "gg" };
     const check = (raw: object) =>
-      checkEdlAgainstGame(accept({ ...base, ...raw }), {
+      checkEdlAgainstGame(accept({ ...gg, ...raw }), {
         notations: games,
         cols: 8,
         rows: 8,
@@ -713,34 +715,37 @@ describe("checkEdlAgainstGame", () => {
     expect(check({ events: [fb({ toPly: 0 })] })).toEqual([
       "events[0]: a flashback goes back to the move that built its wall, and ply 0 (Ce7) does not place ^h4",
     ]);
-    expect(errorsOf({ ...base, events: [fb({ toPly: 3 })] })).toEqual([
+    expect(errorsOf({ ...gg, events: [fb({ toPly: 3 })] })).toEqual([
       "events[0]: toPly must be a ply before 3",
     ]);
-    expect(errorsOf({ ...base, events: [fb({ holdSeconds: 0.9 })] })).toEqual(
-      [],
-    );
+    expect(errorsOf({ ...gg, events: [fb({ holdSeconds: 0.9 })] })).toEqual([]);
     for (const holdSeconds of [0.5, 2.1, "1"]) {
-      expect(errorsOf({ ...base, events: [fb({ holdSeconds })] })).toEqual([
+      expect(errorsOf({ ...gg, events: [fb({ holdSeconds })] })).toEqual([
         "events[0]: holdSeconds must be 0.6..2",
       ]);
     }
-    expect("holdSeconds" in accept({ ...base, events: [fb()] }).events[0]).toBe(
+    expect("holdSeconds" in accept({ ...gg, events: [fb()] }).events[0]).toBe(
       false,
     );
-    expect(errorsOf({ ...base, events: [fb({ nowSound: "nope-1" })] })).toEqual(
-      ['events[0]: nowSound "nope-1" is not known'],
-    );
+    expect(errorsOf({ ...gg, events: [fb({ nowSound: "nope-1" })] })).toEqual([
+      'events[0]: nowSound "nope-1" is not known',
+    ]);
     expect(
-      errorsOf({ ...base, events: [fb({ forwardSound: "nope-1" })] }),
+      errorsOf({ ...gg, events: [fb({ forwardSound: "nope-1" })] }),
     ).toEqual(['events[0]: forwardSound "nope-1" is not known']);
     expect(
       errorsOf({
-        ...base,
+        ...gg,
         events: [fb(), { ply: 3, kind: "freeze" }],
       }),
     ).toEqual([
       "ply 3 has a flashback and a freeze; the flashback is the ply's explanation, so use it alone",
     ]);
+    // One rewind a video (Wall Game Director, 2026-12-26).
+    expect(errorsOf({ ...base, ending: "replay", events: [fb()] })).toEqual([
+      'a flashback and the "replay" ending both rewind the board, and a video has one rewind: use ending "gg" or "ko", or drop the flashback',
+    ]);
+    expect(errorsOf({ ...base, ending: "ko", events: [fb()] })).toEqual([]);
     // Every reader of a list's sounds sees both of its sounds.
     expect(eventSoundKeys(fb())).toEqual(["rewind-1", "forward-1", "clang-1"]);
     expect(eventSoundKeys({ sound: "slam-1" })).toEqual(["slam-1"]);

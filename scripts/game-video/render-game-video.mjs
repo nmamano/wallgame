@@ -123,6 +123,7 @@ import {
   seatCats,
   skinsKey,
   SKIN_SEATS,
+  REWIND_SOUND,
 } from "./edl.mjs";
 import {
   catchOf,
@@ -1176,8 +1177,6 @@ const FLASHBACK_FORWARD_SECONDS = 0.7;
  */
 const PUZZLE_HOLD_SECONDS = 3.0;
 const PUZZLE_MIN_STEPS = 2;
-/** As the board plays back: a puzzle's rewind, the start of a replay ending. */
-const REWIND_SOUND = "rewind-1";
 /**
  * The evaluation strip (edl.mjs evalStrip), over the call to action: it
  * moves to a move's value over

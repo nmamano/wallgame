@@ -817,6 +817,18 @@ export const KNOCK_FAMILY = "knock";
 export const eventSoundKeys = (ev) =>
   [ev.sound, ev.forwardSound, ev.nowSound].filter((k) => typeof k === "string");
 
+/** As the board plays back: a puzzle's rewind, the start of a replay ending. */
+export const REWIND_SOUND = "rewind-1";
+/**
+ * The meme sound the renderer plays for the list's ending. A replay's rewind
+ * counts as an event's sound does; a puzzle's does not (Wall Game Director,
+ * 2026-12-26 and C87).
+ * @param {{ ending?: string }} edl
+ * @returns {string[]}
+ */
+export const endingSoundKeys = (edl) =>
+  edl.ending === "replay" ? [REWIND_SOUND] : [];
+
 /** The kinds that name one cell, which must be on the board. */
 const CELL_KINDS = ["scared", "laugh", "blunder", "brilliant", "react", "path"];
 /** How long a path event holds its (last) path, by default. */
@@ -1072,6 +1084,18 @@ export const validateEdl = (raw) => {
   ) {
     fail(
       `the ko ending takes no ending bar: its thrown pawn and banner cover every place the bar can take; use ending "gg" or "replay" with a bar, or drop the bar`,
+    );
+  }
+
+  // One rewind a video (Wall Game Director, 2026-12-26; Nil, C41: "don't
+  // overuse").
+  if (
+    raw.ending === "replay" &&
+    Array.isArray(raw.events) &&
+    raw.events.some((e) => e?.kind === "flashback")
+  ) {
+    fail(
+      'a flashback and the "replay" ending both rewind the board, and a video has one rewind: use ending "gg" or "ko", or drop the flashback',
     );
   }
 

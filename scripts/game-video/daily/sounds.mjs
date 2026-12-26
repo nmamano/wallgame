@@ -36,7 +36,12 @@ import {
   memeLevel,
   oneSoundWith,
 } from "../meme-sounds.mjs";
-import { DEFAULT_SLOT_SOUNDS, eventSoundKeys } from "../edl.mjs";
+import {
+  DEFAULT_SLOT_SOUNDS,
+  REWIND_SOUND,
+  endingSoundKeys,
+  eventSoundKeys,
+} from "../edl.mjs";
 import { currentVet, writeAtomic, StepRefused } from "./store.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -97,13 +102,15 @@ export const retired = (key) =>
 
 /**
  * Where a validated edit decision list plays a sound: [where, key] for each
- * slot of DEFAULT_SLOT_SOUNDS and for each event with a sound.
+ * slot of DEFAULT_SLOT_SOUNDS, for each event with a sound and for the
+ * ending's own sound.
  */
 export const soundUses = (edl) => [
   ...Object.keys(DEFAULT_SLOT_SOUNDS).map((slot) => [slot, edl[slot]]),
   ...edl.events.flatMap((e) =>
     eventSoundKeys(e).map((key) => [`ply ${e.ply}`, key]),
   ),
+  ...endingSoundKeys(edl).map((key) => [`the ${edl.ending} ending`, key]),
 ];
 
 /** The choices, kept in `<root>/sound-picks.json`. */
@@ -299,13 +306,19 @@ export const SOUNDS_PAGE = `<!doctype html>
  * PM, 2026-12-24); the VS sound is left out (a narrated video has none).
  * Two sounds of ONE_SOUND_PAIRS count as one. The same for the pictures
  * (Wall Game Director, 2026-12-24, SCRIPT.md "Pictures vary ACROSS videos":
- * reactor-shock was in 7 of the 10 posted).
+ * reactor-shock was in 7 of the 10 posted). A RARE sound (Nil, C41: "don't
+ * overuse") in any of the last RARE_WINDOW is a warning too; the rewind of a
+ * "replay" ending counts as a flashback's does (Wall Game Director,
+ * 2026-12-26).
  */
 export const REPEAT_WINDOW = 3;
 export const REPEAT_LIMIT = 2;
 /** In at most 1 video of any 3 in a row: so in none of the last 2. */
 export const ONE_IN_THREE_WINDOW = 2;
 export const ONE_IN_THREE_SOUNDS = ["laugh-2", "scared-1", "squeak-1"];
+/** In at most 1 video of any 5 in a row: so in none of the last 4. */
+export const RARE_WINDOW = 4;
+export const RARE_SOUNDS = [REWIND_SOUND];
 export const ONE_IN_THREE_PICTURES = ["reactor-shock", "gs-squidward-bm"];
 /**
  * The overlays that are no picture of the rule: the two that every such
@@ -323,10 +336,12 @@ const MADE_STATES = ["approved", "posting", "post-failed", "posted"];
 /** The finish sound of a list. */
 const finishOf = (edl) => edl.finishSound ?? DEFAULT_SLOT_SOUNDS.finishSound;
 
-/** The meme sounds of a list's events, each once. */
-const eventSounds = (edl) => [
+/** The meme sounds of a list's events and of its ending, each once. */
+const listSounds = (edl) => [
   ...new Set(
-    edl.events.flatMap(eventSoundKeys).filter((key) => key !== "muted"),
+    [...edl.events.flatMap(eventSoundKeys), ...endingSoundKeys(edl)].filter(
+      (key) => key !== "muted",
+    ),
   ),
 ];
 
@@ -362,8 +377,9 @@ export const videoMade = (it) =>
  */
 
 /**
- * The last REPEAT_WINDOW videos made (videoMade), newest render first, with
- * their event sounds, pictures and finish sound; never the item itself.
+ * The last videos made (videoMade), as many as the longest window needs,
+ * newest render first, with their sounds (listSounds), pictures and finish
+ * sound; never the item itself.
  * @param {any[]} items store.items()
  * @param {string | null} exceptId the item being directed or linted, if any
  * @returns {RecentVideo[]}
@@ -375,10 +391,10 @@ export const recentVideos = (items, exceptId) =>
         it.id !== exceptId && it.edl && it.render?.finishedAt && videoMade(it),
     )
     .sort((a, b) => (a.render.finishedAt < b.render.finishedAt ? 1 : -1))
-    .slice(0, REPEAT_WINDOW)
+    .slice(0, Math.max(REPEAT_WINDOW, RARE_WINDOW))
     .map((it) => ({
       id: it.id,
-      sounds: eventSounds(it.edl.doc),
+      sounds: listSounds(it.edl.doc),
       pictures: eventPictures(it.edl.doc),
       finish: finishOf(it.edl.doc),
     }));
@@ -392,9 +408,8 @@ const sameAs = (key, field) => (field === "sounds" ? oneSoundWith(key) : []);
 
 /**
  * The window in words, for the director's script: each of the last videos
- * with its sounds and pictures, then what 2 of them have (out), and the
- * one-in-three ones that are still out. A sound can be out and in none of
- * them: two that count as one with it are (ONE_SOUND_PAIRS).
+ * with its sounds and pictures, then the ones that are out (repeatOf). A
+ * sound can be out and in none of them: two that count as one with it are (ONE_SOUND_PAIRS).
  * @param {RecentVideo[]} recent
  */
 export const windowLines = (recent) => {
@@ -438,9 +453,14 @@ const repeatOf = (key, recent, field, oneInThree) => {
           : `${r.id} with ${found(r).join(", ")}, one sound with it`,
       )
       .join("; ");
-  const inLast = recent.filter(has);
+  const inRare = recent.slice(0, RARE_WINDOW).filter(has);
+  if (field === "sounds" && RARE_SOUNDS.includes(key) && inRare.length > 0) {
+    return `is rare, at most 1 video of any 5 in a row, and it is in ${inRare.length} of the last ${RARE_WINDOW} (${ids(inRare)})`;
+  }
+  const window = recent.slice(0, REPEAT_WINDOW);
+  const inLast = window.filter(has);
   if (inLast.length >= REPEAT_LIMIT) {
-    return `is also in ${inLast.length} of the last ${recent.length} videos (${ids(inLast)})`;
+    return `is also in ${inLast.length} of the last ${window.length} videos (${ids(inLast)})`;
   }
   const inNewest = recent.slice(0, ONE_IN_THREE_WINDOW).filter(has);
   if (oneInThree.includes(key) && inNewest.length > 0) {
@@ -452,11 +472,11 @@ const repeatOf = (key, recent, field, oneInThree) => {
 /**
  * One warning for each sound (the finish too) and each picture of the list
  * that the last videos repeat (recentVideos, newest first).
- * @param {{ events: any[], finishSound?: string }} edl
+ * @param {{ events: any[], finishSound?: string, ending?: string }} edl
  * @param {RecentVideo[]} recent
  */
 export const repeatedMemeNotes = (edl, recent) => [
-  ...[...new Set([...eventSounds(edl), finishOf(edl)])].flatMap((key) => {
+  ...[...new Set([...listSounds(edl), finishOf(edl)])].flatMap((key) => {
     const how = repeatOf(key, recent, "sounds", ONE_IN_THREE_SOUNDS);
     return how
       ? [
