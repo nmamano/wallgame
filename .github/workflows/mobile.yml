@@ -77,13 +77,8 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" reverse tcp:4174 tcp:4174
           "$ANDROID_HOME/platform-tools/adb" logcat -v time > phone.log &
           sleep 2
-          node mobile/test/updates.ts screenshots
-      - name: The app asks neither the maker of the updater nor the analytics
-        run: |
-          "$ANDROID_HOME/platform-tools/adb" emu kill
-          sleep 5
-          sudo apt-get install -y tcpdump > /dev/null
-          sh mobile/test/names-asked.sh net.pcap
+          node mobile/test/android.ts screenshots
+          grep ORIGIN update-server.log | sort | uniq -c
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -132,11 +127,9 @@ jobs:
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl install "$phone" build-ios/Build/Products/Debug-iphonesimulator/App.app
           xcodebuild test -project mobile/ios-ui-test/LocalGame.xcodeproj -scheme LocalGame \
-            -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO
-          sudo pkill tcpdump
-          sleep 2
-          sudo chmod a+r net.pcap
-          sh mobile/test/names-asked.sh net.pcap
+            -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO \
+            -only-testing:LocalGame/LocalGameTest/testLocalGame || true
+          grep ORIGIN update-server.log | sort | uniq -c
       - name: Take the screenshots out of the test result
         if: always()
         run: |

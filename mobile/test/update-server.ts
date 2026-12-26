@@ -42,6 +42,25 @@ const server = Bun.serve({
     }
     if (path === "/test/log") return new Response(log.join("\n"));
     if (path === "/test/ids") return Response.json(ids);
+    if (path === "/origin") {
+      const { headers, method } = request;
+      console.log(
+        "ORIGIN",
+        method,
+        url.search.slice(1),
+        JSON.stringify(headers.get("origin")),
+        `cookie=${headers.has("cookie")}`,
+        `authorization=${headers.has("authorization")}`,
+        `upgrade=${headers.get("upgrade") ?? "no"}`,
+      );
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": headers.get("origin") ?? "none",
+          "Access-Control-Allow-Headers": "Authorization,Content-Type",
+        },
+      });
+    }
     log.push(path + url.search);
     console.log(new Date().toISOString(), build, path + url.search);
     if (build === "none" || !path.startsWith("/app/"))

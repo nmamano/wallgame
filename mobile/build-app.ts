@@ -55,6 +55,15 @@ const buildApp = async () => {
     define: { APP_SERVER: JSON.stringify(SERVER) },
   });
   writeFileSync(join(dist, "app-start.js"), await script.outputs[0].text());
+  // PROBE (phone apps, step 4a), never for main: a plain request, one that
+  // needs a preflight, and a socket. The test's server prints their origins.
+  writeFileSync(
+    join(dist, "origin-probe.js"),
+    `fetch("${SERVER}/origin?plain").catch(() => {});
+fetch("${SERVER}/origin?preflight", { method: "POST", headers: { Authorization: "Bearer x", "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+new WebSocket("${SERVER.replace(/^http/, "ws")}/origin?socket");
+`,
+  );
   const page = join(dist, "index.html");
   const html = readFileSync(page, "utf8");
   if (html.split(SITE_CODE).length !== 2)
@@ -65,6 +74,7 @@ const buildApp = async () => {
       SITE_CODE,
       // The site's code reads the address in frontend/src/lib/site-origin.ts.
       `<meta name="wall-game-server" content="${SERVER}">
+    <script src="/origin-probe.js"></script>
     <script type="module" src="/app-start.js"></script>
     ${SITE_CODE}`,
     ),
