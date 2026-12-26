@@ -14,11 +14,13 @@
 /** How wide a strip of a gap is cleaned, in cells: the page's arrow's head. */
 const GAP_WIDTH = 0.5;
 
+/** The page's cell, in its CSS pixels, that LABEL_CORNER was measured on. */
+export const LABEL_CELL = 48;
 /**
  * The corner of a cell that holds its label ("f", "6"), in the page's CSS
  * pixels: the label has one size on every board. Measured on 41 captures
  * (2026-12-26): a letter takes 9.0 x 12.0 of it, and the small pawns of a
- * shared 48 px cell start 14.5 from its top and bottom.
+ * shared cell of LABEL_CELL start 14.5 from its top and bottom.
  */
 export const LABEL_CORNER = { x: 10, y: 13 };
 

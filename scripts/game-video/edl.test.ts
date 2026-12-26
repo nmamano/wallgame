@@ -756,6 +756,12 @@ describe("checkEdlAgainstGame", () => {
       'a flashback and the "replay" ending both rewind the board, and a video has one rewind: use ending "gg" or "ko", or drop the flashback',
     ]);
     expect(errorsOf({ ...base, ending: "ko", events: [fb()] })).toEqual([]);
+    // The rewind's sound on another event counts too (review 245 N3).
+    const own = { ply: 3, kind: "sound", sound: "rewind-1" };
+    expect(errorsOf({ ...base, ending: "replay", events: [own] })).toEqual([
+      'the "replay" ending plays rewind-1 itself, and a video has it once: give the event another sound, or use ending "gg" or "ko"',
+    ]);
+    expect(errorsOf({ ...base, ending: "gg", events: [own] })).toEqual([]);
     // Every reader of a list's sounds sees both of its sounds.
     expect(eventSoundKeys(fb())).toEqual(["rewind-1", "forward-1", "clang-1"]);
     expect(eventSoundKeys({ sound: "slam-1" })).toEqual(["slam-1"]);

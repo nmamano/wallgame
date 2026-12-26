@@ -685,6 +685,8 @@ export const LINT_KINDS = {
   // The page shows a pawn that moves, or its art, not exactly once: a new
   // capture shows the same.
   "turn-pawn": "stops",
+  // The page's cells are not the size its label corner was measured on.
+  "label-corner": "warns",
   // No side is free: the hand covers part of a pawn as a wall goes down.
   "hand-covers-pawn": "note",
   "zoom-cuts-pawn": "warns",
@@ -1097,6 +1099,20 @@ export const validateEdl = (raw) => {
         : []),
       ...((raw.puzzle ?? null) !== null ? ["puzzle"] : []),
     ];
+    // Another event may name the rewind's sound itself (VR1, review 245 N3).
+    if (
+      Array.isArray(raw.events) &&
+      raw.events.some(
+        (e) =>
+          e &&
+          e.kind !== "flashback" &&
+          eventSoundKeys(e).some((key) => endingSoundKeys(raw).includes(key)),
+      )
+    ) {
+      fail(
+        `the "replay" ending plays ${REWIND_SOUND} itself, and a video has it once: give the event another sound, or use ending "gg" or "ko"`,
+      );
+    }
     for (const other of others) {
       fail(
         `a ${other} and the "replay" ending both rewind the board, and a video has one rewind: use ending "gg" or "ko", or drop the ${other}`,

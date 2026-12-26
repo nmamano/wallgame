@@ -285,6 +285,7 @@ import {
   turnSeconds,
 } from "./turn.mjs";
 import {
+  LABEL_CELL,
   LABEL_CORNER,
   boardSteps,
   loadPictures,
@@ -4078,11 +4079,6 @@ const TURN_LOOK = await (async () => {
     for (let i = 0; i <= last; i += 1) {
       const ways = { cells: clean.cells(i), gaps: clean.gaps(i) };
       if (i > 0 && routes[i].length > 0) {
-        plain[i] = await paint("plain", i, {
-          ...ways,
-          arrows: [],
-          pawns: drawn(pawns[i]),
-        });
         // The capture picture stands for the two pawns of its cell: the last
         // board has none there, and shows the cell as the page draws it, its
         // label too (vet of v-2026-12-25-1, 2026-12-26: a patch of the cell's
@@ -4090,11 +4086,15 @@ const TURN_LOOK = await (async () => {
         const caught = i === last && CAPTURE_PLACE ? CATCH.cell.join() : null;
         const on = pawns[i].filter((p) => p.cell.join() !== caught);
         const cells = caught ? [...ways.cells, CATCH.cell] : ways.cells;
-        arrow[i] = await paint("arrow", i, {
+        const shows = {
           cells: [...new Map(cells.map((c) => [c.join(), c])).values()],
           gaps: ways.gaps,
-          arrows: TURN_STEPS[i - 1].map((s) => stepArrow(s)),
           pawns: drawn(on),
+        };
+        plain[i] = await paint("plain", i, { ...shows, arrows: [] });
+        arrow[i] = await paint("arrow", i, {
+          ...shows,
+          arrows: TURN_STEPS[i - 1].map((s) => stepArrow(s)),
         });
       }
       const next = TURN_STEPS[i] ?? [];
@@ -10276,6 +10276,15 @@ const renderStyle = async (styleName) => {
   } else if (TURN_LOOK && "stop" in TURN_LOOK) {
     fault("turn-pawn", START_PLY, TURN_LOOK.stop, 0);
   }
+  const cellPx = GRID.cellX * clip.width;
+  if (TURN_BOARDS && Math.abs(cellPx - LABEL_CELL) > 1) {
+    fault(
+      "label-corner",
+      START_PLY,
+      `a cell is ${cellPx.toFixed(1)} px on the page, not ${LABEL_CELL}: the corner kept for its label (turn-boards.mjs LABEL_CORNER) was measured at ${LABEL_CELL} and can take a piece of a small pawn with it; look at the cells the pawns leave`,
+      0,
+    );
+  }
   for (const { ply, at: landed } of TURN_BOARDS ? moveTimes : []) {
     const terms = wallsOf(ply);
     const steps = TURN_STEPS[ply];
@@ -10570,7 +10579,7 @@ const renderStyle = async (styleName) => {
       fault(
         "finish-cut",
         plyAt(c.at),
-        `the video's end cuts the finish sound ${c.name} ${cut.toFixed(1)} s before its end (${FINISH_CUT_SECONDS} s at most): pick a shorter finish sound`,
+        `the video's end cuts the finish sound ${c.name} ${cut.toFixed(1)} s before its end (${FINISH_CUT_SECONDS} s at most): ${(videoSeconds - c.at).toFixed(1)} s are free from its start to the end, so pick one of ${(videoSeconds - c.at + FINISH_CUT_SECONDS).toFixed(1)} s at most`,
         videoSeconds - END_FADE_SECONDS,
       );
     }
