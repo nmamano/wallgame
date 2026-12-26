@@ -54,7 +54,6 @@ export function useStartBotGame(
           boardWidth: offer.boardWidth,
           boardHeight: offer.boardHeight,
         },
-        hostDisplayName: settings.displayName,
         hostAppearance: {
           pawnColor: settings.pawnColor,
         },

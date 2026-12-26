@@ -16,7 +16,6 @@ import {
   listLiveGames,
   countGamesInFlight,
   setBotCompositeId,
-  type PlayerConfigType,
 } from "../games/store";
 import { NewGamesPausedError, readDrainState } from "../games/drain";
 import {
@@ -95,30 +94,18 @@ export const removeLobbyConnection = (ws: WebSocket) => {
 };
 
 /**
- * Decides what name a seat is shown under. A logged-in seat always uses the
- * account's own name: the browser sends whatever its settings cache holds,
- * which is empty while the settings query is in flight and "Guest" until the
- * login state resolves, and an empty name later reads as "not logged in".
+ * The name of a signed-in player's seat: the account's own. No request carries a
+ * name, because it would pass every rule for names (PUT /api/settings/display-name
+ * is the only way in), and anybody could claim the name of another player.
  *
- * A guest's request is discarded entirely and the session names the seat
- * instead. The browser has nothing worth sending - a logged-out player cannot
- * type a name, so the request is always the same literal "Guest" - while
- * trusting it would let anyone claim any name, including a registered
- * player's. Returning undefined hands the seat to `createGameSession` /
- * `joinGameSession`, the only place that can see both seats and so the only
- * place that can keep their names apart.
+ * Undefined for a guest, and for a login that has no account row yet: then
+ * `createGameSession` / `joinGameSession` names the seat. Only they see both
+ * seats, so only they can keep two guests apart.
  */
-const resolveSeatDisplayName = async (
+const seatNameOf = async (
   authUserId: string | undefined,
-  requestedDisplayName: string | undefined,
-): Promise<string | undefined> => {
-  if (!authUserId) {
-    return undefined;
-  }
-  const trimmed = requestedDisplayName?.trim();
-  const requested = trimmed === "" ? undefined : trimmed;
-  return (await getDisplayNameForAuthUser(authUserId)) ?? requested;
-};
+): Promise<string | undefined> =>
+  authUserId ? getDisplayNameForAuthUser(authUserId) : undefined;
 
 /**
  * Who asks, for a per-requester limit: the account when signed in, else the
@@ -281,18 +268,7 @@ export const gamesRoute = new Hono()
         const hostElo = user?.id
           ? await getGlobalRatingForAuthUser(user.id)
           : undefined;
-        const hostDisplayName = await resolveSeatDisplayName(
-          user?.id,
-          parsed.hostDisplayName,
-        );
-
-        // Map the joinerConfig type from schema to store type
-        const joinerConfig = parsed.joinerConfig
-          ? {
-              type: parsed.joinerConfig.type as PlayerConfigType,
-              displayName: parsed.joinerConfig.displayName,
-            }
-          : undefined;
+        const hostDisplayName = await seatNameOf(user?.id);
 
         // Every create sends the whole lobby to every viewer, so one
         // requester may keep only a few games waiting there (c1facd32).
@@ -319,7 +295,6 @@ export const gamesRoute = new Hono()
           hostAuthUserId: user?.id,
           hostAnonymousId: parsed.anonymousId,
           hostElo,
-          joinerConfig,
           requester,
         });
 
@@ -532,10 +507,7 @@ export const gamesRoute = new Hono()
 
         const joinResult = joinGameSession({
           id,
-          displayName: await resolveSeatDisplayName(
-            user?.id,
-            parsed.displayName,
-          ),
+          displayName: await seatNameOf(user?.id),
           appearance: parsed.appearance,
           authUserId: user?.id,
           anonymousId: parsed.anonymousId,
@@ -838,10 +810,7 @@ export const botsRoute = new Hono()
             rated: false, // Bot games are unrated
           },
           matchType: "friend",
-          hostDisplayName: await resolveSeatDisplayName(
-            user?.id,
-            parsed.hostDisplayName,
-          ),
+          hostDisplayName: await seatNameOf(user?.id),
           hostAppearance,
           hostIsPlayer1: hostIsP1,
           hostAuthUserId: user?.id,

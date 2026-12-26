@@ -114,11 +114,11 @@ async function seedPuzzle(index: number, sortIndex: number): Promise<string> {
   return id;
 }
 
-async function play(botId: string, puzzleId: string) {
+async function play(botId: string, puzzleId: string, more: object = {}) {
   return fetch(`${baseUrl}/api/bots/play`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ botId, puzzleId, hostDisplayName: "Tester" }),
+    body: JSON.stringify({ botId, puzzleId, ...more }),
   });
 }
 
@@ -226,7 +226,6 @@ describe("puzzle launch checks the bot can play the position", () => {
             boardWidth: 8,
             boardHeight: 8,
           },
-          hostDisplayName: "Tester",
           hostIsPlayer1: true,
         }),
       });
@@ -267,6 +266,16 @@ describe("puzzle launch checks the bot can play the position", () => {
     const res = await play(`${capableClientId}:classic-bot`, classicPuzzleId);
     const body = await res.text();
     expect({ status: res.status, body }).toMatchObject({ status: 201 });
+
+    // A page that was open before the deploy of 2026-12 still sends a name. This
+    // request is strict, so without a place for that name it would be refused.
+    const old = await play(`${capableClientId}:classic-bot`, classicPuzzleId, {
+      hostDisplayName: "Somebody Else",
+    });
+    expect(old.status).toBe(201);
+    const { gameId } = (await old.json()) as { gameId: string };
+    const { getSession } = await import("../../server/games/store");
+    expect(getSession(gameId).players.host.displayName).toStartWith("Guest ");
     capableSocket.close();
   });
 });

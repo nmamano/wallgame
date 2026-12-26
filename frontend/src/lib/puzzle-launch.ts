@@ -38,7 +38,6 @@ export const launchSavedPuzzle = async ({
   const response = await launchPuzzle({
     botId: bot.id,
     ref,
-    hostDisplayName: settings.displayName,
     hostAppearance: hostAppearanceFrom(settings),
   });
   saveGameHandshake({

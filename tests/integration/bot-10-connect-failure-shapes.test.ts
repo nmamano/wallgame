@@ -229,7 +229,6 @@ async function createIncidentShapeGame(
         boardWidth: 8,
         boardHeight: 8,
       },
-      hostDisplayName: "Guest",
       hostIsPlayer1: true,
     }),
   });

@@ -1199,10 +1199,9 @@ const namesInUse = (session: GameSession): string[] => [
  *
  * Nobody gets to name a guest, not even a server caller: a seat with no account
  * behind it is a guest, and a guest gets an animal so the two sides of a game
- * can be told apart. Honouring a requested name here would put the invariant in
- * whichever caller happened to sanitize its input - `resolveSeatDisplayName`
- * does exactly that today - and a future caller that forgot would quietly seat
- * a guest under a registered player's name.
+ * can be told apart. Honouring a name here would put the invariant in the
+ * callers, and a future one that forgot would quietly seat a guest under a
+ * registered player's name.
  *
  * An authenticated seat keeps the name it was given, and falls back to the
  * neutral placeholder when the account lookup came back empty. That is not a
@@ -1220,8 +1219,6 @@ const resolveSeatName = (args: {
   if (!args.authUserId) {
     return pickGuestName(args.taken);
   }
-  // An empty request is not a name: the browser sends one while its settings
-  // query is still in flight.
   const requested = args.requested?.trim();
   if (!requested) {
     return args.placeholder;

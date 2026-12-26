@@ -106,9 +106,13 @@ const authHeaders = (authUserId?: string) => ({
   ...(authUserId ? { "x-test-user-id": authUserId } : {}),
 });
 
+/**
+ * `sentName` is a name in the request: a page that was open before the deploy
+ * still sends one, and so can anybody by hand. No seat may ever show it.
+ */
 function postGame(args: {
   authUserId?: string;
-  hostDisplayName?: string;
+  sentName?: string;
   rated?: boolean;
 }): Promise<Response> {
   return fetch(`${baseUrl}/api/games`, {
@@ -117,7 +121,11 @@ function postGame(args: {
     body: JSON.stringify({
       config: { ...GAME_CONFIG, rated: args.rated ?? false },
       matchType: "friend",
-      hostDisplayName: args.hostDisplayName,
+      hostDisplayName: args.sentName,
+      joinerConfig: args.sentName && {
+        type: "friend",
+        displayName: args.sentName,
+      },
       hostIsPlayer1: true,
     }),
   });
@@ -125,7 +133,7 @@ function postGame(args: {
 
 async function createGame(args: {
   authUserId?: string;
-  hostDisplayName?: string;
+  sentName?: string;
   rated?: boolean;
 }): Promise<GameCreateResponse> {
   const res = await postGame(args);
@@ -136,12 +144,12 @@ async function createGame(args: {
 async function joinGame(args: {
   gameId: string;
   authUserId?: string;
-  displayName?: string;
+  sentName?: string;
 }): Promise<JoinGameResponse> {
   const res = await fetch(`${baseUrl}/api/games/${args.gameId}/join`, {
     method: "POST",
     headers: authHeaders(args.authUserId),
-    body: JSON.stringify({ displayName: args.displayName }),
+    body: JSON.stringify({ displayName: args.sentName }),
   });
   expect(res.status).toBe(200);
   return (await res.json()) as JoinGameResponse;
@@ -352,20 +360,7 @@ describe("seat display names", () => {
 
     const game = await createGame({
       authUserId: alfa.authUserId,
-      hostDisplayName: "Somebody Else",
-    });
-
-    expect(seatName(game.snapshot, "host")).toBe(alfa.accountName);
-  });
-
-  it("keeps a logged-in host named when the browser sends no name yet", async () => {
-    // The reported bug: settings.displayName is "" until the settings query
-    // resolves, and an empty name reads downstream as "not logged in".
-    const alfa = await seedAccount("alfa");
-
-    const game = await createGame({
-      authUserId: alfa.authUserId,
-      hostDisplayName: "",
+      sentName: "Somebody Else",
     });
 
     expect(seatName(game.snapshot, "host")).toBe(alfa.accountName);
@@ -379,28 +374,48 @@ describe("seat display names", () => {
     const joined = await joinGame({
       gameId: game.gameId,
       authUserId: bravo.authUserId,
-      displayName: "Somebody Else",
+      sentName: "Somebody Else",
     });
 
     expect(seatName(joined.snapshot, "joiner")).toBe(bravo.accountName);
   });
 
-  it("names a guest from the pool, ignoring the name it asked for", async () => {
-    // A logged-out browser cannot offer a name - the settings field is fixed at
-    // "Guest" - so the request is worth nothing, and trusting it would let a
-    // guest wear a registered player's name.
-    const game = await createGame({ hostDisplayName: "Rando" });
+  it("shows no name that a guest puts into the request, on either seat", async () => {
+    const alfa = await seedAccount("alfa");
+    const game = await createGame({ sentName: alfa.accountName });
 
     expectGuestName(seatName(game.snapshot, "host"));
+    // Whoever opens the link sees the empty seat.
+    expect(seatName(game.snapshot, "joiner")).toBe("Friend");
+
+    const joined = await joinGame({
+      gameId: game.gameId,
+      sentName: alfa.accountName,
+    });
+    expectGuestName(seatName(joined.snapshot, "joiner"));
+  });
+
+  it("does not use the sent name for a login that has no account yet", async () => {
+    const game = await createGame({
+      authUserId: "login-without-account",
+      sentName: "Somebody Else",
+    });
+    expect(seatName(game.snapshot, "host")).toBe("Player 1");
+
+    const joined = await joinGame({
+      gameId: game.gameId,
+      authUserId: "second-login-without-account",
+      sentName: "Somebody Else",
+    });
+    expect(seatName(joined.snapshot, "joiner")).toBe("Friend");
   });
 
   it("gives the two guests in a game names that tell them apart", async () => {
     // The reported bug: both seats were called "Guest", so the finished game
     // said "Guest won by resignation" without saying which one.
-    const game = await createGame({ hostDisplayName: "Guest" });
+    const game = await createGame({});
     const joined = await joinGame({
       gameId: game.gameId,
-      displayName: "Guest",
     });
 
     const host = seatName(joined.snapshot, "host");
@@ -411,19 +426,10 @@ describe("seat display names", () => {
     expect(host).not.toBe(joiner);
   });
 
-  it("does not let a guest claim an account's name", async () => {
-    const alfa = await seedAccount("alfa");
-
-    const game = await createGame({ hostDisplayName: alfa.accountName });
-
-    expect(seatName(game.snapshot, "host")).not.toBe(alfa.accountName);
-  });
-
   it("sends chat under the account name, not a numbered guest", async () => {
     const alfa = await seedAccount("alfa");
     const game = await createGame({
       authUserId: alfa.authUserId,
-      hostDisplayName: "",
     });
 
     const senderName = await chatSenderName({
@@ -438,7 +444,7 @@ describe("seat display names", () => {
   it("sends a guest's chat under the name on their seat", async () => {
     // Chat used to run its own numbering ("Guest 1"), so a line could not be
     // matched to a side of the board. It reads the seat now.
-    const game = await createGame({ hostDisplayName: "" });
+    const game = await createGame({});
 
     const senderName = await chatSenderName({
       gameId: game.gameId,
@@ -450,7 +456,7 @@ describe("seat display names", () => {
   });
 
   it("replaces a guest host in socket state and chat after login", async () => {
-    const game = await createGame({ hostDisplayName: "Guest" });
+    const game = await createGame({});
     expectGuestName(seatName(game.snapshot, "host"));
 
     const alfa = await seedAccount("alfa");
@@ -472,7 +478,6 @@ describe("seat display names", () => {
     const game = await createGame({});
     const joined = await joinGame({
       gameId: game.gameId,
-      displayName: "Guest",
     });
     expectGuestName(seatName(joined.snapshot, "joiner"));
     if (joined.role === "spectator") {
@@ -495,7 +500,7 @@ describe("seat display names", () => {
   });
 
   it("promotes on the authenticated socket, then keeps the name on an anonymous reconnect", async () => {
-    const game = await createGame({ hostDisplayName: "Guest" });
+    const game = await createGame({});
     const guestName = seatName(game.snapshot, "host");
     const alfa = await seedAccount("alfa");
 
@@ -536,7 +541,7 @@ describe("seat display names", () => {
   });
 
   it("lets exactly one of two concurrent first accounts establish the seat", async () => {
-    const game = await createGame({ hostDisplayName: "Guest" });
+    const game = await createGame({});
     const alfa = await seedAccount("alfa");
     const bravo = await seedAccount("bravo");
 
@@ -580,7 +585,6 @@ describe("seat display names", () => {
     const bravo = await seedAccount("bravo");
     const game = await createGame({
       authUserId: alfa.authUserId,
-      hostDisplayName: alfa.accountName,
     });
 
     const refresh = await resolveAccess({
@@ -607,7 +611,7 @@ describe("seat display names", () => {
   });
 
   it("does not open a valid authenticated boundary without an account name", async () => {
-    const game = await createGame({ hostDisplayName: "Guest" });
+    const game = await createGame({});
 
     const socket = await playerSocketIdentity({
       gameId: game.gameId,
@@ -637,9 +641,8 @@ describe("seat display names", () => {
     const authUserId = "established-account-without-users-row";
     const game = await createGame({
       authUserId,
-      hostDisplayName: "PendingPlayer",
     });
-    expect(seatName(game.snapshot, "host")).toBe("PendingPlayer");
+    expect(seatName(game.snapshot, "host")).toBe("Player 1");
 
     const identity = await playerSocketIdentity({
       gameId: game.gameId,
@@ -649,13 +652,13 @@ describe("seat display names", () => {
     });
     expect(identity).toEqual({
       kind: "opened",
-      seatName: "PendingPlayer",
-      chatName: "PendingPlayer",
+      seatName: "Player 1",
+      chatName: "Player 1",
     });
   });
 
   it("keeps anonymous refresh, reconnect, state, and chat on one guest seat", async () => {
-    const game = await createGame({ hostDisplayName: "Guest" });
+    const game = await createGame({});
     const originalName = seatName(game.snapshot, "host");
     expectGuestName(originalName);
 
@@ -685,7 +688,7 @@ describe("seat display names", () => {
     // victim to /api/games/<id>?token=<host token>. A top-level navigation
     // carries the victim's Lax session cookie, which x-test-user-id stands
     // in for here.
-    const game = await createGame({ hostDisplayName: "Guest" });
+    const game = await createGame({});
     const guestName = seatName(game.snapshot, "host");
     const victim = await seedAccount("victim");
 
@@ -724,7 +727,6 @@ describe("seat display names", () => {
     const alfa = await seedAccount("alfa");
     const game = await createGame({
       authUserId: alfa.authUserId,
-      hostDisplayName: alfa.accountName,
     });
 
     const rejoined = await resolveAccess({
@@ -754,7 +756,7 @@ describe("seat display names", () => {
   });
 
   it("refuses a rated game from a guest host and allows it from an account", async () => {
-    const refused = await postGame({ hostDisplayName: "Guest", rated: true });
+    const refused = await postGame({ rated: true });
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({
       error: "Log in to create a rated game.",
@@ -763,7 +765,6 @@ describe("seat display names", () => {
     const alfa = await seedAccount("alfa");
     const rated = await createGame({
       authUserId: alfa.authUserId,
-      hostDisplayName: alfa.accountName,
       rated: true,
     });
     expect(rated.snapshot.config.rated).toBe(true);

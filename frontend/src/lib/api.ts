@@ -33,7 +33,6 @@ import type {
   JoinGameResponse,
   LobbyGame,
   MatchmakingGamesResponse,
-  PlayerConfigType,
   ReadyGameResponse,
   ResolveGameAccessResponse,
   CreateBotGameResponse,
@@ -165,12 +164,7 @@ export const settingsMutations = {
 export const createGameSession = async (args: {
   config: GameConfiguration;
   matchType: MatchType;
-  hostDisplayName?: string;
   hostAppearance?: PlayerAppearance;
-  joinerConfig?: {
-    type: PlayerConfigType;
-    displayName?: string;
-  };
 }): Promise<GameCreateResponse> => {
   // Normalize timeControl: handle legacy localStorage format where it was just a string
   let timeControl: TimeControlConfig;
@@ -199,9 +193,7 @@ export const createGameSession = async (args: {
           boardHeight: args.config.boardHeight,
         },
         matchType: args.matchType,
-        hostDisplayName: args.hostDisplayName,
         hostAppearance: args.hostAppearance,
-        joinerConfig: args.joinerConfig,
         anonymousId: getAnonymousId(),
         // Let server randomly decide who is Player 1
       },
@@ -255,14 +247,12 @@ export type JoinGameSessionResult =
 
 export const joinGameSession = async (args: {
   gameId: string;
-  displayName?: string;
   appearance?: PlayerAppearance;
 }): Promise<JoinGameSessionResult> => {
   const data = await handleResponse<JoinGameResponse>(
     api.games[":id"].join.$post({
       param: { id: args.gameId },
       json: {
-        displayName: args.displayName,
         appearance: args.appearance,
         anonymousId: getAnonymousId(),
       },
@@ -507,7 +497,6 @@ export const playVsBot = async (args: {
   /** A bot game's setup, or a saved puzzle's wire config (no timeControl —
    *  bot games are untimed and the server supplies it). */
   config: BotGameSetup | SavedPuzzle["config"];
-  hostDisplayName?: string;
   hostAppearance?: PlayerAppearance;
   hostIsPlayer1?: boolean;
 }): Promise<CreateBotGameResponse> => {
@@ -546,7 +535,6 @@ export const playVsBot = async (args: {
       json: {
         botId: args.botId,
         config,
-        hostDisplayName: args.hostDisplayName,
         hostAppearance: args.hostAppearance,
         hostIsPlayer1: args.hostIsPlayer1,
         anonymousId: getAnonymousId(),
@@ -569,12 +557,10 @@ export const playVsBot = async (args: {
 export const launchPuzzle = async (args: {
   botId: string;
   ref: PuzzleRef;
-  hostDisplayName?: string;
   hostAppearance?: PlayerAppearance;
 }): Promise<CreateBotGameResponse> => {
   const common = {
     botId: args.botId,
-    hostDisplayName: args.hostDisplayName,
     hostAppearance: args.hostAppearance,
     anonymousId: getAnonymousId(),
   };

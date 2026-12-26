@@ -5,15 +5,9 @@ import { Loader2 } from "lucide-react";
 import { Board } from "@/components/board";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  fetchBots,
-  fetchGamePositionPuzzle,
-  launchPuzzle,
-  userQueryOptions,
-} from "@/lib/api";
+import { fetchBots, fetchGamePositionPuzzle, launchPuzzle } from "@/lib/api";
 import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
 import { saveGameHandshake } from "@/lib/game-session";
-import { useSettings } from "@/hooks/use-settings";
 import { buildPositionPreview } from "@/lib/position-preview";
 import { GameState } from "../../../shared/domain/game-state";
 import { BOT_GAME_TIME_CONTROL } from "../../../shared/domain/game-utils";
@@ -56,8 +50,6 @@ function GamePositionPuzzlePage() {
   const { gameId, ply: plyParam } = Route.useParams();
   const ply = Number(plyParam);
   const navigate = useNavigate();
-  const { data: userData, isPending: userPending } = useQuery(userQueryOptions);
-  const settings = useSettings(!!userData?.user, userPending);
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
 
@@ -109,7 +101,6 @@ function GamePositionPuzzlePage() {
       const response = await launchPuzzle({
         botId: bot.id,
         ref,
-        hostDisplayName: settings.displayName,
       });
       saveGameHandshake({
         gameId: response.gameId,

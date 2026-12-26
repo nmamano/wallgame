@@ -224,7 +224,7 @@ describe("a drain refuses new games and leaves the live ones alone", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ displayName: "invited friend" }),
+        body: JSON.stringify({}),
       },
     );
     expect(joinResponse.status).toBe(200);

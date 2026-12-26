@@ -98,7 +98,6 @@ async function createGameVsBot(
     body: JSON.stringify({
       botId,
       config,
-      hostDisplayName: `Player ${userId}`,
       hostIsPlayer1,
     }),
   });
@@ -133,7 +132,6 @@ async function createFriendGame(
     body: JSON.stringify({
       config,
       matchType: "friend",
-      hostDisplayName: `Player ${userId}`,
       hostIsPlayer1,
     }),
   });
@@ -155,9 +153,7 @@ async function joinFriendGame(
       "Content-Type": "application/json",
       "x-test-user-id": userId,
     },
-    body: JSON.stringify({
-      displayName: `Player ${userId}`,
-    }),
+    body: JSON.stringify({}),
   });
 
   if (res.status !== 200) {

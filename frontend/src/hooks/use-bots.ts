@@ -53,15 +53,13 @@ export const usePlayVsBotMutation = () => {
     {
       botId: string;
       config: BotGameSetup;
-      hostDisplayName?: string;
       hostAppearance?: PlayerAppearance;
     }
   >({
-    mutationFn: ({ botId, config, hostDisplayName, hostAppearance }) =>
+    mutationFn: ({ botId, config, hostAppearance }) =>
       playVsBot({
         botId,
         config,
-        hostDisplayName,
         hostAppearance,
       }),
   });

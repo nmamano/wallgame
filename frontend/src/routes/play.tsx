@@ -178,7 +178,6 @@ function GameSetup() {
       const response = await createGameSession({
         config: effectiveConfig,
         matchType,
-        hostDisplayName: settings.displayName,
         hostAppearance: {
           pawnColor: settings.pawnColor,
         },
@@ -361,7 +360,6 @@ function GameSetup() {
     try {
       const response = await joinGameSession({
         gameId,
-        displayName: settings.displayName,
         appearance: {
           pawnColor: settings.pawnColor,
         },

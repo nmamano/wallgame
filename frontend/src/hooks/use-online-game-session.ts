@@ -301,7 +301,6 @@ export function useOnlineGameSession({
     try {
       const result: JoinGameSessionResult = await joinGameSession({
         gameId,
-        displayName: localPreferences.displayName,
         appearance: {
           pawnColor: localPreferences.pawnColor,
         },
@@ -351,7 +350,6 @@ export function useOnlineGameSession({
     gameId,
     gameHandshake,
     isClaimingSeat,
-    localPreferences.displayName,
     localPreferences.pawnColor,
     refetchAccess,
     updateGameHandshake,
