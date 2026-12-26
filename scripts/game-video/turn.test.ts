@@ -77,12 +77,16 @@ describe("a turn lands piece by piece (C111)", () => {
   });
 
   test("the step that catches is the last one; the others keep their order", () => {
-    const mouse = { type: "mouse" };
-    const cat = { type: "cat", waiting: { type: "mouse" } };
+    interface Step {
+      type: string;
+      waiting?: { type: string };
+    }
+    const mouse: Step = { type: "mouse" };
+    const cat: Step = { type: "cat", waiting: { type: "mouse" } };
+    const free: Step = { type: "cat", waiting: undefined };
     expect(catchLast([cat, mouse])).toEqual([mouse, cat]);
     expect(catchLast([mouse, cat])).toEqual([mouse, cat]);
-    const [a, b] = [{ type: "cat" }, { type: "mouse", waiting: undefined }];
-    expect(catchLast([a, b])).toEqual([a, b]);
+    expect(catchLast([free, mouse])).toEqual([free, mouse]);
   });
 });
 
