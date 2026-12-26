@@ -6,6 +6,20 @@
  */
 const TIME_LIMIT_MS = 10_000;
 
+/**
+ * For each call. A redirect is never followed: the page at its end would count
+ * as a yes of Kinde's, and the token call would send our secret there.
+ *
+ * And each call has a new connection. When a used one breaks, Bun sends the call
+ * again by itself, also a DELETE (measured with 1.4.4 and 1.5.0, 2026-12-26).
+ * Kinde would not know the user the second time, and we would not know why.
+ */
+const limits = (): RequestInit => ({
+  redirect: "manual",
+  keepalive: false,
+  signal: AbortSignal.timeout(TIME_LIMIT_MS),
+});
+
 export type KindeAnswer =
   /** Kinde says that it deleted the login. */
   | "deleted"
@@ -40,7 +54,7 @@ export const getDeletionToken = async (): Promise<string> => {
       client_secret: key.secret,
       audience: `${key.domain}/api`,
     }),
-    signal: AbortSignal.timeout(TIME_LIMIT_MS),
+    ...limits(),
   });
   if (!response.ok) {
     throw new Error(`Kinde gave no token: ${response.status}`);
@@ -72,7 +86,7 @@ export const deleteAtKinde = async (
           Authorization: `Bearer ${token}`,
           Accept: "application/json",
         },
-        signal: AbortSignal.timeout(TIME_LIMIT_MS),
+        ...limits(),
       },
     );
     if (response.ok) return "deleted";

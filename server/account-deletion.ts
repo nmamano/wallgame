@@ -95,6 +95,9 @@ const endGamesOf = async (authUserId: string): Promise<void> => {
   const failed = ended.find((result) => result.status === "rejected");
   if (failed) throw failed.reason;
   seats.forEach(clearDeletedSeat);
+  // The end of the game went out with the old name in it. Without this, the
+  // opponent's open page would keep the name.
+  for (const { session } of seats) sendMatchStatus(session.id);
 };
 
 // --- Step 3: our data -------------------------------------------------------
@@ -182,7 +185,7 @@ const deleteLoginAtKinde = async (row: Row, login: string): Promise<void> => {
 
 const runSteps = async (userId: number): Promise<AccountDeletionStatus> => {
   const row = await readRow({ userId });
-  if (!row) return "deleted";
+  if (!row) throw new Error("There is no order for this deletion");
   if (!row.accountDeletedAt) {
     if (row.authUserId) await endGamesOf(row.authUserId);
     await deleteAccountData(userId);
@@ -220,6 +223,32 @@ const run = (userId: number): Promise<AccountDeletionStatus> => {
 /** Nothing was deleted, and nothing will be. */
 export class NothingDeletedError extends Error {}
 
+/** Returns only when the table has the order for exactly this login. */
+const writeOrder = async (
+  userId: number,
+  authUserId: string,
+): Promise<void> => {
+  let cause: unknown;
+  try {
+    const written = await db
+      .insert(deletions)
+      .values({ userId, authUserId, requestedAt: new Date() })
+      .onConflictDoNothing()
+      .returning({ userId: deletions.userId });
+    if (written.length > 0) return;
+  } catch (error) {
+    cause = error;
+  }
+  // The row may be there: from an earlier request, or from this one, as a lost
+  // connection does not say if it was written. It may also be an older row with
+  // the same number, which says nothing about this account. When this read fails
+  // too, its error goes to the caller: we cannot tell.
+  const row = await readRow({ userId });
+  if (row?.authUserId !== authUserId) {
+    throw new NothingDeletedError("not written", { cause });
+  }
+};
+
 /**
  * Orders the deletion and runs it. Throws NothingDeletedError when the order was
  * not written, and any other error when we cannot tell.
@@ -238,18 +267,7 @@ export const deleteAccount = async (
     }
     throw new NothingDeletedError("no account", { cause: error });
   }
-  try {
-    await db
-      .insert(deletions)
-      .values({ userId, authUserId, requestedAt: new Date() })
-      .onConflictDoNothing();
-  } catch (error) {
-    // A lost connection does not say if the row was written. When this read
-    // fails too, its error goes to the caller: we cannot tell.
-    if (!(await readRow({ userId }))) {
-      throw new NothingDeletedError("not written", { cause: error });
-    }
-  }
+  await writeOrder(userId, authUserId);
   addDeletedLogin(authUserId);
   return run(userId);
 };
