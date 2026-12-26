@@ -22,7 +22,7 @@ public API, no DB access needed):
 | freestyle/blitz     | 2              |
 | the other 9 buckets | 0              |
 
-Three distinct humans total: Nil, Amplob, Player_mxudahxtjj.
+Three distinct humans total: Nil, player A, player B.
 
 And the reason is not fragmentation:
 
