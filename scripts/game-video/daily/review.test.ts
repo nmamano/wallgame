@@ -1563,6 +1563,13 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       ["Approve\nbut louder next time", "but louder next time"],
       ["Approve — nice", "nice"],
       ["Approve: button looks good", "button looks good"],
+      ["Approve. Perfect", "Perfect"],
+      ["Approve -- ok", "ok"],
+      ["Approve... fine", "fine"],
+      ["Approve, the 0.5 s pause is nice", "the 0.5 s pause is nice"],
+      // The first sentence ends before the words of a condition.
+      ["Approve, good. but louder next time", "good. but louder next time"],
+      ["Approve- great! not one fault", "great! not one fault"],
     ]) {
       expect(parseAnswer(answer)).toEqual({
         action: "approve",
@@ -1572,7 +1579,16 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
     }
   });
 
-  test("an approve that its next words take back, or a question, approves nothing", () => {
+  test("the mark after the words goes, and Nil's own minus stays", () => {
+    expect(parseAnswer("Revise and post: -8 dB on the scream")).toEqual({
+      action: "revise",
+      notes: "-8 dB on the scream",
+      post: true,
+    });
+    expect(parseAnswer("Revise: -8 dB")?.notes).toBe("-8 dB");
+  });
+
+  test("an approve that its first sentence takes back, or a question, approves nothing", () => {
     for (const answer of [
       "Approve only if the caption is smaller",
       "Approve but fix the caption",
@@ -1582,6 +1598,25 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       "Approve with a smaller caption",
       "Approve and make the caption smaller",
       "Approve? why the scream",
+      // Each of these posted the video before (Video Reviewer 1, 2026-12-26).
+      "Approve this only if the caption is smaller",
+      "Approve this one if you cut it",
+      "Approve it after the fix",
+      "Approve, don't post yet",
+      "Approve, don’t post",
+      "Approve, do not post",
+      "Approve later",
+      "Approve no",
+      "Approve, fix the caption first",
+      "Approve minus the scream",
+      "Approve conditionally: a smaller caption",
+      "Approve so long as the caption is smaller",
+      "Approve in case the sound is lower",
+      "Approve; but fix it",
+      "Approve (but fix the caption)",
+      "Approve -- but fix the caption",
+      "Approve... but fix the caption",
+      "Approve- great, but fix the caption first",
     ]) {
       expect(parseAnswer(answer)).toBeNull();
     }

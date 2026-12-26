@@ -197,21 +197,29 @@ export const askPrompt = (item, card, previous) => {
 };
 
 /**
- * The first words after "Approve" that put a condition on it or take it back.
- * The app then approves nothing, because a wrong approve posts the video; the
- * Director reads the answer (Wall Game Director, 2026-12-26). After a full
- * stop, a "!" or a line break the approve stands by itself: "Approve. but aim
- * for at least 1 green screen meme per video" was one (Nil, 2026-11).
+ * Words that put a condition on an approve or take it back, anywhere in its
+ * first sentence. The app then approves nothing: a wrong approve posts the
+ * video, and a missed one costs the Director a minute, because they read the
+ * answer (Wall Game Director, 2026-12-26).
  */
 const TAKES_BACK =
-  /^[^\S\n]*[:,\-–—]?[^\S\n]*(?:only|if|but|once|unless|until|after|when|except|provided|assuming|pending|as|however|though|although|with|without|not|and|or)(?![a-z])/i;
+  /(?<![a-z])(?:only|if|but|once|unless|until|after|when|whenever|except|provided|assuming|pending|as|however|though|although|with|without|not|and|or|don['’]?t|no|nope|yet|later|first|minus|conditionally|on\s+condition|in\s+case)(?![a-z])/i;
+
+/**
+ * The first sentence after "Approve", up to a full stop, a "!" or a line
+ * break. After it the approve stands by itself: "Approve. but aim for at
+ * least 1 green screen meme per video" was one (Nil, 2026-11). "..." and the
+ * dot in "0.5 s" end no sentence.
+ * @param {string} rest
+ */
+const firstSentence = (rest) => rest.split(/!|\n|(?<!\.)\.(?=\s|$)/, 1)[0];
 
 /**
  * Nil's words as an action: "Approve", "Revise and re-open: <notes>",
  * "Revise and post: <notes>" or "Discard: <notes>", any case, with ":", a
  * dash, ",", ".", "!" or nothing after the words ("Approve- great work!!",
  * Nil, 2026-12-26), the options' placeholders removed. Null for "Approve?"
- * and for an approve that its next words take back (TAKES_BACK). A bare
+ * and for an approve that its first sentence takes back (TAKES_BACK). A bare
  * "Revise: <notes>" (the option of older asks) is a re-open. `post` is true
  * only for "Revise and post". Approve may carry notes; a revise or discard
  * with no notes comes back with empty notes, and the sync applies nothing
@@ -228,12 +236,16 @@ export const parseAnswer = (answer) => {
   const action = /** @type {"approve" | "revise" | "discard"} */ (
     m[1].toLowerCase().split(/\s/)[0]
   );
-  if (action === "approve" && (/^\s*\?/.test(m[3]) || TAKES_BACK.test(m[3]))) {
+  if (
+    action === "approve" &&
+    (/^\s*\?/.test(m[3]) || TAKES_BACK.test(firstSentence(m[3])))
+  ) {
     return null;
   }
   const notes = NOTE_PLACEHOLDERS.reduce(
     (text, placeholder) => text.split(placeholder).join(""),
-    m[3].replace(/^[\s:,.!\-–—]+/, ""),
+    // One group of marks and no more: "Revise: -8 dB" keeps its minus.
+    m[3].replace(/^\s*[:,.!\-–—]*\s*/, ""),
   ).trim();
   return { action, notes, post: m[2]?.toLowerCase() === "post" };
 };
