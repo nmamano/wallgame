@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { askEdge, stampSpot } from "./stamp-spot.mjs";
+import { askEdge, finishSpot, stampSpot } from "./stamp-spot.mjs";
 
 // An 8x8 board with no margin: a cell is 1/8 on each side.
 const C = 1 / 8;
@@ -137,5 +137,66 @@ describe("askEdge", () => {
     ]);
     expect(edge([], { top: true, bottom: false })).toEqual(["bottom", []]);
     expect(edge([], { top: true, bottom: true })).toBeNull();
+  });
+});
+
+describe("finishSpot", () => {
+  const badge = { x0: 0.04, y0: 0.04, x1: 0.37, y1: 0.12 };
+  const credit = { x0: 0.04, y0: 0.95, x1: 0.28, y1: 0.99 };
+  const size = { w: 0.62, h: 0.2 };
+  const at = (
+    keep: { x0: number; y0: number; x1: number; y1: number }[],
+    avoid: typeof keep = [],
+  ) =>
+    finishSpot({
+      size,
+      pad: 0.02,
+      keep: [...keep, badge, credit],
+      avoid,
+      punchFrom: 1.9,
+    });
+  const hides = (
+    s: ReturnType<typeof finishSpot>,
+    b: { x0: number; y0: number; x1: number; y1: number },
+  ) =>
+    Math.abs((b.x0 + b.x1) / 2 - s.at.x) <
+      (b.x1 - b.x0) / 2 + (size.w * s.fit) / 2 - 1e-6 &&
+    Math.abs((b.y0 + b.y1) / 2 - s.at.y) <
+      (b.y1 - b.y0) / 2 + (size.h * s.fit) / 2 - 1e-6;
+
+  test("stays in the middle of the board when the catch is far from it", () => {
+    const s = at([{ x0: 0.8, y0: 0, x1: 1, y1: 0.2 }]);
+    expect(s.fit).toBe(1);
+    expect(s.covered).toBe(0);
+    expect(Math.abs(s.at.y - 0.5)).toBeLessThan(0.1);
+  });
+
+  test("leaves a catch in the middle, at its full size", () => {
+    const pawns = { x0: 0.38, y0: 0.3, x1: 0.72, y1: 0.62 };
+    const s = at([pawns]);
+    expect(s.fit).toBe(1);
+    expect(hides(s, pawns)).toBe(false);
+    expect(hides(s, badge)).toBe(false);
+    expect(hides(s, credit)).toBe(false);
+  });
+
+  test("keeps off an arrow when another free place has none", () => {
+    const pawns = { x0: 0.38, y0: 0.35, x1: 0.72, y1: 0.6 };
+    const arrow = { x0: 0.45, y0: 0.6, x1: 0.6, y1: 0.9 };
+    expect(hides(at([pawns]), arrow)).toBe(true);
+    expect(hides(at([pawns], [arrow]), arrow)).toBe(false);
+  });
+
+  test("shrinks where only a smaller word is free of the catch", () => {
+    const pawns = { x0: 0.2, y0: 0.2, x1: 0.8, y1: 0.8 };
+    const s = at([pawns]);
+    expect(s.fit).toBeLessThan(1);
+    expect(s.covered).toBe(0);
+  });
+
+  test("says how much it hides when nothing is free", () => {
+    const s = at([{ x0: 0, y0: 0, x1: 1, y1: 1 }]);
+    expect(s.fit).toBe(0.6);
+    expect(s.covered).toBeGreaterThan(0);
   });
 });

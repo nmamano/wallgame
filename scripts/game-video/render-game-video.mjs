@@ -235,7 +235,7 @@ import {
 } from "./narration.mjs";
 import { shownNames } from "./name-mask.mjs";
 import { siteMove } from "./site-move.mjs";
-import { askEdge, stampSpot } from "./stamp-spot.mjs";
+import { askEdge, finishSpot, stampSpot } from "./stamp-spot.mjs";
 import {
   cueEnd,
   cutBeforeLoud,
@@ -300,6 +300,8 @@ import {
   easeOut,
   freezeCamera,
   leadPushCamera,
+  REPLAY_PUSH,
+  replayCamera,
   zoomWaitAfterLanding,
 } from "./camera-beats.mjs";
 import {
@@ -6082,6 +6084,8 @@ const renderStyle = async (styleName) => {
     x1: p.x + GRID.pitchX / 2,
     y1: p.y + GRID.pitchY / 2,
   });
+  /** The camera of a frame: its zoom, or a replay ending's own push. */
+  const cameraOf = (state) => state.zoom ?? state.ending?.zoom;
   /**
    * Every pawn of a frame, as boxes in the board as the camera shows it,
    * each named by its cell ("pawn on e7"), for the message of an overlay
@@ -6101,7 +6105,7 @@ const renderStyle = async (styleName) => {
         x1: p.x + p.w / 2,
         y1: p.y + p.h / 2,
       };
-      const box = boxOnScreen(drawn, state.zoom);
+      const box = boxOnScreen(drawn, cameraOf(state));
       return box ? [{ ...box, what: `pawn on ${drawnPawnCell(p)}` }] : [];
     }),
     ...(state.capture
@@ -6109,7 +6113,7 @@ const renderStyle = async (styleName) => {
           ...(state.capture.mouseSrc ? [state.capture.mouseArt] : []),
           state.capture.catArt,
         ].flatMap((art) => {
-          const box = boxOnScreen(art, state.zoom);
+          const box = boxOnScreen(art, cameraOf(state));
           return box
             ? [{ ...box, what: "the capture picture", capture: true }]
             : [];
@@ -6158,7 +6162,7 @@ const renderStyle = async (styleName) => {
       ...(state.cellFx ? [["an effect", around(state.cellFx.cell)]] : []),
     ];
     return named.flatMap(([what, box]) => {
-      const shown = boxOnScreen(box, state.zoom);
+      const shown = boxOnScreen(box, cameraOf(state));
       // A wall of the move: a tail may cross it (overlays.mjs placeNear).
       return shown
         ? [{ ...shown, what, ...(what === "a new wall" ? { wall: true } : {}) }]
@@ -6202,7 +6206,7 @@ const renderStyle = async (styleName) => {
       state.ending.t < endingTimings[state.ending.kind].impact
     )
       return box;
-    const s = state.zoom?.scale ?? 1;
+    const s = cameraOf(state)?.scale ?? 1;
     const dx = ENDING_TOUCH_CELLS * GRID.pitchX * s;
     const dy = ENDING_TOUCH_CELLS * GRID.pitchY * s;
     return {
@@ -6998,6 +7002,68 @@ const renderStyle = async (styleName) => {
     return { ...onThisBoard, ...walkPaint(onThisBoard) };
   };
   /**
+   * Where a replay ending's word lands (stamp-spot.mjs finishSpot), over the
+   * board as the ending's camera leaves it on `endAt`, the cell of ply
+   * `plyIndex`. It keeps off the catch, the badge and the credit, and off
+   * the last move's arrows and the other pawns where it can.
+   */
+  const finishWordSpot = async (plyIndex, endAt) => {
+    const measured = await stage.evaluate(
+      (w) => ({ word: window.__stampBox(w), boxes: window.__replayBoxes() }),
+      FINISH_WORD,
+    );
+    const zoom = replayCamera(REPLAY_PUSH.seconds, endAt);
+    const shown = (boxes) => boxes.flatMap((b) => boxOnScreen(b, zoom) ?? []);
+    const [cw, ch] = [GRID.pitchX / 2, GRID.pitchY / 2];
+    const cellBox = {
+      x0: endAt.x - cw,
+      y0: endAt.y - ch,
+      x1: endAt.x + cw,
+      y1: endAt.y + ch,
+    };
+    // An arrow's head and shaft stay this near its line, in cells.
+    const [rx, ry] = [0.4 * GRID.pitchX, 0.4 * GRID.pitchY];
+    const arrows = (TURN_STEPS[plyIndex] ?? []).map(({ points }) => ({
+      x0: Math.min(...points.map((p) => p.x)) - rx,
+      y0: Math.min(...points.map((p) => p.y)) - ry,
+      x1: Math.max(...points.map((p) => p.x)) + rx,
+      y1: Math.max(...points.map((p) => p.y)) + ry,
+    }));
+    const pawns = (pawnSpots.get(plyIndex + 1) ?? []).map((p) => ({
+      x0: p.x - p.w / 2,
+      y0: p.y - p.h / 2,
+      x1: p.x + p.w / 2,
+      y1: p.y + p.h / 2,
+    }));
+    const fit = Math.min(1, STAMP_MAX_WIDTH / measured.word.w);
+    const spot = finishSpot({
+      size: { w: measured.word.w * fit, h: measured.word.h * fit },
+      pad: GRID.pad,
+      keep: [
+        ...shown([
+          cellBox,
+          ...(capturePicture
+            ? [capturePicture.mouseArt, capturePicture.catArt]
+            : []),
+        ]),
+        ...measured.boxes,
+      ],
+      avoid: shown([...arrows, ...pawns]),
+      punchFrom,
+    });
+    if (spot.covered > 0) {
+      fault(
+        "stamp-covers",
+        plyIndex,
+        `the ending's word "${FINISH_WORD}" has no free place: at its smallest size it still covers ${(spot.covered / (GRID.pitchX * GRID.pitchY)).toFixed(2)} cells of the catch, the badge or the credit; use ending "gg"`,
+      );
+    }
+    log(
+      `ending word ${FINISH_WORD}: at ${spot.at.x.toFixed(2)}, ${spot.at.y.toFixed(2)}, ${Math.round(spot.fit * 100)}% of its size, slam from ${spot.pop.toFixed(2)}x`,
+    );
+    return { ...spot, fit: spot.fit * fit };
+  };
+  /**
    * The playing state of a position: the board, the caption, the race
    * counter and the goal line. Effects add to it through `extra`.
    */
@@ -7015,18 +7081,16 @@ const renderStyle = async (styleName) => {
     goal: wallz && goalOn ? GOAL_LINE : null,
     fastForward: fastForwardAt(boardIndex),
     /*
-      Settled; emit plays its pounce frame by frame. It stays under a gg or
-      ko ending, which shows the whole board after its flash (Wall Game
-      Director, 2026-10-29: without it the catch shrank back to two small
-      icons); a ko throws the caught pawn off, so only the catcher stays. A
-      replay ending replays the move, so it shows the page's board.
+      Settled; emit plays its pounce frame by frame. It stays under every
+      ending (Wall Game Director, 2026-10-29: without it the catch shrank
+      back to two small icons under a gg or ko, and 2026-12-26 under a
+      replay, which dissolves to it from the position before the catch); a
+      ko throws the caught pawn off, so only the catcher stays.
       Keep it (Nil, 2026-12-07, C96: the cat and mouse do not get small;
       capture-look.mjs).
     */
     capture:
-      capturePicture &&
-      boardIndex === LAST_BOARD &&
-      (!extra.ending || ["gg", "ko"].includes(extra.ending.kind))
+      capturePicture && boardIndex === LAST_BOARD
         ? {
             ...capturePicture,
             pounce: 1,
@@ -9495,16 +9559,26 @@ const renderStyle = async (styleName) => {
         // Where the GG card rests off the bar's ringed pawn, or null
         // (stage.html __ggCardFit; set below).
         let cardFit = null;
+        /** The cell the game ended on, or the board's middle. */
+        const endAt = cellAt(
+          cellOfPly(plyIndex) ?? [GRID.rows / 2 - 0.5, GRID.cols / 2 - 0.5],
+        );
+        const wordSpot =
+          style.ending === "replay" && FINISH_WORD
+            ? await finishWordSpot(plyIndex, endAt)
+            : null;
         const ending = (t) => ({
           kind: style.ending,
           t,
           ...(cardFit ? { cardFit } : {}),
-          at: cellAt(
-            cellOfPly(plyIndex) ?? [GRID.rows / 2 - 0.5, GRID.cols / 2 - 0.5],
-          ),
+          at: endAt,
           cell: GRID.pitchX,
           before: fileUrl(boardFrames[ply - 1]),
           stamp: FINISH_WORD,
+          ...(style.ending === "replay" && {
+            zoom: replayCamera(t, endAt),
+            stampSpot: wordSpot,
+          }),
           how,
           crack: ENDS_BY_MOVE.includes(outcome.reason),
           winner: { ...side(winnerId), name: dailyName(winnerId) },

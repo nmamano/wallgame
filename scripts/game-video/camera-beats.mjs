@@ -72,6 +72,26 @@ export function freezeCamera({
   return frames;
 }
 
+/** The replay ending's push: over how many seconds, and into what scale. */
+export const REPLAY_PUSH = { seconds: 1.4, scale: 2.1 };
+
+/**
+ * The camera of a replay ending, `t` seconds into it: it pushes in on `at`,
+ * the cell of the last move, and stays. In the form of a frame's `zoom`, so
+ * what is measured (overlays.mjs boxOnScreen) is what the stage draws.
+ * @param {number} t
+ * @param {{ x: number, y: number }} at
+ * @returns {{ scale: number, x: number, y: number }}
+ */
+export const replayCamera = (t, at) => ({
+  scale:
+    1 +
+    (REPLAY_PUSH.scale - 1) *
+      easeInOut(Math.max(0, Math.min(1, t / REPLAY_PUSH.seconds))),
+  x: at.x,
+  y: at.y,
+});
+
 /**
  * A lead zoom's push before its move: the camera pushes in to `scale` over
  * `push` s on the position before the move, and holds still there; then the

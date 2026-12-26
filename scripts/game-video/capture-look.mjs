@@ -20,7 +20,7 @@
  * mouse just appears on top of the mouse one ... keep doing that"). Neither
  * pawn shrinks to the page's small two-on-a-cell size, and the catcher is
  * drawn over the caught pawn (stage.html #capCat after #capMouse). The
- * renderer keeps the picture under the gg and ko endings. capture-look.test
+ * renderer keeps the picture under every ending. capture-look.test
  * holds the sizes and the order; a change that shrinks them needs Nil.
  */
 export const CAPTURE_INSIDE = {

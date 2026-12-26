@@ -74,6 +74,96 @@ export const stampSpot = ({ size, pad, avoid, cellArea, focus, punchFrom }) => {
   };
 };
 
+/** The least size of a replay ending's word, and the slam it looks for. */
+export const FINISH_MIN_FIT = 0.6;
+const FINISH_POP = 1.5;
+
+/**
+ * Where the word of a replay ending goes ("CAUGHT"), over the board as its
+ * camera ends (camera-beats.mjs replayCamera). It hides nothing of the
+ * catch (Wall Game Director, 2026-12-26: at the board's middle it lay on
+ * both pawns): of all places on the board, the one that covers no box of
+ * `keep`, then the least of `avoid`, then with the fuller slam, then the
+ * nearest to the middle. A word with no such place shrinks, down to
+ * FINISH_MIN_FIT of its size.
+ *   size      {w, h}: the word's box at rest at full size, a share of the
+ *             board (stage.html __stampBox)
+ *   pad       how far it stays from the board's edge
+ *   keep      boxes it never hides: the catch, the badge, the credit
+ *   avoid     boxes it hides only when it must: the arrows, other pawns
+ *   punchFrom how big the slam starts (stage.html punch at its start)
+ * Boxes are {x0, y0, x1, y1} on the board as shown (0..1).
+ *
+ * Returns { at: its centre, fit: its size, pop: where its slam starts,
+ * covered: the area of `keep` that it hides, 0 but where nothing is free }.
+ * @typedef {{ x0: number, y0: number, x1: number, y1: number }} Box
+ * @param {{
+ *   size: { w: number, h: number },
+ *   pad: number,
+ *   keep: Box[],
+ *   avoid: Box[],
+ *   punchFrom: number,
+ * }} position
+ * @returns {{ at: { x: number, y: number }, fit: number, pop: number, covered: number }}
+ */
+export const finishSpot = ({ size, pad, keep, avoid, punchFrom }) => {
+  const STEP = 0.02;
+  /** Places from `half` in from both edges, the middle one always. */
+  const along = (/** @type {number} */ half) => {
+    const room = Math.max(0, 0.5 - pad - half);
+    const n = Math.floor(room / STEP + 1e-9);
+    return Array.from({ length: 2 * n + 1 }, (_, i) => 0.5 + (i - n) * STEP);
+  };
+  let best = null;
+  for (let k = 100; k >= FINISH_MIN_FIT * 100 - 1e-9; k -= 5) {
+    const fit = k / 100;
+    const hw = (size.w * fit) / 2;
+    const hh = (size.h * fit) / 2;
+    for (const y of along(hh)) {
+      for (const x of along(hw)) {
+        const hides = (/** @type {Box[]} */ boxes) =>
+          boxes.reduce(
+            (sum, b) =>
+              sum +
+              Math.max(0, Math.min(x + hw, b.x1) - Math.max(x - hw, b.x0)) *
+                Math.max(0, Math.min(y + hh, b.y1) - Math.max(y - hh, b.y0)),
+            0,
+          );
+        // The size at which the slam first reaches a box it keeps off.
+        const reach = (/** @type {Box} */ b) =>
+          Math.max(
+            Math.max(b.x0 - x, x - b.x1) / hw,
+            Math.max(b.y0 - y, y - b.y1) / hh,
+          );
+        const covered = hides(keep);
+        const spot = {
+          at: { x, y },
+          fit,
+          pop: Math.max(1, Math.min(punchFrom, ...keep.map(reach))),
+          covered,
+          soft: hides(avoid),
+          away: Math.hypot(x - 0.5, y - 0.5),
+        };
+        const rank = (/** @type {typeof spot} */ s) => [
+          s.covered,
+          s.soft,
+          -Math.min(s.pop, FINISH_POP),
+          s.away,
+        ];
+        const better = () => {
+          const [a, b] = [rank(spot), rank(best)];
+          const i = a.findIndex((v, j) => Math.abs(v - b[j]) > 1e-6);
+          return i >= 0 && a[i] < b[i];
+        };
+        // A smaller word only while the bigger one hides some of the catch.
+        if (!best || better()) best = spot;
+      }
+    }
+    if (best && best.covered <= 1e-6) break;
+  }
+  const { at, fit, pop, covered } = best;
+  return { at, fit, pop, covered };
+};
 /**
  * The edge of the board the puzzle's question settles on, after it shows
  * large over the position (Nil, 2026-12-05, C92: the question at the

@@ -667,6 +667,16 @@
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
         visibility: hidden;
       }
+      /*
+        Over the board of an ending, on a plate as the replay's badge has: an
+        arrow or a wall behind the letters hid them (VR1, review 243). The
+        plate is a shadow, so the text stays at the edge where text may start.
+      */
+      #credit.onBoard {
+        background: #121a2e;
+        box-shadow: 0 0 0 0.35em #121a2e;
+        border-radius: 0.1em;
+      }
       #ggCard #credit {
         left: auto;
         right: 5%;
@@ -1448,7 +1458,6 @@
         <div id="boardWrap">
           <div id="boardCam">
             <img id="boardImg" />
-            <img id="boardPrev" class="hidden" />
             <svg
               id="turnSvg"
               class="hidden"
@@ -1469,6 +1478,9 @@
               <img id="capMouse" />
               <img id="capCat" />
             </div>
+            <!-- Over the capture picture: a replay ending dissolves from
+                 the position before the catch to the catch as it landed. -->
+            <img id="boardPrev" class="hidden" />
             <div id="pawnFx" class="hidden">
               <div id="pawnWin"><div id="pawnCrop"></div></div>
               <div id="pawnSweat">💦</div>
@@ -1708,6 +1720,7 @@
             : "";
       };
       window.__ENDINGS = {
+        // Its camera is the frame's own (camera-beats.mjs replayCamera).
         replay: { seconds: 2.0, impact: 1.4, hold: 1.3, flash: 0 },
         gg: {
           seconds: 1.0,
@@ -2087,6 +2100,22 @@
       };
 
       /**
+       * A word punching in at its place, `p` (0..1) of the way:
+       *   spot = { at: {x, y} its centre on the board (0..1), fit: its
+       *            size, 1 or less, pop: the size its slam starts at, from
+       *            1 to __PUNCH_FROM } (stamp-spot.mjs)
+       */
+      const slam = (el, spot, p) => {
+        el.style.left = spot.at.x * 100 + "%";
+        el.style.top = spot.at.y * 100 + "%";
+        el.style.transform =
+          "translate(-50%,-50%) rotate(-8deg) scale(" +
+          (1 + ((punch(p) - 1) * (spot.pop - 1)) / (window.__PUNCH_FROM - 1)) *
+            spot.fit +
+          ")";
+      };
+
+      /**
        * An EDL stamp in the middle of the game: the word punches in like the
        * VS mark and fades over its last quarter second (__TEXT_TIMING).
        *   m = { text, t: seconds into the stamp, seconds: its length,
@@ -2101,17 +2130,9 @@
         show(el, !!m);
         if (!m) return;
         el.textContent = m.text;
-        el.style.left = m.at.x * 100 + "%";
-        el.style.top = m.at.y * 100 + "%";
         const { stampPunch, stampFade } = window.__TEXT_TIMING;
         el.style.opacity = 1 - span(m.t, m.seconds - stampFade, m.seconds);
-        el.style.transform =
-          "translate(-50%,-50%) rotate(-8deg) scale(" +
-          (1 +
-            ((punch(span(m.t, 0, stampPunch)) - 1) * (m.pop - 1)) /
-              (window.__PUNCH_FROM - 1)) *
-            m.fit +
-          ")";
+        slam(el, m, span(m.t, 0, stampPunch));
       };
 
       /**
@@ -2298,6 +2319,27 @@
         const b = $("boardWrap").getBoundingClientRect();
         paintMidStamp(null);
         return { w: r.width / b.width, h: r.height / b.height };
+      };
+
+      /**
+       * The boxes a replay ending keeps on the board for its whole hold, as
+       * {x0, y0, x1, y1} shares of the board: its badge and the credit. Its
+       * word goes where neither is (stamp-spot.mjs finishSpot).
+       */
+      window.__replayBoxes = () => {
+        const b = $("boardWrap").getBoundingClientRect();
+        show($("replayBadge"), true);
+        const boxes = [$("replayBadge"), $("credit")]
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.width > 0)
+          .map((r) => ({
+            x0: (r.left - b.left) / b.width,
+            y0: (r.top - b.top) / b.height,
+            x1: (r.right - b.left) / b.width,
+            y1: (r.bottom - b.top) / b.height,
+          }));
+        show($("replayBadge"), false);
+        return boxes;
       };
 
       /**
@@ -4240,6 +4282,10 @@
         const card = ending === "gg" && !!credit;
         (card ? $("ggCard") : $("boardWrap")).append($("credit"));
         $("ggCard").classList.toggle("credited", card);
+        $("credit").classList.toggle(
+          "onBoard",
+          !!credit && (ending === "replay" || ending === "ko"),
+        );
         /*
           The strip under the board (Nil, 2026-11-05, C58): the call to
           action, with the evaluation bar over it in a video that has one.
@@ -4622,10 +4668,9 @@
         const t = e.t;
 
         if (e.kind === "replay") {
-          const push = easeInOut3(span(t, 0, 1.4));
           $("boardCam").style.transformOrigin =
-            e.at.x * 100 + "% " + e.at.y * 100 + "%";
-          $("boardCam").style.transform = "scale(" + (1 + 1.1 * push) + ")";
+            e.zoom.x * 100 + "% " + e.zoom.y * 100 + "%";
+          $("boardCam").style.transform = "scale(" + e.zoom.scale + ")";
           show($("boardPrev"), true);
           $("boardPrev").src = e.before;
           $("boardPrev").style.opacity = 1 - span(t, 0.5, 1.4);
@@ -4636,10 +4681,7 @@
           if (t >= 1.4 && e.stamp) {
             show($("stamp"), true);
             $("stamp").textContent = e.stamp;
-            $("stamp").style.transform =
-              "translate(-50%,-50%) rotate(-8deg) scale(" +
-              punch(span(t, 1.4, 1.65)) +
-              ")";
+            slam($("stamp"), e.stampSpot, span(t, 1.4, 1.65));
           }
         }
 

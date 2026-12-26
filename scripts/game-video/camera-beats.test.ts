@@ -4,6 +4,8 @@ import {
   CAMERA_SETTLE_SECONDS,
   freezeCamera,
   leadPushCamera,
+  REPLAY_PUSH,
+  replayCamera,
   zoomWaitAfterLanding,
 } from "./camera-beats.mjs";
 
@@ -105,5 +107,14 @@ describe("C101: the camera moves only after the walls landed", () => {
     expect(
       lead.slice(-n).every((f) => f.phase === "settle" && f.scale === 1.5),
     ).toBe(true);
+  });
+});
+
+describe("replayCamera", () => {
+  const at = { x: 0.3, y: 0.7 };
+  test("pushes in on the last move's cell, from the whole board, and stays", () => {
+    expect(replayCamera(0, at)).toEqual({ scale: 1, ...at });
+    expect(replayCamera(REPLAY_PUSH.seconds, at).scale).toBeCloseTo(2.1);
+    expect(replayCamera(9, at).scale).toBeCloseTo(2.1);
   });
 });
