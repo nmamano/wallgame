@@ -68,7 +68,12 @@ config=/home/nilo/nil/wallgame/official-custom-bot-client/transformer.prod.confi
 # Wall Game PM, 2026-12-21: 10 + 40, as Normal v Normal Random Start 8x8 had
 # 13 of 187 wall duels and 3 of 3 long walk-backs against 2 of 119 and 0 on
 # 6x6 (GSW, lab games 12-10..12-21); the Superhuman games stay.
-pairings=dw-easy:dw-easy:10:6x6,dw-easy:dw-easy:40:random,dw-transformer:dw-transformer:2:random,dw-transformer:dw-easy:2
+# Wall Game PM, 2026-12-26: 10 + 42, no Superhuman v Superhuman: its 18 games
+# of 12-17..12-25 gave 4 PASS, all with a long quiet run and no lead change.
+# Normal v Normal had PASS 18/145 on 6x6 and 74/305 on Random Start 8x8; 6x6
+# stays for its different look. The 2 Superhuman v Normal games stay as an
+# alarm: Superhuman must win them.
+pairings=dw-easy:dw-easy:10:6x6,dw-easy:dw-easy:42:random,dw-transformer:dw-easy:2
 
 mkdir -p "$root"
 part=""
