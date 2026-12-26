@@ -6,7 +6,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { RefreshCw } from "lucide-react";
+import {
+  Hourglass,
+  RefreshCw,
+  Rocket,
+  Timer,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import type {
   TimeControlConfig,
   TimeControlPreset,
@@ -14,7 +21,6 @@ import type {
 import type { LobbyGame } from "../../../../shared/contracts/games";
 import { variantDisplayName } from "../../../../shared/domain/game-types";
 import { formatTimeControl as formatTimeControlUtil } from "../../../../shared/domain/game-utils";
-import { assetUrl } from "@/lib/asset-url";
 
 interface GameMatchStatus {
   variant: boolean;
@@ -42,16 +48,18 @@ function formatTimeControl(timeControl: TimeControlConfig): string {
   return formatTimeControlUtil(timeControl);
 }
 
-function getTimeControlIcon(timeControl: TimeControlConfig): string {
-  if (!timeControl.preset) return "";
-  const iconMap: Record<TimeControlPreset, string> = {
-    bullet: assetUrl("/time_control_icons/activity.lichess-bullet.webp"),
-    blitz: assetUrl("/time_control_icons/activity.lichess-blitz.webp"),
-    rapid: assetUrl("/time_control_icons/activity.lichess-rapid.webp"),
-    classical: assetUrl("/time_control_icons/activity.lichess-classical.webp"),
-    unlimited: "",
-  };
-  return iconMap[timeControl.preset] || "";
+/** From Lucide (ISC license); "unlimited" and a custom time have no icon. */
+const TIME_CONTROL_ICONS: Partial<Record<TimeControlPreset, LucideIcon>> = {
+  bullet: Rocket,
+  blitz: Zap,
+  rapid: Timer,
+  classical: Hourglass,
+};
+
+function TimeControlIcon({ timeControl }: { timeControl: TimeControlConfig }) {
+  const Icon = timeControl.preset && TIME_CONTROL_ICONS[timeControl.preset];
+  // The name of the time control stands beside it.
+  return Icon ? <Icon aria-hidden className="w-5 h-5 shrink-0" /> : null;
 }
 
 const formatBoardSizeFull = (width: number, height: number): string => {
@@ -159,16 +167,7 @@ export function HumanGamesPanel({
                           : ""
                       }`}
                     >
-                      {getTimeControlIcon(game.config.timeControl) && (
-                        <img
-                          src={getTimeControlIcon(game.config.timeControl)}
-                          alt={
-                            game.config.timeControl.preset ??
-                            formatTimeControl(game.config.timeControl)
-                          }
-                          className="w-5 h-5"
-                        />
-                      )}
+                      <TimeControlIcon timeControl={game.config.timeControl} />
                       {formatTimeControl(game.config.timeControl)}
                     </span>
                   </TableCell>

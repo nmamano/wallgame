@@ -19,6 +19,7 @@ import {
   SELECTABLE_PLAYER_COLORS,
   colorDisplayNames,
   colorHexMap,
+  resolvePlayerColor,
 } from "@/lib/player-colors";
 import { BOARD_THEMES, BOARD_THEME_LABELS } from "@/lib/board-themes";
 import { isEmbedded } from "@/lib/embedded-mode";
@@ -211,7 +212,8 @@ function Settings() {
                 <div className="space-y-2">
                   <Label htmlFor="pawn-color">Player Color</Label>
                   <Select
-                    value={pawnColor}
+                    // The color a game gives, also before the first choice.
+                    value={resolvePlayerColor(pawnColor)}
                     onValueChange={setPawnColor}
                     disabled={isLoadingSettings && isLoggedIn}
                   >

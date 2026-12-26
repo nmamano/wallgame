@@ -21,7 +21,6 @@ const SRC = join(import.meta.dir, "../frontend/src");
 const ASSET_PREFIXES = [
   "/audio/",
   "/pawns/",
-  "/time_control_icons/",
   "/logo.png",
   "/logo-96.",
   "/board-coordinates.png",
