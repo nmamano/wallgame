@@ -96,6 +96,8 @@ const launch = async ({
 }: Options = {}) => {
   const calls: string[] = [];
   const asked: URL[] = [];
+  const askedAt: number[] = [];
+  const downloads: unknown[] = [];
   memory = new Map(Object.entries(remembers));
   let count = 0;
   const dataset: { firstScreen?: string; appHold?: string } = {};
@@ -126,6 +128,7 @@ const launch = async ({
       nativePromise: (_: string, method: string, options: { id?: string }) => {
         if (method !== "current")
           calls.push(options.id ? `${method} ${options.id}` : method);
+        if (method === "download") downloads.push(options);
         if (method === "set" && memory.get(ON_TRIAL) === undefined)
           calls.push("the phone does not know the build on trial");
         // Else a crash between the two leaves a good build "on trial".
@@ -167,6 +170,7 @@ const launch = async ({
     },
     fetch: (url: string) => {
       asked.push(new URL(url));
+      askedAt.push(Date.now());
       return server(new URL(url));
     },
   });
@@ -194,6 +198,8 @@ const launch = async ({
   return {
     calls,
     asked,
+    askedAt,
+    downloads,
     bar,
     dataset,
     location,
@@ -221,6 +227,24 @@ test("a new build is loaded, and starts after the running one is ready", async (
   const calls = await start({ running: { ...GOOD, status: "pending" } });
   expect(calls.slice(-2)).toEqual([READY, "set loaded"]);
   expect(calls.slice(0, -2)).toEqual(["getFailedUpdate", "list", "download"]);
+});
+
+test("the updater gets the address of each file, which never changes its form", async () => {
+  const phone = await launch({});
+  await Bun.sleep(200);
+  expect(phone.downloads).toEqual([
+    {
+      url: "https://server.test/app/build.json",
+      version: "n1",
+      manifest: [
+        {
+          file_name: "a.js",
+          file_hash: "0",
+          download_url: "https://server.test/app/files/0/a.js",
+        },
+      ],
+    },
+  ]);
 });
 
 test.each(["success", "pending"])(
@@ -399,8 +423,10 @@ describe("the server refuses this build", () => {
     phone.refused(false);
     phone.refused(true);
     await Bun.sleep(400);
-    expect(phone.calls.filter((call) => call === "download")).toHaveLength(1);
+    expect(phone.downloads).toHaveLength(1);
     expect(phone.asked).toHaveLength(2);
+    // 10 seconds at this speed, less the timer's own small error.
+    expect(phone.askedAt[1] - phone.askedAt[0]).toBeGreaterThan(190);
   });
 
   test("and names it as its own: that ends, after a second look", async () => {
@@ -416,6 +442,20 @@ describe("the server refuses this build", () => {
     expect(phone.bar()).toBe("Update failed [Try again] [Close]");
     phone.tap("Close")!.onclick!();
     expect(phone.bar()).toBe("");
+  });
+
+  test("and its answer starts but never ends: the person sees that", async () => {
+    const phone = await launch({
+      server: deploys(() =>
+        Promise.resolve(new Response(new ReadableStream())),
+      ),
+      speed: 100,
+    });
+    await Bun.sleep(100);
+    phone.refused(true);
+    await Bun.sleep(800);
+    expect(phone.asked).toHaveLength(3);
+    expect(phone.bar()).toBe("Update failed [Try again] [Close]");
   });
 
   test("and the file is gone by then: the second look finds the next build", async () => {
@@ -468,6 +508,23 @@ describe("the server refuses this build", () => {
     await Bun.sleep(400);
     expect(phone.calls).toContain("set loaded");
   });
+
+  test("a tap counts for one update: after it, no such build loads by itself", async () => {
+    const phone = await launch({
+      remembers: { [ON_TRIAL]: NEW_BUILD.id },
+      refuses: ["download"],
+      speed: 50,
+    });
+    await Bun.sleep(150);
+    phone.tap("Try again")!.onclick!();
+    await Bun.sleep(600);
+    expect(phone.bar()).toBe("Update failed [Try again] [Close]");
+    expect(phone.downloads).toHaveLength(2);
+    phone.refused(true);
+    await Bun.sleep(400);
+    expect(phone.asked).toHaveLength(4);
+    expect(phone.downloads).toHaveLength(2);
+  });
 });
 
 describe("the app itself is too old for the build", () => {
@@ -485,6 +542,14 @@ describe("the app itself is too old for the build", () => {
     await Bun.sleep(300);
     expect(phone.calls.includes("download")).toBe(!isTooOld);
     expect(phone.bar()).toBe("");
+  });
+
+  test("not when the updater does not tell the app's version", async () => {
+    const phone = await launch({ refuses: ["current"], speed: 100 });
+    await Bun.sleep(100);
+    phone.refused(true);
+    await Bun.sleep(400);
+    expect(phone.bar()).toBe("Update failed [Try again] [Close]");
   });
 
   test("only a person who wants to go online sees it", async () => {
