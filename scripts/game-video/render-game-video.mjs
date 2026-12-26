@@ -1451,7 +1451,7 @@ const log = (...m) => console.log("[video]", ...m);
  * `act`, and once more after a timeout: the 4090 pauses this whole job while
  * other work has priority, and a browser step's clock runs on in the pause
  * (2026-12-26: paused for 8 minutes, a page load failed 4 s after it went on;
- * a screenshot the same way).
+ * a screenshot and the browser's start the same way).
  */
 const onceMore = async (what, act) => {
   try {
@@ -1484,10 +1484,12 @@ mkdirSync(dirname(OUT), { recursive: true });
   (checked 2026-11-06: no Chromium process there had the sandbox off).
 */
 const launchBrowser = () =>
-  chromium.launch({
-    ...(BROWSER === "chrome" ? { channel: "chrome" } : {}),
-    chromiumSandbox: true,
-  });
+  onceMore("the browser's start", () =>
+    chromium.launch({
+      ...(BROWSER === "chrome" ? { channel: "chrome" } : {}),
+      chromiumSandbox: true,
+    }),
+  );
 const browser = await launchBrowser();
 
 /**

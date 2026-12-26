@@ -1089,14 +1089,19 @@ export const validateEdl = (raw) => {
 
   // One rewind a video (Wall Game Director, 2026-12-26; Nil, C41: "don't
   // overuse").
-  if (
-    raw.ending === "replay" &&
-    Array.isArray(raw.events) &&
-    raw.events.some((e) => e?.kind === "flashback")
-  ) {
-    fail(
-      'a flashback and the "replay" ending both rewind the board, and a video has one rewind: use ending "gg" or "ko", or drop the flashback',
-    );
+  if (raw.ending === "replay") {
+    const others = [
+      ...(Array.isArray(raw.events) &&
+      raw.events.some((e) => e?.kind === "flashback")
+        ? ["flashback"]
+        : []),
+      ...((raw.puzzle ?? null) !== null ? ["puzzle"] : []),
+    ];
+    for (const other of others) {
+      fail(
+        `a ${other} and the "replay" ending both rewind the board, and a video has one rewind: use ending "gg" or "ko", or drop the ${other}`,
+      );
+    }
   }
 
   const startPly = raw.startPly ?? 0;

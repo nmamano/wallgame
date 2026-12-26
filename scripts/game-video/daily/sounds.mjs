@@ -306,19 +306,27 @@ export const SOUNDS_PAGE = `<!doctype html>
  * PM, 2026-12-24); the VS sound is left out (a narrated video has none).
  * Two sounds of ONE_SOUND_PAIRS count as one. The same for the pictures
  * (Wall Game Director, 2026-12-24, SCRIPT.md "Pictures vary ACROSS videos":
- * reactor-shock was in 7 of the 10 posted). A RARE sound (Nil, C41: "don't
- * overuse") in any of the last RARE_WINDOW is a warning too; the rewind of a
- * "replay" ending counts as a flashback's does (Wall Game Director,
- * 2026-12-26).
+ * reactor-shock was in 7 of the 10 posted). A RARE_MEMES one has its own rule.
  */
 export const REPEAT_WINDOW = 3;
 export const REPEAT_LIMIT = 2;
 /** In at most 1 video of any 3 in a row: so in none of the last 2. */
 export const ONE_IN_THREE_WINDOW = 2;
 export const ONE_IN_THREE_SOUNDS = ["laugh-2", "scared-1", "squeak-1"];
-/** In at most 1 video of any 5 in a row: so in none of the last 4. */
+/**
+ * The memes for at most 1 video of any 5 in a row (Nil, C41: "save it for
+ * future videos when the right occassion arises (don't overuse)"; Wall Game
+ * Director, 2026-12-26): so in none of the last RARE_WINDOW. A picture and
+ * its sound are one meme, with one warning; the rewind of a "replay" ending
+ * counts as a flashback's does.
+ * @type {{ sounds: string[], pictures: string[] }[]}
+ */
+export const RARE_MEMES = [
+  { sounds: [REWIND_SOUND], pictures: ["flashback"] },
+  { sounds: ["eternity-1"], pictures: ["eternity-later"] },
+  { sounds: [], pictures: ["gs-math"] },
+];
 export const RARE_WINDOW = 4;
-export const RARE_SOUNDS = [REWIND_SOUND];
 export const ONE_IN_THREE_PICTURES = ["reactor-shock", "gs-squidward-bm"];
 /**
  * The overlays that are no picture of the rule: the two that every such
@@ -346,13 +354,14 @@ const listSounds = (edl) => [
 ];
 
 /**
- * The pictures of a list's events, each once: the overlays' assets, and
- * each react emoji by itself ("skull emoji").
+ * The pictures of a list's events, each once: the overlays' assets, a
+ * flashback, and each react emoji by itself ("skull emoji").
  */
 const eventPictures = (edl) => [
   ...new Set(
     edl.events.flatMap((ev) => {
       if (ev.kind === "react") return [`${ev.emoji} emoji`];
+      if (ev.kind === "flashback") return ["flashback"];
       return ev.kind === "overlay" && !UNCOUNTED_PICTURES.includes(ev.asset)
         ? [ev.asset]
         : [];
@@ -403,6 +412,27 @@ export const recentVideos = (items, exceptId) =>
 const keysOf = (r, field) =>
   field === "sounds" ? [...new Set([...r.sounds, r.finish])] : r.pictures;
 
+/** What a list or a recent video has of a rare meme, sounds first. */
+const rareIn = (meme, { sounds, pictures }) => [
+  ...meme.sounds.filter((key) => sounds.includes(key)),
+  ...meme.pictures.filter((key) => pictures.includes(key)),
+];
+
+/**
+ * The rare memes that the last RARE_WINDOW videos have, each with those
+ * videos: "id with its keys".
+ * @param {RecentVideo[]} recent newest first
+ */
+const rareRepeats = (recent) =>
+  RARE_MEMES.map((meme) => ({
+    meme,
+    ids: recent
+      .slice(0, RARE_WINDOW)
+      .map((r) => ({ id: r.id, keys: rareIn(meme, r) }))
+      .filter(({ keys }) => keys.length > 0)
+      .map(({ id, keys }) => `${id} with ${keys.join(" + ")}`),
+  })).filter(({ ids }) => ids.length > 0);
+
 /** The other keys that count as the same one as `key`. */
 const sameAs = (key, field) => (field === "sounds" ? oneSoundWith(key) : []);
 
@@ -422,7 +452,9 @@ export const windowLines = (recent) => {
             .flatMap((r) => keysOf(r, field))
             .flatMap((key) => [key, ...sameAs(key, field)]),
         ),
-      ].filter((key) => repeatOf(key, recent, field, oneInThree) !== null),
+      ]
+        .filter((key) => repeatOf(key, recent, field, oneInThree) !== null)
+        .concat(rareRepeats(recent).flatMap(({ meme }) => meme[field])),
     );
   return [
     ...recent.map(
@@ -441,6 +473,8 @@ export const windowLines = (recent) => {
  * @param {string[]} oneInThree the keys for at most 1 video of any 3
  */
 const repeatOf = (key, recent, field, oneInThree) => {
+  // RARE_MEMES have one rule, their own (rareRepeats).
+  if (RARE_MEMES.some((m) => m[field].includes(key))) return null;
   const same = [key, ...sameAs(key, field)];
   const found = (r) => keysOf(r, field).filter((k) => same.includes(k));
   const has = (r) => found(r).length > 0;
@@ -453,10 +487,6 @@ const repeatOf = (key, recent, field, oneInThree) => {
           : `${r.id} with ${found(r).join(", ")}, one sound with it`,
       )
       .join("; ");
-  const inRare = recent.slice(0, RARE_WINDOW).filter(has);
-  if (field === "sounds" && RARE_SOUNDS.includes(key) && inRare.length > 0) {
-    return `is rare, at most 1 video of any 5 in a row, and it is in ${inRare.length} of the last ${RARE_WINDOW} (${ids(inRare)})`;
-  }
   const window = recent.slice(0, REPEAT_WINDOW);
   const inLast = window.filter(has);
   if (inLast.length >= REPEAT_LIMIT) {
@@ -470,12 +500,23 @@ const repeatOf = (key, recent, field, oneInThree) => {
 };
 
 /**
- * One warning for each sound (the finish too) and each picture of the list
- * that the last videos repeat (recentVideos, newest first).
+ * One warning for each sound (the finish too), each picture and each rare
+ * meme of the list that the last videos repeat (recentVideos, newest first).
  * @param {{ events: any[], finishSound?: string, ending?: string }} edl
  * @param {RecentVideo[]} recent
  */
 export const repeatedMemeNotes = (edl, recent) => [
+  ...rareRepeats(recent).flatMap(({ meme, ids }) => {
+    const mine = rareIn(meme, {
+      sounds: listSounds(edl),
+      pictures: eventPictures(edl),
+    });
+    return mine.length > 0
+      ? [
+          `WARNING: ${mine.join(" + ")}: at most 1 video of any 5 in a row, and it is in ${ids.length} of the last ${RARE_WINDOW} (${ids.join("; ")}): Nil: "don't overuse" (C41); take another meme or ending`,
+        ]
+      : [];
+  }),
   ...[...new Set([...listSounds(edl), finishOf(edl)])].flatMap((key) => {
     const how = repeatOf(key, recent, "sounds", ONE_IN_THREE_SOUNDS);
     return how

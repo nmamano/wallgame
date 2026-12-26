@@ -22,6 +22,7 @@ import {
   memeLevel,
   memeTrimDb,
 } from "../meme-sounds.mjs";
+import { OVERLAYS } from "../overlays.mjs";
 import {
   claimRisk,
   openSoundPicks,
@@ -29,6 +30,7 @@ import {
   soundList,
   defaultSlots,
   MEME_DIR,
+  RARE_MEMES,
   recentVideos,
   repeatedMemeNotes,
   windowLines,
@@ -350,37 +352,74 @@ describe("sound repeats across videos (Nil, CASES C33)", () => {
     ]);
   });
 
-  test("rewind-1 is rare: in any of the last 4 it warns, from a flashback or a replay ending, never a puzzle's", () => {
+  describe("the rare memes: at most 1 video of any 5 in a row (C41)", () => {
     const ends = (id: string, hour: number, doc: object) => ({
       ...made(id, `2026-12-20T${hour}:00:00Z`, []),
       edl: { doc: { finishSound: "horn-1", events: [], ...doc } },
     });
     const plain = [11, 12, 13].map((h) => ends(`r-${h}`, h, { ending: "gg" }));
-    const replay = { ending: "replay", finishSound: "violin-1", events: [] };
-    const flashback = {
+    /** The 4 videos before the next one: `doc` is the oldest. */
+    const after = (doc: object) =>
+      recentVideos([ends("r-10", 10, doc), ...plain], null);
+    const next = (more: object) => ({
       finishSound: "violin-1",
+      events: [],
+      ...more,
+    });
+    const replay = next({ ending: "replay" });
+    const flashback = next({
       events: [{ kind: "flashback", sound: "rewind-1" }],
-    };
-    const said =
-      "WARNING: rewind-1 is rare, at most 1 video of any 5 in a row, and it is in 1 of the last 4 (r-10): Nil hears the repeat (C33); pick another sound";
-    for (const doc of [replay, flashback]) {
-      const recent = recentVideos([ends("r-10", 10, doc), ...plain], null);
-      for (const next of [replay, flashback]) {
-        expect(repeatedMemeNotes(next, recent)).toContain(said);
-      }
-      expect(windowLines(recent).at(-1)).toContain("rewind-1");
-      // One video later it is free again.
-      const later = recentVideos(
-        [ends("r-10", 10, doc), ...plain, ends("r-14", 14, { ending: "gg" })],
-        null,
+    });
+    const eternity = next({
+      events: [
+        { kind: "overlay", asset: "eternity-later", sound: "eternity-1" },
+      ],
+    });
+    const math = next({ events: [{ kind: "overlay", asset: "gs-math" }] });
+    const said = (mine: string, its: string) => [
+      `WARNING: ${mine}: at most 1 video of any 5 in a row, and it is in 1 of the last 4 (r-10 with ${its}): Nil: "don't overuse" (C41); take another meme or ending`,
+    ];
+
+    test("one warning for a picture and its sound; a replay ending's rewind counts as a flashback's", () => {
+      expect(repeatedMemeNotes(eternity, after(eternity))).toEqual(
+        said("eternity-1 + eternity-later", "eternity-1 + eternity-later"),
       );
-      expect(repeatedMemeNotes(replay, later).join()).not.toContain("rewind-1");
-    }
-    const puzzled = recentVideos(
-      [ends("r-10", 10, { ending: "gg", puzzle: { ply: 3 } }), ...plain],
-      null,
-    );
-    expect(repeatedMemeNotes(replay, puzzled).join()).not.toContain("rewind-1");
+      expect(repeatedMemeNotes(math, after(math))).toEqual(
+        said("gs-math", "gs-math"),
+      );
+      expect(repeatedMemeNotes(replay, after(flashback))).toEqual(
+        said("rewind-1", "rewind-1 + flashback"),
+      );
+      expect(repeatedMemeNotes(flashback, after(replay))).toEqual(
+        said("rewind-1 + flashback", "rewind-1"),
+      );
+      expect(repeatedMemeNotes(math, after(eternity))).toEqual([]);
+      expect(windowLines(after(eternity)).at(-1)).toBe(
+        "OUT, sounds: horn-1 eternity-1; pictures: eternity-later",
+      );
+    });
+
+    test("free again one video later, and never for a puzzle's rewind", () => {
+      for (const doc of [replay, flashback, eternity, math]) {
+        const later = recentVideos(
+          [ends("r-10", 10, doc), ...plain, ends("r-14", 14, { ending: "gg" })],
+          null,
+        );
+        expect(repeatedMemeNotes(doc, later)).toEqual([]);
+      }
+      const puzzled = after({ ending: "gg", puzzle: { ply: 3 } });
+      expect(repeatedMemeNotes(replay, puzzled)).toEqual([]);
+    });
+
+    test("every rare sound and picture is in its table", () => {
+      for (const { sounds, pictures } of RARE_MEMES) {
+        for (const key of sounds)
+          expect(Object.keys(MEME_SOUNDS)).toContain(key);
+        for (const key of pictures.filter((k) => k !== "flashback")) {
+          expect(Object.keys(OVERLAYS)).toContain(key);
+        }
+      }
+    });
   });
 
   test("the pictures too: 2 of the last 3, or a one-in-three one in the last 2; the bars and the resign flag never", () => {

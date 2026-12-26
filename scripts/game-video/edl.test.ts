@@ -527,15 +527,25 @@ describe("the puzzle ending", () => {
     n: 3,
     cta: "solve it: wallgame.io/go/3",
   };
+  // The replay ending rewinds the board too (below).
+  const gg = { ...base, ending: "gg" };
+  test("never with the replay ending: one rewind a video", () => {
+    expect(validateEdl({ ...base, ending: "replay", puzzle }).errors).toEqual([
+      'a puzzle and the "replay" ending both rewind the board, and a video has one rewind: use ending "gg" or "ko", or drop the puzzle',
+    ]);
+    expect(
+      validateEdl({ ...base, ending: "ko", puzzle }).errors,
+    ).toBeUndefined();
+  });
   test("takes { ply, n, cta } and keeps it as it is", () => {
-    expect(accept({ ...base, puzzle }).puzzle).toEqual(puzzle);
+    expect(accept({ ...gg, puzzle }).puzzle).toEqual(puzzle);
     // A list without one stores no field.
     expect("puzzle" in accept(base)).toBe(false);
   });
 
   test("refuses a call to action without its own link, a long one, and a line of its own", () => {
     const errors = (p: object): string[] =>
-      (validateEdl({ ...base, puzzle: { ...puzzle, ...p } }).errors ??
+      (validateEdl({ ...gg, puzzle: { ...puzzle, ...p } }).errors ??
         []) as string[];
     expect(errors({ cta: "solve it: wallgame.io/go/31" })).toEqual([
       'puzzle.cta must name the puzzle\'s link, wallgame.io/go/3; got "solve it: wallgame.io/go/31"',
@@ -559,7 +569,7 @@ describe("the puzzle ending", () => {
 
   test("its ply comes before the last move", () => {
     const at = (ply: number) =>
-      checkEdlAgainstGame(accept({ ...base, puzzle: { ...puzzle, ply } }), {
+      checkEdlAgainstGame(accept({ ...gg, puzzle: { ...puzzle, ply } }), {
         notations: ["Ce7", "Cf7", "^a4.^h4"],
         cols: 8,
         rows: 8,
