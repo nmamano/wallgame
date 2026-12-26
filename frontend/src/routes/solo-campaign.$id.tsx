@@ -86,6 +86,7 @@ function SoloCampaignLevelContent({
     premovedActions,
     selectedPawnId,
     draggingPawnId,
+    piecesToPick,
     boardPawns,
     resetLevel,
     handleCellClick,
@@ -236,6 +237,7 @@ function SoloCampaignLevelContent({
             onCellDrop={handleCellDrop}
             selectedPawnId={selectedPawnId}
             draggingPawnId={draggingPawnId}
+            piecesToPick={piecesToPick}
             controllablePlayerId={level.userPlaysAs}
             disableMousePawnInteraction={!level.mouseCanMove}
             forceReadOnly={gameEnded}

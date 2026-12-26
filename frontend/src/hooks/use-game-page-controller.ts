@@ -3917,6 +3917,7 @@ export function useGamePageController(gameId: string) {
     lastWalls,
     draggingPawnId,
     selectedPawnId,
+    piecesToPick: boardInteractions.piecesToPick,
     disableMousePawnInteraction: mouseMoveLocked,
     actionablePlayerId: boardActionablePlayerId,
     onCellClick: handleCellClick,

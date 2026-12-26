@@ -205,6 +205,7 @@ function GamePageContent() {
     walksHidden: board.boardWalksHidden,
     draggingPawnId: board.draggingPawnId,
     selectedPawnId: board.selectedPawnId,
+    piecesToPick: board.piecesToPick,
     disableMousePawnInteraction: board.disableMousePawnInteraction,
     stagedActionsCount: board.pendingActionsCount,
     controllablePlayerId: board.actionablePlayerId ?? undefined,

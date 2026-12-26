@@ -99,7 +99,7 @@ export interface BoardProps {
   walksHidden?: boolean;
   maxWidth?: string;
   playerColors?: Record<PlayerId, PlayerColor>;
-  onCellClick?: (row: number, col: number) => void;
+  onCellClick?: (row: number, col: number, nearEdge: boolean) => void;
   onWallClick?: (
     row: number,
     col: number,
@@ -119,6 +119,8 @@ export interface BoardProps {
   className?: string;
   draggingPawnId?: string | null;
   selectedPawnId?: string | null;
+  /** These pieces light up, with "Pick a piece first" over the board. */
+  piecesToPick?: string[] | null;
   stagedActionsCount?: number;
   controllablePlayerId?: PlayerId;
   forceReadOnly?: boolean;
@@ -165,6 +167,17 @@ const pawnInteractionDisabled = (
   disableMousePawnInteraction: boolean,
 ) =>
   !isMovablePawnType(type) || (disableMousePawnInteraction && type === "mouse");
+
+/** In the outer fifth of a square a finger may have wanted the wall beside it. */
+const isNearEdge = ({
+  clientX,
+  clientY,
+  currentTarget,
+}: MouseEvent<HTMLElement>): boolean => {
+  const { left, top, width, height } = currentTarget.getBoundingClientRect();
+  const isOuter = (part: number) => part < 0.2 || part > 0.8;
+  return isOuter((clientX - left) / width) || isOuter((clientY - top) / height);
+};
 
 const wallKey = (row: number, col: number) => `${row}-${col}`;
 
@@ -293,6 +306,7 @@ export function Board({
   className = "p-4",
   draggingPawnId = null,
   selectedPawnId = null,
+  piecesToPick,
   stagedActionsCount = 0,
   controllablePlayerId,
   forceReadOnly = false,
@@ -1492,11 +1506,14 @@ export function Board({
           : "";
 
     const touchDragOpacity = isTouchDragging ? "opacity-40" : "";
+    const pickClasses = piecesToPick?.includes(pawn.id)
+      ? "animate-pulse rounded-full ring-4 ring-primary"
+      : "";
 
     return (
       <div
         key={pawn.id}
-        className={`${dimensionClass} transform ${hoverClass} transition-transform ${cursorClass} relative ${previewClasses} ${touchDragOpacity} select-none`}
+        className={`${dimensionClass} transform ${hoverClass} transition-transform ${cursorClass} relative ${previewClasses} ${touchDragOpacity} ${pickClasses} select-none`}
         style={paddingStyle}
         onContextMenu={handleContextMenu}
         onClick={handleClick}
@@ -1748,13 +1765,13 @@ export function Board({
                         ? "bg-amber-300/45 dark:bg-muted hover:bg-amber-400/70 dark:hover:bg-accent/40"
                         : "bg-amber-200/50 dark:bg-muted/50 hover:bg-amber-300/60 dark:hover:bg-accent/30"
                     }`}
-                    onClick={() => {
+                    onClick={(event) => {
                       // Suppress exactly one ghost click after touch drag
                       if (suppressNextClick) {
                         setSuppressNextClick(false);
                         return;
                       }
-                      onCellClick?.(rowIndex, colIndex);
+                      onCellClick?.(rowIndex, colIndex, isNearEdge(event));
                     }}
                     onContextMenu={(event) => {
                       event.preventDefault();
@@ -1825,6 +1842,19 @@ export function Board({
               }),
             )}
           </div>
+          {/* Only where a player can pick a piece, so not on the home page. */}
+          {piecesToPick !== undefined && (
+            <div
+              role="status"
+              className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+            >
+              {piecesToPick && (
+                <span className="rounded-full border border-border bg-background/95 px-4 py-2 text-sm font-medium shadow-lg">
+                  Pick a piece first
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
       {/* Touch drag ghost */}

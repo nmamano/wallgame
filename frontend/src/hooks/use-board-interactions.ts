@@ -25,6 +25,7 @@ import {
   canEnqueue,
   enqueueToggle,
   resolveDoubleStep,
+  pieceForFirstClick,
   promotePremovesAtTurnStart,
   MAX_LOCAL_ACTIONS,
 } from "@/game/local-actions";
@@ -121,6 +122,8 @@ export interface BoardInteractionsResult {
   // Selection state
   selectedPawnId: string | null;
   draggingPawnId: string | null;
+  /** Shown for a moment after a click that means nothing: pick one of these. */
+  piecesToPick: string[] | null;
 
   // Staged actions (for current turn)
   stagedActions: Action[];
@@ -133,7 +136,8 @@ export interface BoardInteractionsResult {
 
   // Handlers for Board component
   handlePawnClick: (pawnId: string) => void;
-  handleCellClick: (row: number, col: number) => void;
+  /** `nearEdge`: the finger may have wanted the wall beside this square. */
+  handleCellClick: (row: number, col: number, nearEdge?: boolean) => void;
   handleWallClick: (
     row: number,
     col: number,
@@ -189,6 +193,9 @@ export interface BoardInteractionsResult {
   canUndo: boolean;
 }
 
+const PICK_HINT_MS = 2000;
+const DOUBLE_CLICK_MS = 400;
+
 type QueueMode = "staged" | "premove" | null;
 
 /** The arrows of a staged or premoved queue (move-arrows.ts). */
@@ -223,6 +230,22 @@ export function useBoardInteractions(
   // Selection state
   const [selectedPawnId, setSelectedPawnId] = useState<string | null>(null);
   const [draggingPawnId, setDraggingPawnId] = useState<string | null>(null);
+
+  // The hint "Pick a piece first", until the player has picked one in this game.
+  const [piecesToPick, setPiecesToPick] = useState<string[] | null>(null);
+  const hasPickedRef = useRef(false);
+  useEffect(() => {
+    if (!piecesToPick) return;
+    const timer = setTimeout(() => setPiecesToPick(null), PICK_HINT_MS);
+    return () => clearTimeout(timer);
+  }, [piecesToPick]);
+  /** When a click on an empty square last moved a piece. */
+  const movedByClickAtRef = useRef(0);
+  const pickPiece = useCallback((pawnId: string) => {
+    setSelectedPawnId(pawnId);
+    hasPickedRef.current = true;
+    setPiecesToPick(null);
+  }, []);
 
   // Staged actions (for current turn)
   const [stagedActions, setStagedActions] = useState<Action[]>([]);
@@ -261,6 +284,11 @@ export function useBoardInteractions(
     : canPremove
       ? "premove"
       : null;
+
+  // The player does something else, or the board shows another position.
+  useEffect(() => {
+    setPiecesToPick(null);
+  }, [stagedActions, queueMode, gameState]);
 
   // Can interact at all?
   const canInteract = queueMode !== null;
@@ -631,6 +659,8 @@ export function useBoardInteractions(
       // If this pawn has a staged/premoved action, clicking it unstages it
       const hasActions = queue.some((action) => action.type === pawn.type);
       if (hasActions) {
+        // The second click of a double click on the square it has just reached.
+        if (Date.now() - movedByClickAtRef.current < DOUBLE_CLICK_MS) return;
         setQueue((prev) => prev.filter((action) => action.type !== pawn.type));
         setSelectedPawnId(null);
         setError(null);
@@ -644,11 +674,12 @@ export function useBoardInteractions(
       if (selectedPawnId === pawnId) {
         setSelectedPawnId(null);
       } else {
-        setSelectedPawnId(pawn.id);
+        pickPiece(pawn.id);
       }
       setError(null);
     },
     [
+      pickPiece,
       boardPawns,
       clearSelection,
       controllablePlayerId,
@@ -662,7 +693,7 @@ export function useBoardInteractions(
   );
 
   const handleCellClick = useCallback(
-    (row: number, col: number) => {
+    (row: number, col: number, nearEdge = false) => {
       if (!queueMode) return;
       if (!controllablePlayerId) return;
 
@@ -679,7 +710,39 @@ export function useBoardInteractions(
             setError(mouseMoveLockedMessage);
             return;
           }
-          setSelectedPawnId(pawn.id);
+          pickPiece(pawn.id);
+          return;
+        }
+        // An empty square, in the player's own turn.
+        if (
+          queueMode !== "staged" ||
+          !gameState ||
+          boardPawns.some((p) => p.cell[0] === row && p.cell[1] === col)
+        )
+          return;
+        const pieces = boardPawns.filter(
+          (p) =>
+            p.playerId === controllablePlayerId &&
+            !isPawnMoveBlocked(p.type, mouseMoveLocked),
+        );
+        // Two actions left: one step can still be undone.
+        const type =
+          !nearEdge &&
+          stagedActionsRef.current.length === 0 &&
+          maxStagedActions === 2
+            ? pieceForFirstClick(
+                gameState,
+                controllablePlayerId,
+                pieces.map((p) => p.type).filter(isMovablePawnType),
+                [row, col],
+              )
+            : null;
+        const piece = pieces.find((p) => p.type === type);
+        if (piece) {
+          stagePawnAction(piece.id, row, col);
+          movedByClickAtRef.current = Date.now();
+        } else if (!hasPickedRef.current && !piecesToPick) {
+          setPiecesToPick(pieces.map((p) => p.id));
         }
         return;
       }
@@ -696,6 +759,10 @@ export function useBoardInteractions(
       selectedPawnId,
       setError,
       stagePawnAction,
+      pickPiece,
+      gameState,
+      maxStagedActions,
+      piecesToPick,
     ],
   );
 
@@ -734,9 +801,10 @@ export function useBoardInteractions(
       }
 
       setDraggingPawnId(pawnId);
-      setSelectedPawnId(pawnId);
+      pickPiece(pawnId);
     },
     [
+      pickPiece,
       boardPawns,
       clearSelection,
       controllablePlayerId,
@@ -879,6 +947,7 @@ export function useBoardInteractions(
     // Selection state
     selectedPawnId,
     draggingPawnId,
+    piecesToPick,
 
     // Action queues
     stagedActions,

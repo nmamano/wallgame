@@ -1,4 +1,5 @@
 import type {
+  Cell,
   Action,
   PlayerId,
   GamePawnType,
@@ -217,6 +218,31 @@ export const resolveDoubleStep = ({
     if (simulateActions(state, playerId, path)) return cloneQueue(path);
   }
   return null;
+};
+
+/**
+ * The one of `types` that a click on `target` can mean when no piece is picked,
+ * at the start of a turn with two actions; null when the player must say it. The
+ * others count with both steps, but only one step is played: it can be undone,
+ * and two steps would end the turn.
+ */
+export const pieceForFirstClick = (
+  state: GameState,
+  playerId: PlayerId,
+  types: readonly GamePawnType[],
+  target: Cell,
+): GamePawnType | null => {
+  const steps = types.flatMap((type) => {
+    const action: LocalAction = { type, target };
+    if (canEnqueue({ state, playerId, queue: [], action })) {
+      const points = actionPointsUsed(state, playerId, [action]);
+      return points === 1 ? [{ type, points }] : [{ type, points: 2 }];
+    }
+    return resolveDoubleStep({ state, playerId, action })
+      ? [{ type, points: 2 }]
+      : [];
+  });
+  return steps.length === 1 && steps[0].points === 1 ? steps[0].type : null;
 };
 
 export const promote = ({

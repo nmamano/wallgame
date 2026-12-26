@@ -483,6 +483,7 @@ function PuzzlePageContent({
     premovedActions,
     selectedPawnId,
     draggingPawnId,
+    piecesToPick,
     boardPawns,
     resetPuzzle,
     retryMove,
@@ -790,6 +791,7 @@ function PuzzlePageContent({
             onCellDrop={handleCellDrop}
             selectedPawnId={selectedPawnId}
             draggingPawnId={draggingPawnId}
+            piecesToPick={piecesToPick}
             controllablePlayerId={puzzle.humanPlaysAs}
             disableMousePawnInteraction
             forceReadOnly={puzzleStatus !== "playing"}

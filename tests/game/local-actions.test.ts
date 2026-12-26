@@ -9,6 +9,7 @@ import type {
 import {
   canEnqueue,
   enqueueToggle,
+  pieceForFirstClick,
   promote,
   promotePremovesAtTurnStart,
   resolveDoubleStep,
@@ -341,5 +342,46 @@ describe("usesOneOfTwo", () => {
 
   it("is never true in a turn that has only one action", () => {
     expect(usesOneOfTwo(buildState(), 1, [step], 1)).toBe(false);
+  });
+});
+
+describe("pieceForFirstClick", () => {
+  // Player 1: the cat in the corner [0, 0], the mouse in the corner [8, 0].
+  const pick = (
+    target: [number, number],
+    types: ("cat" | "mouse")[] = ["cat", "mouse"],
+    state = buildState(),
+  ) => pieceForFirstClick(state, 1, types, target);
+
+  it("takes the only piece beside the square", () => {
+    expect(pick([0, 1])).toBe("cat");
+    expect(pick([1, 0])).toBe("cat");
+    expect(pick([8, 1])).toBe("mouse");
+  });
+
+  it("takes none for two steps, as they end the turn, or for a far square", () => {
+    expect(pick([0, 2])).toBeNull();
+    expect(pick([4, 4])).toBeNull();
+  });
+
+  it("takes none when another piece can also go there, with two steps too", () => {
+    const near = buildAnimalState({
+      p1: { cat: [3, 3], elephant: [3, 6] },
+      p2: { mouse: [7, 0], dog: [7, 7] },
+    });
+    const animals = (target: [number, number]) =>
+      pieceForFirstClick(near, 1, ["cat", "elephant"], target);
+    expect(animals([3, 2])).toBe("cat");
+    // One step for the cat, two for the elephant.
+    expect(animals([3, 4])).toBeNull();
+  });
+
+  it("does not go through a wall, and leaves a locked mouse alone", () => {
+    const state = applyMoveSequence(buildState(), 1, [
+      { type: "wall", target: [0, 0], wallOrientation: "vertical" },
+    ]);
+    expect(pick([0, 1], ["cat", "mouse"], state)).toBeNull();
+    expect(pick([1, 0], ["cat", "mouse"], state)).toBe("cat");
+    expect(pick([8, 1], ["cat"])).toBeNull();
   });
 });

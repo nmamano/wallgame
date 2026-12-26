@@ -30,6 +30,7 @@ export interface UseSoloCampaignGameResult {
   premovedActions: ReturnType<typeof useBoardInteractions>["premovedActions"];
   selectedPawnId: ReturnType<typeof useBoardInteractions>["selectedPawnId"];
   draggingPawnId: ReturnType<typeof useBoardInteractions>["draggingPawnId"];
+  piecesToPick: string[] | null;
   handleCellClick: ReturnType<typeof useBoardInteractions>["handleCellClick"];
   handleWallClick: ReturnType<typeof useBoardInteractions>["handleWallClick"];
   handlePawnClick: ReturnType<typeof useBoardInteractions>["handlePawnClick"];
@@ -350,6 +351,7 @@ export function useSoloCampaignGame(
     premovedActions: boardInteractions.premovedActions,
     selectedPawnId: boardInteractions.selectedPawnId,
     draggingPawnId: boardInteractions.draggingPawnId,
+    piecesToPick: boardInteractions.piecesToPick,
     resetLevel,
     handleCellClick: boardInteractions.handleCellClick,
     handleWallClick: boardInteractions.handleWallClick,

@@ -31,6 +31,7 @@ export interface UsePuzzleGameResult {
   premovedActions: ReturnType<typeof useBoardInteractions>["premovedActions"];
   selectedPawnId: ReturnType<typeof useBoardInteractions>["selectedPawnId"];
   draggingPawnId: ReturnType<typeof useBoardInteractions>["draggingPawnId"];
+  piecesToPick: string[] | null;
   handleCellClick: ReturnType<typeof useBoardInteractions>["handleCellClick"];
   handleWallClick: ReturnType<typeof useBoardInteractions>["handleWallClick"];
   handlePawnClick: ReturnType<typeof useBoardInteractions>["handlePawnClick"];
@@ -557,6 +558,7 @@ export function usePuzzleGame(puzzle: Puzzle): UsePuzzleGameResult {
     premovedActions: boardInteractions.premovedActions,
     selectedPawnId: boardInteractions.selectedPawnId,
     draggingPawnId: boardInteractions.draggingPawnId,
+    piecesToPick: boardInteractions.piecesToPick,
     resetPuzzle,
     retryMove,
     handleCellClick: boardInteractions.handleCellClick,
