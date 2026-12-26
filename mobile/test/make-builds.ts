@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
-import { writeBuildFile } from "../build-app.ts";
+import { APPS, sealBuild } from "../build-app.ts";
 
 const DIST = join(import.meta.dirname, "../dist");
 const BUILDS = join(import.meta.dirname, "../test-builds");
@@ -37,13 +37,16 @@ const prepend = (folder: string, file: string, code: string) => {
   writeFileSync(path, code + readFileSync(path, "utf8"));
 };
 
+/** Newer than the app of these tests, which is 1.0. */
+const NEWER = { oldest: "1.10", store: "https://wallgame.io/about" };
+
 /** Each build, as its difference from a good one. */
 const BUILDS_BY_NAME: Record<string, (folder: string) => void> = {
   // Its id starts with 0: read as a version, it is below the app's own (see
   // builtinMinimum in capacitor.config.ts).
   good: (at) => {
     do prepend(at, homePage, "/* a new build */");
-    while (!/^0[a-f]/.test(writeBuildFile(at)));
+    while (!/^0[a-f]/.test(sealBuild(at)));
   },
   "code-error": (at) => prepend(at, siteCode, 'throw new Error("bad build");'),
   // Under a new name, as changed code has in a real build. With the old name the
@@ -64,7 +67,7 @@ const BUILDS_BY_NAME: Record<string, (folder: string) => void> = {
   "checker-fault": (at) => {
     const path = join(at, "app-start.js");
     const code = readFileSync(path, "utf8");
-    const broken = code.replace(".ok)return", ".ok.no.such)return");
+    const broken = code.replace(".ok)throw", ".ok.no.such)throw");
     if (broken === code) throw new Error("app-start.js has another form now");
     writeFileSync(path, broken);
   },
@@ -74,6 +77,8 @@ const BUILDS_BY_NAME: Record<string, (folder: string) => void> = {
   waits: (at) => prepend(at, homePage, "/* loaded during a game */"),
   "never-started": (at) => prepend(at, homePage, "/* loaded, then old */"),
   repair: (at) => prepend(at, homePage, "/* the repair */"),
+  open: (at) => prepend(at, homePage, "/* comes while the app is open */"),
+  "too-new": (at) => prepend(at, homePage, "/* needs a newer app */"),
 };
 
 rmSync(BUILDS, { recursive: true, force: true });
@@ -81,7 +86,7 @@ for (const [name, change] of Object.entries(BUILDS_BY_NAME)) {
   const folder = join(BUILDS, name);
   cpSync(DIST, folder, { recursive: true });
   change(folder);
-  writeBuildFile(folder);
+  sealBuild(folder, name === "too-new" ? { ios: NEWER, android: NEWER } : APPS);
   // The server then sends other bytes than build.json says.
   if (name === "wrong-hash") prepend(folder, homePage, "/* changed */");
 }

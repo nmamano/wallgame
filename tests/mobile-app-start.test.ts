@@ -3,7 +3,7 @@
  * stand-in for the updater. The proof on real phones is mobile/test/updates.ts;
  * here are the cases that a phone shows only by luck.
  */
-import { expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 interface Bundle {
   id: string;
@@ -11,100 +11,207 @@ interface Bundle {
   status: string;
 }
 const GOOD: Bundle = { id: "good", version: "g1", status: "success" };
-const NEW_BUILD = { id: "n1", files: [{ name: "a.js", hash: "0" }] };
+const APPS = {
+  ios: { oldest: "1.0", store: "https://apple.test" },
+  android: { oldest: "1.0", store: "https://google.test" },
+};
+const NEW_BUILD = {
+  id: "n1",
+  files: [{ name: "a.js", hash: "0" }],
+  apps: APPS,
+};
+const OWN_BUILD = { ...NEW_BUILD, id: GOOD.version };
+const gives = (build: unknown) => () => Promise.resolve(Response.json(build));
+
+const ON_TRIAL = "wall-game-app-build-on-trial";
+const REPORTED = "wall-game-app-reported-build";
+const RETURN_TO = "wall-game-app-return-to";
 
 const realTimeout = globalThis.setTimeout;
 const never = <T>() => Promise.withResolvers<T>().promise;
 
-/** The build on trial, as the phone remembers it. */
-let onTrial: string | undefined;
+/** An element, as far as the script's bar needs one. */
+class FakeElement {
+  id = "";
+  style = {};
+  textContent = "";
+  onclick?: () => void;
+  children: (FakeElement | string)[] = [];
+  isShown = false;
+  replaceChildren(...children: (FakeElement | string)[]) {
+    this.children = children;
+  }
+  remove() {
+    this.isShown = false;
+  }
+}
 
-let run = 0;
-/** Starts the script and returns its calls to the updater, but for `current`. */
-const start = async ({
-  running = GOOD,
-  others = [],
-  page = "/",
-  server = () => Promise.resolve(Response.json(NEW_BUILD)),
-  losesFirstAnswer = false,
-  storageFault = false,
-  refusesDelete = false,
-  failedBefore,
-  drawnAfterMs = 50,
-  watchMs = 500,
-  speed = 1,
-}: {
+/** What the phone remembers from one start to the next. */
+let memory = new Map<string, string>();
+
+interface Options {
   running?: Bundle;
   others?: Bundle[];
   page?: string;
-  server?: () => Promise<Response>;
+  /** The page holds a game (frontend/src/lib/app-update.ts). */
+  holds?: boolean;
+  server?: (url: URL) => Promise<Response>;
+  appVersion?: string;
   losesFirstAnswer?: boolean;
   storageFault?: boolean;
-  refusesDelete?: boolean;
-  /** The id of the build that did not start. */
-  failedBefore?: string;
+  /** Calls that the updater refuses. */
+  refuses?: string[];
+  /** The build that the updater names as the one that did not start. */
+  failed?: string;
+  remembers?: Record<string, string>;
   drawnAfterMs?: number;
-  watchMs?: number;
   /** How many times faster the script's own waits end. */
   speed?: number;
-}) => {
+}
+
+let run = 0;
+const stops: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const stop of stops.splice(0)) await stop();
+});
+
+/**
+ * Starts the script on a stand-in for the phone. `calls` are the calls to the
+ * updater, but for `current`, and the page that it opens.
+ */
+const launch = async ({
+  running = GOOD,
+  others = [],
+  page = "/",
+  holds = false,
+  server = gives(NEW_BUILD),
+  appVersion = "1.0",
+  losesFirstAnswer = false,
+  storageFault = false,
+  refuses = [],
+  failed,
+  remembers = {},
+  drawnAfterMs = 20,
+  speed = 4,
+}: Options = {}) => {
   const calls: string[] = [];
-  onTrial = failedBefore;
+  const asked: URL[] = [];
+  memory = new Map(Object.entries(remembers));
   let count = 0;
-  const dataset: { firstScreen?: string } = {};
-  const location = { pathname: page };
+  const dataset: { firstScreen?: string; appHold?: string } = {};
+  if (holds) dataset.appHold = "";
+  const location = {
+    pathname: page,
+    search: "",
+    hash: "",
+    replace: (to: string) => calls.push(`open ${to}`),
+  };
+  const listeners: Record<string, ((event: unknown) => void)[]> = {};
+  const shown: FakeElement[] = [];
   realTimeout(() => (dataset.firstScreen = "drawn"), drawnAfterMs);
   const answers: Record<string, unknown> = {
-    current: { bundle: running },
-    getFailedUpdate: null,
+    current: { bundle: running, native: appVersion },
+    getFailedUpdate: failed ? { bundle: { version: failed } } : null,
     list: { bundles: [running, ...others] },
     download: { id: "loaded" },
   };
+  const tags: Record<string, string> = {
+    'meta[name="wall-game-server"]': "https://server.test",
+    'meta[name="wall-game-build"]': running.version,
+  };
   Object.assign(globalThis, {
-    APP_SERVER: "https://server.test",
     setTimeout: (done: () => void, ms: number) => realTimeout(done, ms / speed),
     Capacitor: {
+      getPlatform: () => "ios",
       nativePromise: (_: string, method: string, options: { id?: string }) => {
         if (method !== "current")
           calls.push(options.id ? `${method} ${options.id}` : method);
-        if (method === "set" && onTrial !== NEW_BUILD.id)
+        if (method === "set" && memory.get(ON_TRIAL) === undefined)
           calls.push("the phone does not know the build on trial");
+        // Else a crash between the two leaves a good build "on trial".
+        if (method === "notifyAppReady" && memory.has(ON_TRIAL))
+          calls.push("still on trial");
         count += 1;
         if (losesFirstAnswer && count === 1) return never();
-        if (refusesDelete && method === "delete")
-          return Promise.reject(new Error("Delete failed"));
+        if (refuses.includes(method))
+          return Promise.reject(new Error(`${method} failed`));
         return Promise.resolve(answers[method]);
       },
     },
     document: {
       documentElement: { dataset },
       getElementById: () => ({ innerText: "Play vs AI" }),
-      createElement: () => ({ style: {}, append: () => undefined }),
-      body: { append: () => calls.push("offers again") },
+      querySelector: (selector: string) => ({ content: tags[selector] }),
+      createElement: () => new FakeElement(),
+      body: {
+        append: (element: FakeElement) => {
+          element.isShown = true;
+          if (!shown.includes(element)) shown.push(element);
+        },
+      },
     },
     location,
+    window: {
+      addEventListener: (type: string, listener: (event: unknown) => void) =>
+        (listeners[type] ??= []).push(listener),
+      open: (url: string) => calls.push(`open ${url}`),
+    },
     localStorage: {
-      getItem: () => {
+      getItem: (key: string) => {
         // Stands for any fault in the script's own code.
         if (storageFault) throw new ReferenceError("a fault of the checker");
-        return onTrial ?? null;
+        return memory.get(key) ?? null;
       },
-      setItem: (_: string, build: string) => (onTrial = build),
-      removeItem: () => (onTrial = undefined),
+      setItem: (key: string, value: string) => memory.set(key, value),
+      removeItem: (key: string) => memory.delete(key),
     },
-    fetch: server,
+    fetch: (url: string) => {
+      asked.push(new URL(url));
+      return server(new URL(url));
+    },
   });
   run += 1;
   await import(`../mobile/web/app-start.ts?run=${run}`);
-  await Bun.sleep(watchMs);
-  const seen = [...calls];
-  // A script that still waits would call into the next test.
-  if (!dataset.firstScreen || page !== "/") {
+  const send = (type: string, detail?: unknown) =>
+    listeners[type]?.forEach((listener) => listener({ detail }));
+  const bar = () =>
+    shown
+      .filter(({ isShown }) => isShown)
+      .flatMap(({ children }) => children)
+      .map((child) =>
+        typeof child === "string"
+          ? child
+          : child.onclick && `[${child.textContent}]`,
+      )
+      .filter(Boolean)
+      .join(" ");
+  stops.push(async () => {
+    // A script that still waits would call into the next test.
     dataset.firstScreen = "drawn";
-    location.pathname = "/";
-    await Bun.sleep(250);
-  }
-  return seen;
+    delete dataset.appHold;
+    await Bun.sleep(80);
+  });
+  return {
+    calls,
+    asked,
+    bar,
+    dataset,
+    location,
+    refused: (wanted: boolean) => send("wall-game-update-needed", { wanted }),
+    touch: () => send("pointerdown"),
+    tap: (label: string) =>
+      shown
+        .flatMap(({ children }) => children)
+        .find(
+          (child) => typeof child !== "string" && child.textContent === label,
+        ) as FakeElement | undefined,
+  };
+};
+/** The calls of the first moments. */
+const start = async (options: Options & { watchMs?: number } = {}) => {
+  const { calls } = await launch(options);
+  await Bun.sleep(options.watchMs ?? 200);
+  return [...calls];
 };
 const READY = "notifyAppReady";
 
@@ -122,7 +229,8 @@ test.each(["success", "pending"])(
     const calls = await start({
       running: { ...GOOD, status },
       drawnAfterMs: 60_000,
-      speed: 50,
+      speed: 100,
+      watchMs: 350,
     });
     expect(calls).toEqual([
       "getFailedUpdate",
@@ -134,18 +242,22 @@ test.each(["success", "pending"])(
 );
 
 test("a build that did not start is offered, and does not load by itself", async () => {
-  const calls = await start({ failedBefore: NEW_BUILD.id });
-  expect(calls).toEqual(["getFailedUpdate", "offers again", READY]);
-  expect(onTrial).toBe(NEW_BUILD.id);
+  const phone = await launch({ remembers: { [ON_TRIAL]: NEW_BUILD.id } });
+  await Bun.sleep(400);
+  expect(phone.calls).toEqual(["getFailedUpdate", READY, "still on trial"]);
+  expect(phone.bar()).toBe("Update failed [Try again] [Close]");
+  expect(memory.get(ON_TRIAL)).toBe(NEW_BUILD.id);
 });
 
 // Else the store's next app, which starts without it, calls it a failed one.
 test("a build that is ready is not on trial any more", async () => {
-  await start({
+  const calls = await start({
     running: { id: "loaded", version: NEW_BUILD.id, status: "pending" },
-    failedBefore: NEW_BUILD.id,
+    remembers: { [ON_TRIAL]: NEW_BUILD.id },
   });
-  expect(onTrial).toBeUndefined();
+  expect(memory.has(ON_TRIAL)).toBe(false);
+  // And the note goes only after "ready": a close in between must keep it.
+  expect(calls).toEqual(["getFailedUpdate", READY, "still on trial"]);
 });
 
 test("a build that waits on the phone starts without a download, and older ones go", async () => {
@@ -166,7 +278,7 @@ test("a build that waits on the phone starts without a download, and older ones 
 test("a build that the updater does not delete stops no update", async () => {
   const calls = await start({
     others: [{ id: "old", version: "o1", status: "error" }],
-    refusesDelete: true,
+    refuses: ["delete"],
   });
   expect(calls).toContain("set loaded");
 });
@@ -194,7 +306,11 @@ test.each<[string, () => Promise<Response>]>([
 });
 
 test("the running build stays good when the answer never comes", async () => {
-  const calls = await start({ server: () => never(), speed: 10 });
+  const calls = await start({
+    server: () => never(),
+    speed: 30,
+    watchMs: 350,
+  });
   expect(calls).toEqual(["getFailedUpdate", READY]);
 });
 
@@ -206,10 +322,10 @@ test("a build whose checker has a fault never reports ready", async () => {
 test("nor when the first screen is drawn before the server's answer", async () => {
   const server = async () => {
     await Bun.sleep(400);
-    return Response.json(NEW_BUILD);
+    // The script reads this app's entry, which is not there.
+    return Response.json({ ...NEW_BUILD, apps: {} });
   };
   const calls = await start({
-    storageFault: true,
     server,
     drawnAfterMs: 0,
     watchMs: 1000,
@@ -217,8 +333,243 @@ test("nor when the first screen is drawn before the server's answer", async () =
   expect(calls).toEqual(["getFailedUpdate"]);
 });
 
-test("no restart on a page that holds a board", async () => {
-  const calls = await start({ page: "/study-board" });
-  expect(calls).toContain("download");
-  expect(calls).not.toContain("set loaded");
+test("a build that failed on the phone is not taken for a loaded one", async () => {
+  const calls = await start({
+    others: [{ id: "broken", version: "n1", status: "error" }],
+  });
+  expect(calls).toContain("delete broken");
+  expect(calls).toContain("set loaded");
+});
+
+test("a build that the updater refuses to start did not fail", async () => {
+  await start({ refuses: ["set"], page: "/ranking" });
+  expect([...memory.keys()]).toEqual([]);
+});
+
+test("no restart on a page that holds a game, and then a restart", async () => {
+  const phone = await launch({ holds: true, page: "/puzzles/3" });
+  await Bun.sleep(400);
+  expect(phone.calls).toContain("download");
+  expect(phone.calls).not.toContain("set loaded");
+  delete phone.dataset.appHold;
+  await Bun.sleep(300);
+  expect(phone.calls).toContain("set loaded");
+});
+
+describe("the server refuses this build", () => {
+  /** The server's build: at first the running one, as before a deploy. */
+  const deploys = (after: () => Promise<Response>, looks = 1) => {
+    let count = 0;
+    return () => (count++ < looks ? gives(OWN_BUILD)() : after());
+  };
+
+  test("a tap shows the bar, and the new build starts", async () => {
+    const phone = await launch({
+      server: deploys(gives(NEW_BUILD)),
+      speed: 50,
+    });
+    await Bun.sleep(100);
+    expect(phone.calls).toEqual(["getFailedUpdate", READY]);
+    phone.refused(true);
+    expect(phone.bar()).toBe("Getting the new version...");
+    // Inside the 10 seconds it waits for its turn, and is not dropped.
+    await Bun.sleep(400);
+    expect(phone.calls).toContain("set loaded");
+  });
+
+  test("a request in the background shows none", async () => {
+    const phone = await launch({
+      server: deploys(gives(NEW_BUILD)),
+      speed: 50,
+    });
+    await Bun.sleep(100);
+    phone.refused(false);
+    expect(phone.bar()).toBe("");
+    await Bun.sleep(400);
+    expect(phone.calls).toContain("set loaded");
+    expect(phone.bar()).toBe("");
+  });
+
+  test("two signals at once load once", async () => {
+    const phone = await launch({
+      server: deploys(gives(NEW_BUILD)),
+      speed: 50,
+    });
+    await Bun.sleep(100);
+    phone.refused(false);
+    phone.refused(true);
+    await Bun.sleep(400);
+    expect(phone.calls.filter((call) => call === "download")).toHaveLength(1);
+    expect(phone.asked).toHaveLength(2);
+  });
+
+  test("and names it as its own: that ends, after a second look", async () => {
+    const phone = await launch({ server: gives(OWN_BUILD), speed: 100 });
+    await Bun.sleep(100);
+    phone.refused(true);
+    await Bun.sleep(500);
+    expect(phone.bar()).toBe("Update failed [Try again] [Close]");
+    expect(phone.asked).toHaveLength(3);
+    phone.tap("Try again")!.onclick!();
+    expect(phone.bar()).toBe("Getting the new version...");
+    await Bun.sleep(500);
+    expect(phone.bar()).toBe("Update failed [Try again] [Close]");
+    phone.tap("Close")!.onclick!();
+    expect(phone.bar()).toBe("");
+  });
+
+  test("and the file is gone by then: the second look finds the next build", async () => {
+    let downloads = 0;
+    const phone = await launch({
+      server: deploys(gives(NEW_BUILD)),
+      speed: 50,
+    });
+    const { Capacitor } = globalThis as unknown as {
+      Capacitor: { nativePromise: (...call: unknown[]) => Promise<unknown> };
+    };
+    const answer = Capacitor.nativePromise;
+    Capacitor.nativePromise = (...call) =>
+      call[1] === "download" && downloads++ === 0
+        ? Promise.reject(new Error("404"))
+        : answer(...call);
+    await Bun.sleep(100);
+    phone.refused(true);
+    await Bun.sleep(500);
+    expect(downloads).toBe(2);
+    expect(phone.calls).toContain("set loaded");
+  });
+
+  test("the person's tap loads a build again that did not start", async () => {
+    const phone = await launch({
+      remembers: { [ON_TRIAL]: NEW_BUILD.id },
+      speed: 50,
+    });
+    await Bun.sleep(150);
+    phone.tap("Close")!.onclick!();
+    phone.refused(false);
+    await Bun.sleep(400);
+    expect(phone.bar()).toBe("");
+    phone.refused(true);
+    await Bun.sleep(400);
+    expect(phone.calls).not.toContain("download");
+    phone.tap("Try again")!.onclick!();
+    await Bun.sleep(400);
+    expect(phone.calls).toContain("set loaded");
+  });
+});
+
+describe("the app itself is too old for the build", () => {
+  const needs = (oldest: string) =>
+    gives({ ...NEW_BUILD, apps: { ...APPS, ios: { ...APPS.ios, oldest } } });
+
+  test.each([
+    ["1.9", "1.10", true],
+    ["1.10", "1.9", false],
+    ["1.0", "1", false],
+    ["1.0", "1.0.1", true],
+    ["2.0", "1.5", false],
+  ])("app %s, oldest %s: too old %p", async (appVersion, oldest, isTooOld) => {
+    const phone = await launch({ appVersion, server: needs(oldest) });
+    await Bun.sleep(300);
+    expect(phone.calls.includes("download")).toBe(!isTooOld);
+    expect(phone.bar()).toBe("");
+  });
+
+  test("only a person who wants to go online sees it", async () => {
+    const phone = await launch({ server: needs("1.1"), speed: 100 });
+    await Bun.sleep(100);
+    phone.refused(true);
+    expect(phone.bar()).toBe(
+      "Please update the app to play online. [Open the store] [Close]",
+    );
+    phone.tap("Open the store")!.onclick!();
+    expect(phone.calls.at(-1)).toBe("open https://apple.test");
+    // The second look asks the next test's server otherwise.
+    await Bun.sleep(200);
+    expect(phone.asked).toHaveLength(2);
+  });
+});
+
+describe("the page from before the restart", () => {
+  const NEW = { id: "loaded", version: NEW_BUILD.id, status: "pending" };
+  const note = (change: object = {}) => ({
+    [RETURN_TO]: JSON.stringify({
+      page: "/game/abc?x=1",
+      build: NEW_BUILD.id,
+      time: Date.now(),
+      ...change,
+    }),
+  });
+
+  test("is noted before the restart", async () => {
+    await start({ page: "/game/abc" });
+    expect(JSON.parse(memory.get(RETURN_TO)!)).toMatchObject({
+      page: "/game/abc",
+      build: NEW_BUILD.id,
+    });
+  });
+
+  test("opens after ready, once", async () => {
+    const calls = await start({ running: NEW, remembers: note() });
+    expect(calls).toEqual(["getFailedUpdate", READY, "open /game/abc?x=1"]);
+    expect(memory.has(RETURN_TO)).toBe(false);
+  });
+
+  test.each<[string, object]>([
+    ["is older than 5 minutes", { time: Date.now() - 301_000 }],
+    ["is for a build that did not start", { build: "other" }],
+    ["is the home page", { page: "/" }],
+  ])("does not open when it %s", async (_, change) => {
+    const calls = await start({ running: NEW, remembers: note(change) });
+    expect(calls).toEqual(["getFailedUpdate", READY]);
+    expect(memory.has(RETURN_TO)).toBe(false);
+  });
+
+  test("does not open when the person has touched the home page", async () => {
+    const phone = await launch({
+      running: NEW,
+      remembers: note(),
+      drawnAfterMs: 300,
+    });
+    phone.touch();
+    await Bun.sleep(500);
+    expect(phone.calls).toEqual(["getFailedUpdate", READY]);
+  });
+});
+
+describe("a look tells the server", () => {
+  const questions = async (options: Options) => {
+    const phone = await launch({ server: gives(OWN_BUILD), ...options });
+    await Bun.sleep(300);
+    return phone.asked.map((url) => url.search);
+  };
+
+  test("its build, its system and its version", async () => {
+    expect(await questions({})).toEqual(["?from=g1&system=ios&app=1.0"]);
+  });
+
+  test("a build that did not start, once", async () => {
+    const remembers = { [ON_TRIAL]: "bad" };
+    expect(await questions({ remembers })).toEqual([
+      "?from=g1&system=ios&app=1.0&failed=bad",
+    ]);
+    expect(memory.get(REPORTED)).toBe("bad");
+    expect(
+      await questions({ remembers: { ...remembers, [REPORTED]: "bad" } }),
+    ).toEqual(["?from=g1&system=ios&app=1.0"]);
+  });
+
+  test("again, when no answer came", async () => {
+    const server = () => Promise.reject(new TypeError("Failed to fetch"));
+    await questions({ remembers: { [ON_TRIAL]: "bad" }, server });
+    expect(memory.has(REPORTED)).toBe(false);
+  });
+
+  test("the updater's word for it comes first", async () => {
+    // It names a build that this script has no note of.
+    const phone = await launch({ server: gives(OWN_BUILD), failed: "bad" });
+    await Bun.sleep(300);
+    expect(phone.asked[0].searchParams.get("failed")).toBe("bad");
+    expect(memory.get(ON_TRIAL)).toBe("bad");
+  });
 });

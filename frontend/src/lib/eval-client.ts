@@ -4,7 +4,7 @@ import type {
   EvalServerMessage,
   EvalHistoryEntry,
 } from "../../../shared/contracts/eval-protocol";
-import { siteSocketUrl } from "@/lib/site-origin";
+import { openSiteSocket } from "@/lib/site-socket";
 
 // Re-export for consumers
 export type { EvalHistoryEntry } from "../../../shared/contracts/eval-protocol";
@@ -23,8 +23,8 @@ export interface EvalClientHandlers {
   onOpen?: () => void;
 }
 
-const buildEvalSocketUrl = (gameId: string, socketToken?: string): string =>
-  siteSocketUrl(
+const openEvalSocket = (gameId: string, socketToken?: string): WebSocket =>
+  openSiteSocket(
     `/ws/eval/${gameId}`,
     socketToken ? { token: socketToken } : {},
   );
@@ -54,11 +54,10 @@ export class EvalClient {
       return;
     }
 
-    const url = buildEvalSocketUrl(this.gameId, socketToken);
     console.debug("[eval-client] opening websocket", {
       gameId: this.gameId,
     });
-    this.socket = new WebSocket(url);
+    this.socket = openEvalSocket(this.gameId, socketToken);
 
     this.socket.addEventListener("open", () => {
       console.debug("[eval-client] websocket open", {

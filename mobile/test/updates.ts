@@ -9,7 +9,8 @@
  *
  * It needs an app made with APP_TEST_SERVER, make-builds.ts, and
  * update-server.ts, whose log says which build runs: each start asks for
- * /app/build.json?from=<its own id>.
+ * /app/build.json?from=<its own id>. The page says that id itself, so this proves
+ * too that the phone does not show an old page from its memory.
  */
 import { closeApp, disconnect, startApp } from "./android-app.ts";
 import { playLocalGame } from "./local-game.ts";
@@ -108,8 +109,15 @@ const stored = () =>
 const loadsDuringAGame = async (name: string) => {
   await ask("/test/use/none");
   await restart();
-  await ask(`/test/use/${name}`);
   await app.page.goto("https://localhost/study-board");
+  await app.page.locator("html[data-app-hold]").waitFor({ state: "attached" });
+  await ask(`/test/use/${name}`);
+  // A board that needs no server gets no refusal, so the test sends one.
+  await app.page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("wall-game-update-needed", { detail: { wanted: true } }),
+    ),
+  );
   await until(`${name} is loaded`, async () =>
     (await stored()).some(({ version }) => version === ids[name]),
   );
@@ -131,6 +139,59 @@ const installs = async (name: string, files: number) => {
   await sleep(5000);
   if ((await lastStart()) !== name) throw new Error(`${name} did not stay`);
   say(`${name}: runs and stays; ${sent.length} file(s) loaded`);
+};
+
+/**
+ * The server gets another build while the app is open, by a deploy or a rollback.
+ * What the person does next brings the app there, and back to the same page.
+ */
+const follows = async (
+  name: string,
+  page: string,
+  act: () => Promise<unknown>,
+) => {
+  await ask(`/test/use/${name}`);
+  await act();
+  await app.page.getByText("Getting the new version...").waitFor();
+  await app.screenshot(`${name}-getting`);
+  await until(`${name} runs`, async () => (await lastStart()) === name);
+  await until(`${page} is back`, () =>
+    Promise.resolve(new URL(app.page.url()).pathname === page),
+  );
+  // Else the next build goes back to the one before this one.
+  await until(`${name} is trusted`, async () =>
+    (await stored()).some(
+      ({ version, status }) => version === ids[name] && status === "success",
+    ),
+  );
+  say(`${name}: ${page} led to it and is back`);
+};
+/** The site's own way to another page, without a new start. */
+const goTo = (path: string) =>
+  app.page.evaluate((to) => history.pushState({}, "", to), path);
+
+const followsWhileOpen = async (before: string) => {
+  await ask(`/test/use/${before}`);
+  await restart();
+  await goTo("/puzzles");
+  const solve = app.page.getByRole("button", { name: "Solve" }).first();
+  await solve.waitFor();
+  await follows("open", "/puzzles", () => solve.click());
+  // "Live games" asks nothing on /api: only the socket's end can tell it.
+  await follows(before, "/live-games", () => goTo("/live-games"));
+  await follows("open", "/game/abc", () => goTo("/game/abc"));
+};
+
+const isTooOld = async (before: string) => {
+  await ask("/test/use/too-new");
+  await restart();
+  await goTo("/puzzles");
+  await app.page.getByText("Please update the app to play online.").waitFor();
+  await app.screenshot("too-new");
+  if ((await filesSent()).length > 0 || (await lastStart()) !== before)
+    throw new Error("an app that is too old loaded the build");
+  say("too-new: not loaded, and the app says why");
+  await plays("too-new");
 };
 
 /** `reports`: the bad build's own checker still runs and asks the server. */
@@ -248,6 +309,9 @@ try {
   if (kept.join() !== "repair") throw new Error(`stored: ${kept.join(" ")}`);
   say("never-started: deleted; the phone keeps only the repair");
   await plays("repair");
+
+  await followsWhileOpen("repair");
+  await isTooOld("open");
   say("all right");
 } catch (error) {
   await app.screenshot("updates-failed");

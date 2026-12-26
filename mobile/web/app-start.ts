@@ -12,7 +12,12 @@
  * cannot see every fault: "ready" waits only ANSWER_LIMIT_MS for the server's
  * answer. So a change here ships only after the phone tests.
  */
-import { isGamePage } from "./game-page.ts";
+import {
+  UPDATE_NEEDED_EVENT,
+  type AppBuild,
+  type AppSystem,
+  type UpdateNeededDetail,
+} from "../../shared/contracts/app-build.ts";
 
 interface Bundle {
   id: string;
@@ -27,8 +32,8 @@ interface Bundle {
 
 /** What we use of @capgo/capacitor-updater, over the app's own bridge. */
 interface Updater {
-  /** The build from the store has the id "builtin". */
-  current: [NoOptions, { bundle: Bundle }];
+  /** `native` is the app's own version, as the store shows it. */
+  current: [NoOptions, { bundle: Bundle; native: string }];
   list: [NoOptions, { bundles: Bundle[] }];
   delete: [{ id: string }, unknown];
   /** The build that went back since the last call, once. */
@@ -51,17 +56,16 @@ interface Updater {
 }
 type NoOptions = Record<string, never>;
 
-/** build.json, of the server and of the app from the store (build-app.ts). */
-interface Build {
-  id: string;
-  files: { name: string; hash: string }[];
-}
-
 declare const Capacitor: {
+  getPlatform(): AppSystem;
   nativePromise(plugin: string, method: string, options: unknown): unknown;
 };
-/** The server's address, set by mobile/build-app.ts. */
-declare const APP_SERVER: string;
+
+/** mobile/build-app.ts writes both; the site's code reads the same two. */
+const tag = (name: string) =>
+  document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)!.content;
+const SERVER = tag("wall-game-server");
+const OWN_BUILD = tag("wall-game-build");
 
 /**
  * The build on trial, from just before its start until its "ready". If another
@@ -70,13 +74,31 @@ declare const APP_SERVER: string;
  * seconds to save it, and a person soon closes an app that went back.
  */
 const BUILD_ON_TRIAL = "wall-game-app-build-on-trial";
+/** The last build that did not start and that the server knows about. */
+const REPORTED_BUILD = "wall-game-app-reported-build";
+/** The page to open again after a restart, as a ReturnNote. */
+const RETURN_TO = "wall-game-app-return-to";
+interface ReturnNote {
+  page: string;
+  /** The build that restarts. Any other one drops the note. */
+  build: string;
+  time: number;
+}
+/** Later, the person is no longer waiting for that page. */
+const RETURN_LIMIT_MS = 5 * 60_000;
 
 /**
  * A phone draws the first screen before the server's answer, and only the answer
- * shows some faults of this script. A longer wait gives the person more time to
- * close the app before "ready", and then a good build goes back.
+ * shows some faults of this script. A person who closes the app before "ready"
+ * costs nothing: the next start runs the same build again.
  */
 const ANSWER_LIMIT_MS = 3000;
+
+/** Then there is no answer, and the person must see it. */
+const NO_ANSWER_MS = 20_000;
+
+/** The least time from one question to the server to the next one. */
+const LOOK_EVERY_MS = 10_000;
 
 /**
  * How long a new build waits for the "ready" of the running one, which may be
@@ -101,7 +123,7 @@ const updater = <M extends keyof Updater>(
     ) as Promise<Updater[M][1]>,
   );
 
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const until = async (isTrue: () => boolean) => {
   while (!isTrue()) await sleep(200);
 };
@@ -111,15 +133,97 @@ const firstScreenIsDrawn = () =>
   document.documentElement.dataset.firstScreen === "drawn" &&
   Boolean(document.getElementById("root")?.innerText.trim());
 
+/** The page sets the mark (frontend/src/lib/app-update.ts). */
+const holdsAGame = () => "appHold" in document.documentElement.dataset;
+
+/** Outside the site's own page, as that page may be what is broken. */
+const bar = document.createElement("div");
+const showBar = (text: string, buttons: Record<string, () => void> = {}) => {
+  bar.id = "wall-game-app-bar";
+  bar.style.cssText =
+    "position:fixed;inset:auto 0 0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#1e293b;color:#fff;font:16px system-ui,sans-serif";
+  // The bar covers the buttons of a game, so it waits like the restart.
+  const style = document.createElement("style");
+  style.textContent = `html[data-app-hold] #${bar.id}{display:none!important}`;
+  const items = Object.entries(buttons).map(([label, onTap], index) => {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.style.cssText =
+      index === 0
+        ? "padding:10px 16px;border-radius:8px;background:#f97316;color:#000;font-weight:700"
+        : "padding:10px 16px";
+    button.onclick = onTap;
+    return button;
+  });
+  bar.replaceChildren(style, text, ...items);
+  document.body.append(bar);
+};
+const closeBar = () => bar.remove();
+
+/** "1.10" is newer than "1.9". */
+const isOlder = (version: string, other: string) => {
+  const [a, b] = [version, other].map((text) => text.split(".").map(Number));
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const difference = (a[i] ?? 0) - (b[i] ?? 0);
+    if (difference !== 0) return difference < 0;
+  }
+  return false;
+};
+
+let appVersion = "";
+let lastLook = -Infinity;
+
+/** What the server runs, and what that means for this app. */
+const look = async () => {
+  await sleep(Math.max(0, lastLook + LOOK_EVERY_MS - Date.now()));
+  lastLook = Date.now();
+  const system = Capacitor.getPlatform();
+  const onTrial = localStorage.getItem(BUILD_ON_TRIAL);
+  const failed =
+    onTrial === OWN_BUILD || onTrial === localStorage.getItem(REPORTED_BUILD)
+      ? null
+      : onTrial;
+  const question = new URLSearchParams({
+    from: OWN_BUILD,
+    system,
+    app: appVersion,
+    ...(failed && { failed }),
+  });
+  const answer = await outside(
+    Promise.race([
+      fetch(`${SERVER}/app/build.json?${question}`, { cache: "no-store" }),
+      sleep(NO_ANSWER_MS).then(() => Promise.reject(new Error("no answer"))),
+    ]),
+  );
+  if (!answer.ok) throw new NotNow(`build.json: status ${answer.status}`);
+  const build = await outside(
+    answer.json() as Promise<Partial<AppBuild> | null>,
+  );
+  if (!build?.id || !build.files || !build.apps)
+    // For example the login page of a hotel's network.
+    throw new NotNow("build.json: not our server's answer");
+  if (failed) localStorage.setItem(REPORTED_BUILD, failed);
+  const { id, files, apps } = build;
+  const { oldest, store } = apps[system];
+  return {
+    build: { id, files },
+    isOwn: id === OWN_BUILD,
+    failedBefore: id === onTrial,
+    /** Where to get a newer app, when this one is too old for the build. */
+    store: isOlder(appVersion, oldest) ? store : undefined,
+  };
+};
+type Look = Awaited<ReturnType<typeof look>>;
+
 /** The updater copies the files that the phone has and loads only the others. */
-const download = (build: Build) =>
+const download = (build: Look["build"]) =>
   updater("download", {
-    url: `${APP_SERVER}/app/build.json`,
+    url: `${SERVER}/app/build.json`,
     version: build.id,
     manifest: build.files.map(({ name, hash }) => ({
       file_name: name,
       file_hash: hash,
-      download_url: `${APP_SERVER}/app/files/${encodeURI(name)}`,
+      download_url: `${SERVER}/app/files/${hash}/${encodeURI(name)}`,
     })),
   });
 
@@ -130,7 +234,7 @@ const download = (build: Build) =>
  * now; the others go. But not before the running build is trusted, as one of
  * them may be the build to go back to.
  */
-const alreadyLoaded = async (build: Build, running: Bundle) => {
+const alreadyLoaded = async (build: Look["build"], running: Bundle) => {
   const { bundles } = await updater("list", {});
   const loaded = bundles.find(
     ({ id, version, status }) =>
@@ -148,7 +252,7 @@ const alreadyLoaded = async (build: Build, running: Bundle) => {
   return loaded;
 };
 
-const load = async (build: Build, ready: Promise<unknown>) => {
+const load = async (build: Look["build"], ready: Promise<unknown>) => {
   const { bundle: running } = await updater("current", {});
   const { id } =
     (await alreadyLoaded(build, running)) ?? (await download(build));
@@ -158,78 +262,131 @@ const load = async (build: Build, ready: Promise<unknown>) => {
   if (running.status !== "success")
     await Promise.race([ready, sleep(READY_LIMIT_MS)]);
   // Nobody loses a game to an update, also not a game on this phone.
-  await until(() => !isGamePage(location.pathname));
+  await until(() => !holdsAGame());
+  const page = location.pathname + location.search + location.hash;
+  const note: ReturnNote = { page, build: build.id, time: Date.now() };
+  localStorage.setItem(RETURN_TO, JSON.stringify(note));
   localStorage.setItem(BUILD_ON_TRIAL, build.id);
-  await updater("set", { id });
-};
-
-/** Outside the site's own page, as that page may be what is broken. */
-const offerAgain = (build: Build, ready: Promise<unknown>) => {
-  const bar = document.createElement("div");
-  bar.style.cssText =
-    "position:fixed;inset:auto 0 0;z-index:9999;display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#1e293b;color:#fff;font:16px sans-serif";
-  const again = document.createElement("button");
-  again.textContent = "Try again";
-  again.style.cssText =
-    "padding:10px 16px;border-radius:8px;background:#f97316;color:#000;font-weight:700";
-  // The bar covers the buttons of a game.
-  const close = document.createElement("button");
-  close.textContent = "Close";
-  close.style.cssText = "padding:10px 16px";
-  close.onclick = () => bar.remove();
-  again.onclick = () => {
-    bar.remove();
-    load(build, ready).catch(() => document.body.append(bar));
-  };
-  bar.append("Update failed", again, close);
-  document.body.append(bar);
-};
-
-/** The build that the server runs, if it is not the running one. */
-const findUpdate = async (own: string) => {
-  const answer = await outside(
-    fetch(`${APP_SERVER}/app/build.json?from=${own}`, { cache: "no-store" }),
-  );
-  if (!answer.ok) return;
-  const build = await outside(answer.json() as Promise<Partial<Build> | null>);
-  // Not our server's answer, for example the login page of a hotel's network.
-  if (!build?.id || !build.files) return;
-  const { id, files } = build;
-  if (id === own) return;
-  const failedBefore = id === localStorage.getItem(BUILD_ON_TRIAL);
-  return { build: { id, files }, failedBefore };
-};
-
-const start = async () => {
-  // Capacitor can send the answer to a page's first call to the page before it
-  // (ionic-team/capacitor#8616). So nobody waits for the first one.
-  void updater("current", {});
-  const { bundle } = await updater("current", {});
-  const own =
-    bundle.id === "builtin"
-      ? ((await (await fetch("/build.json")).json()) as Build).id
-      : bundle.version;
-  // The note is lost if the person closes the app at once in the bad build.
-  const failed = await updater("getFailedUpdate", {});
-  if (failed?.bundle)
-    localStorage.setItem(BUILD_ON_TRIAL, failed.bundle.version);
-  let fault: unknown;
-  const search = findUpdate(own).catch((error: unknown) => {
-    console.warn(error);
-    // After a NotNow, the next start tries again.
-    if (!(error instanceof NotNow)) fault = error;
+  await updater("set", { id }).catch((error: unknown) => {
+    // It never ran, so it did not fail.
+    localStorage.removeItem(BUILD_ON_TRIAL);
+    localStorage.removeItem(RETURN_TO);
+    throw error;
   });
+};
+
+/**
+ * Only the home page proves that a build is good, so a restart opens that one.
+ * This opens the page from before, an invite's game for example. Not when the
+ * person has gone on by then.
+ */
+const goBackToPage = (saved: string | null, isTouched: boolean) => {
+  if (!saved || isTouched || location.pathname !== "/") return;
+  const { page, build, time } = JSON.parse(saved) as ReturnNote;
+  const isFresh = Date.now() - time < RETURN_LIMIT_MS;
+  if (build === OWN_BUILD && isFresh && page !== "/") location.replace(page);
+};
+
+const start = () => {
+  /** The server refused this build, since the last update began. */
+  let isRefused = false;
+  /** And the person must see what happens. */
+  let isWanted = false;
+  let isUpdating = false;
+  let isOffered = false;
+  let showWaiting = () => showBar("Getting the new version...");
+
+  const update = async (firstLook: Promise<Look>, isAskedAgain = false) => {
+    isUpdating = true;
+    const failedBar = () =>
+      showBar("Update failed", {
+        "Try again": () => {
+          isRefused = isWanted = true;
+          showWaiting();
+          if (!isUpdating) void update(look(), true);
+        },
+        Close: closeBar,
+      });
+    let showEnd: (() => void) | undefined;
+    // A deploy in the middle can spoil one try: the server refuses, and then
+    // has another build or no such file.
+    for (const isLastTry of [false, true]) {
+      try {
+        const found = await (isLastTry ? look() : firstLook);
+        const { build, isOwn, failedBefore, store } = found;
+        if (isOwn && isRefused)
+          throw new NotNow("the server refuses its own build");
+        if (isOwn) break;
+        if (store) {
+          showWaiting = () =>
+            showBar("Please update the app to play online.", {
+              "Open the store": () => window.open(store, "_blank"),
+              Close: closeBar,
+            });
+          showEnd = isWanted ? showWaiting : undefined;
+          break;
+        }
+        if (failedBefore && !isAskedAgain) {
+          // Offered once by itself, and then only to a person who is waiting.
+          if (isWanted || !isOffered) showEnd = failedBar;
+          isOffered = true;
+          break;
+        }
+        await load(build, ready);
+        return; // The page restarts now.
+      } catch (error) {
+        console.warn(error);
+        if (isWanted) showEnd = failedBar;
+        if (!isRefused) break;
+      }
+    }
+    showEnd?.();
+    isUpdating = isRefused = isWanted = false;
+  };
+
+  window.addEventListener(UPDATE_NEEDED_EVENT, (event) => {
+    const { wanted } = (event as CustomEvent<UpdateNeededDetail>).detail;
+    isRefused = true;
+    if (wanted) {
+      isWanted = true;
+      showWaiting();
+    }
+    if (!isUpdating) void update(look());
+  });
+
+  let isTouched = false;
+  for (const type of ["pointerdown", "keydown"])
+    window.addEventListener(type, () => (isTouched = true), { capture: true });
+
+  let returnNote: string | null = null;
+  const prepare = async () => {
+    // Before load() can write the next one.
+    returnNote = localStorage.getItem(RETURN_TO);
+    localStorage.removeItem(RETURN_TO);
+    // Capacitor can send the answer to a page's first call to the page before it
+    // (ionic-team/capacitor#8616). So nobody waits for the first one.
+    void updater("current", {});
+    appVersion = (await updater("current", {})).native;
+    // The note is lost if the person closes the app at once in the bad build.
+    const failed = await updater("getFailedUpdate", {});
+    if (failed?.bundle)
+      localStorage.setItem(BUILD_ON_TRIAL, failed.bundle.version);
+  };
+  const firstLook = prepare().then(look);
+
   const reportReady = async () => {
+    const isFault = firstLook.then(
+      () => false,
+      (error: unknown) => !(error instanceof NotNow),
+    );
     await until(firstScreenIsDrawn);
-    await Promise.race([search, sleep(ANSWER_LIMIT_MS)]);
-    if (fault) return;
+    if (await Promise.race([isFault, sleep(ANSWER_LIMIT_MS)])) return;
     await updater("notifyAppReady", {});
-    if (localStorage.getItem(BUILD_ON_TRIAL) === own)
+    if (localStorage.getItem(BUILD_ON_TRIAL) === OWN_BUILD)
       localStorage.removeItem(BUILD_ON_TRIAL);
+    goBackToPage(returnNote, isTouched);
   };
   const ready = reportReady().catch(console.warn);
-  const update = await search;
-  if (update?.failedBefore) offerAgain(update.build, ready);
-  else if (update) await load(update.build, ready).catch(console.warn);
+  void update(firstLook);
 };
-void start();
+start();

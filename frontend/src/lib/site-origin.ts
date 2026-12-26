@@ -19,6 +19,14 @@ export const siteOrigin = (): string => {
   return typeof window === "undefined" ? "" : window.location.origin;
 };
 
+/** The app's web build, from the same tool; undefined on the site. */
+const BUILD_TAG = 'meta[name="wall-game-build"]';
+
+export const appBuild = (): string | undefined =>
+  typeof document === "undefined"
+    ? undefined
+    : document.querySelector<HTMLMetaElement>(BUILD_TAG)?.content;
+
 /** The address of a socket, with its parameters if it has any. */
 export const siteSocketUrl = (
   path: string,

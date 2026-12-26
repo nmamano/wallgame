@@ -7,7 +7,7 @@ import type {
   ChatChannel,
   ChatErrorCode,
 } from "../../../shared/contracts/websocket-messages";
-import { siteSocketUrl } from "@/lib/site-origin";
+import { openSiteSocket } from "@/lib/site-socket";
 
 export interface SpectatorClientHandlers {
   onState?: (state: SerializedGameState) => void;
@@ -28,8 +28,8 @@ export interface SpectatorClientHandlers {
 }
 
 // No token parameter = spectator mode
-const buildSpectatorSocketUrl = (gameId: string): string =>
-  siteSocketUrl(`/ws/games/${gameId}`);
+const openSpectatorSocket = (gameId: string): WebSocket =>
+  openSiteSocket(`/ws/games/${gameId}`);
 
 /**
  * A read-only WebSocket client for spectators.
@@ -49,11 +49,10 @@ export class SpectatorClient {
       return;
     }
 
-    const url = buildSpectatorSocketUrl(this.gameId);
     console.debug("[spectator-client] opening websocket", {
       gameId: this.gameId,
     });
-    this.socket = new WebSocket(url);
+    this.socket = openSpectatorSocket(this.gameId);
 
     this.socket.addEventListener("open", () => {
       console.debug("[spectator-client] websocket open", {
