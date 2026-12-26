@@ -77,12 +77,15 @@ afterEach(() => {
   for (const spy of quiet) spy.mockRestore();
 });
 
-const createGame = (matchType: "friend" | "matchmaking" = "friend") =>
+const createGame = (
+  matchType: "friend" | "matchmaking" = "friend",
+  rated = true,
+) =>
   store.createGameSession({
     config: {
       boardHeight: 3,
       boardWidth: 3,
-      rated: true,
+      rated,
       variant: "standard",
       timeControl: {
         initialSeconds: 180,
@@ -330,6 +333,56 @@ describe("other games", () => {
         displayName: "Victim_Name",
       }).kind,
     ).toBe("account-deleted");
+  });
+});
+
+describe("no game is deleted (Nil, 2026-12-26)", () => {
+  const botGame = () => {
+    const { id } = createGame("friend", false);
+    store.joinGameSession({ id, displayName: "Bot" });
+    store.setBotCompositeId(id, "joiner", "client:bot", "requester");
+    return store.getSession(id);
+  };
+  /** Each game with its moves and its seats, without who sat there. */
+  const stored = async () => [
+    ...(await db.execute<{ id: string; moves: string[]; seats: unknown[] }>(sql`
+      SELECT g.game_id AS id, to_jsonb(g) AS game, d.moves,
+        to_jsonb(d) AS details,
+        (SELECT jsonb_agg(to_jsonb(p) - 'display_name' - 'user_id' - 'anonymous_id'
+            ORDER BY p.player_order)
+          FROM game_players p WHERE p.game_id = g.game_id) AS seats
+      FROM games g LEFT JOIN game_details d USING (game_id)
+      ORDER BY g.game_id`)),
+  ];
+
+  test("stored games keep every seat and move, and running ones are stored", async () => {
+    const over = [ratedGame(), botGame()];
+    for (const { id } of over) {
+      play(id);
+      lose(id);
+      await store.processRatingUpdate(id);
+      await persistCompletedGame(store.getSession(id));
+    }
+    const running = [ratedGame(), botGame()];
+    for (const { id } of running) play(id);
+    const before = await stored();
+    const ids = before.map(({ id }) => id);
+    for (const { id } of over) expect(ids).toContain(id);
+
+    expect(await deletion.deleteAccount(victim)).toBe("deleted");
+
+    const after = await stored();
+    expect(after.filter(({ id }) => ids.includes(id))).toEqual(before);
+    const added = after.filter(({ id }) => !ids.includes(id));
+    expect(added.map(({ id }) => id).sort()).toEqual(
+      running.map(({ id }) => id).sort(),
+    );
+    for (const { moves, seats } of added) {
+      expect(moves).toHaveLength(2);
+      expect(seats).toHaveLength(2);
+    }
+    for (const { id } of [...over, ...running])
+      expect((await savedSeats(id))[0]).toEqual(deletedSeat);
   });
 });
 
