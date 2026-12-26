@@ -1541,10 +1541,50 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
     for (const option of ASK_OPTIONS) {
       expect(parseAnswer(option)?.notes).toBe("");
     }
+    // A dash that touches the word (Nil, 2026-12-26, ask 933ebbf1).
+    expect(parseAnswer("Revise- shorter caption")?.notes).toBe(
+      "shorter caption",
+    );
+    expect(parseAnswer("revise-and-post: zoom out first")).toBeNull();
     // Other words are no action.
     expect(parseAnswer("approved it yesterday")).toBeNull();
     expect(parseAnswer("yes")).toBeNull();
     expect(parseAnswer(undefined)).toBeNull();
+  });
+
+  test("an approve with a note is one, whatever comes after the word", () => {
+    for (const [answer, notes] of [
+      // Nil's own answers, 2026-11 and 2026-12.
+      ["Approve- great work!! only comment", "great work!! only comment"],
+      ["Approve, good, some of the best", "good, some of the best"],
+      ["Approve. but aim for at least 1 meme", "but aim for at least 1 meme"],
+      ["Approve Note for future productions", "Note for future productions"],
+      ["Approve!", ""],
+      ["Approve\nbut louder next time", "but louder next time"],
+      ["Approve — nice", "nice"],
+      ["Approve: button looks good", "button looks good"],
+    ]) {
+      expect(parseAnswer(answer)).toEqual({
+        action: "approve",
+        notes,
+        post: false,
+      });
+    }
+  });
+
+  test("an approve that its next words take back, or a question, approves nothing", () => {
+    for (const answer of [
+      "Approve only if the caption is smaller",
+      "Approve but fix the caption",
+      "Approve, but fix the caption",
+      "Approve - if you cut the scream",
+      "approve once the sound is lower",
+      "Approve with a smaller caption",
+      "Approve and make the caption smaller",
+      "Approve? why the scream",
+    ]) {
+      expect(parseAnswer(answer)).toBeNull();
+    }
   });
 
   test("the review batch is 09:00 in Los Angeles, PST or PDT (Nil, 2026-11-01)", () => {

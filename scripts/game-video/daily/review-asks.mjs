@@ -197,9 +197,21 @@ export const askPrompt = (item, card, previous) => {
 };
 
 /**
+ * The first words after "Approve" that put a condition on it or take it back.
+ * The app then approves nothing, because a wrong approve posts the video; the
+ * Director reads the answer (Wall Game Director, 2026-12-26). After a full
+ * stop, a "!" or a line break the approve stands by itself: "Approve. but aim
+ * for at least 1 green screen meme per video" was one (Nil, 2026-11).
+ */
+const TAKES_BACK =
+  /^[^\S\n]*[:,\-–—]?[^\S\n]*(?:only|if|but|once|unless|until|after|when|except|provided|assuming|pending|as|however|though|although|with|without|not|and|or)(?![a-z])/i;
+
+/**
  * Nil's words as an action: "Approve", "Revise and re-open: <notes>",
- * "Revise and post: <notes>" or "Discard: <notes>", any case, with ":" or
- * "-" or nothing after the words, the options' placeholders removed. A bare
+ * "Revise and post: <notes>" or "Discard: <notes>", any case, with ":", a
+ * dash, ",", ".", "!" or nothing after the words ("Approve- great work!!",
+ * Nil, 2026-12-26), the options' placeholders removed. Null for "Approve?"
+ * and for an approve that its next words take back (TAKES_BACK). A bare
  * "Revise: <notes>" (the option of older asks) is a re-open. `post` is true
  * only for "Revise and post". Approve may carry notes; a revise or discard
  * with no notes comes back with empty notes, and the sync applies nothing
@@ -209,16 +221,19 @@ export const askPrompt = (item, card, previous) => {
  */
 export const parseAnswer = (answer) => {
   const m =
-    /^\s*(approve|revise(?:\s+and\s+(re-?open|post))?|discard)(?![a-z-])\s*[:\-–—]?\s*([\s\S]*)$/i.exec(
+    /^\s*(approve|revise(?:\s+and\s+(re-?open|post))?|discard)(?![a-z]|-[a-z])([\s\S]*)$/i.exec(
       answer ?? "",
     );
   if (!m) return null;
   const action = /** @type {"approve" | "revise" | "discard"} */ (
     m[1].toLowerCase().split(/\s/)[0]
   );
+  if (action === "approve" && (/^\s*\?/.test(m[3]) || TAKES_BACK.test(m[3]))) {
+    return null;
+  }
   const notes = NOTE_PLACEHOLDERS.reduce(
     (text, placeholder) => text.split(placeholder).join(""),
-    m[3],
+    m[3].replace(/^[\s:,.!\-–—]+/, ""),
   ).trim();
   return { action, notes, post: m[2]?.toLowerCase() === "post" };
 };
