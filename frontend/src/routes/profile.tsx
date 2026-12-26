@@ -1,14 +1,25 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { settingsQueryOptions, userQueryOptions } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AccountDeleted,
+  DeleteAccount,
+  type DeletedNote,
+} from "@/components/delete-account";
 import { authHref, countAuthLinkClick } from "@/lib/auth-links";
 import { siteOrigin } from "@/lib/site-origin";
 
 export const Route = createFileRoute("/profile")({
   component: Profile,
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { deleted?: DeletedNote } =>
+    search.deleted === "done" || search.deleted === "wait"
+      ? { deleted: search.deleted }
+      : {},
 });
 
 const LoginLayout = () => {
@@ -58,6 +69,7 @@ const LoginLayout = () => {
 
 function Profile() {
   const navigate = useNavigate();
+  const { deleted } = Route.useSearch();
   const {
     isPending: userPending,
     error: userError,
@@ -103,7 +115,7 @@ function Profile() {
   }
 
   if (!isLoggedIn) {
-    return <LoginLayout />;
+    return deleted ? <AccountDeleted note={deleted} /> : <LoginLayout />;
   }
 
   const handlePastGames = () => {
@@ -205,17 +217,7 @@ function Profile() {
                   Log out
                 </Button>
               </form>
-              <p className="text-sm text-muted-foreground">
-                To delete your account,{" "}
-                <Link
-                  to="/privacy"
-                  hash="contact"
-                  className="text-primary underline hover:text-primary/80"
-                >
-                  contact us
-                </Link>
-                .
-              </p>
+              <DeleteAccount />
             </CardContent>
           </Card>
         </div>

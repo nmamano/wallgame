@@ -64,7 +64,7 @@ export const authRoute = new Hono()
       void continueDeletion(deletedLogin).catch((error: unknown) =>
         console.error("[account-deletion] not continued at sign-in", error),
       );
-      return c.redirect("/profile?deleted=1");
+      return c.redirect("/profile?deleted=wait");
     }
 
     // Ensure user exists in our database
