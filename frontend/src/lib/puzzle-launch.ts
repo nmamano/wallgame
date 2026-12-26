@@ -11,6 +11,12 @@ import type { SavedPuzzle } from "../../../shared/contracts/puzzles";
 import type { ListedBot } from "../../../shared/contracts/custom-bot-protocol";
 import type { PlayerAppearance } from "../../../shared/domain/game-types";
 
+/** The offer when no bot can play a puzzle that has an authored line. */
+export const WITHOUT_BOT = {
+  button: "Solve without the bot",
+  note: "Only the moves of the written solution are accepted.",
+};
+
 /** The player's own look, from their settings: what their seat gets. */
 export const hostAppearanceFrom = (
   settings: SettingsState,

@@ -145,7 +145,10 @@ describe("a drain refuses new games and leaves the live ones alone", () => {
     drainOn();
     const response = await createGameOverHttp();
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: NEW_GAMES_PAUSED_MESSAGE });
+    expect(await response.json()).toEqual({
+      error: NEW_GAMES_PAUSED_MESSAGE,
+      code: "new-games-paused",
+    });
   });
 
   it("lets the game already under way carry on", () => {

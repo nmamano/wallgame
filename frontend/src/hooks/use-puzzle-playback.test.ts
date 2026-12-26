@@ -5,6 +5,8 @@ import {
   resolveShapeBot,
   isForcedToAuthoredLine,
 } from "./use-puzzle-playback";
+import productionBots from "../../../official-custom-bot-client/transformer.prod.config.json";
+import { buildHandcraftedSeedRows } from "../../../shared/domain/handcrafted-puzzle-rows";
 import type { SavedPuzzle } from "../../../shared/contracts/puzzles";
 import type { ListedBot } from "../../../shared/contracts/custom-bot-protocol";
 
@@ -223,5 +225,30 @@ describe("isForcedToAuthoredLine", () => {
   it("returns to bot-first once the intent is dropped from the URL", () => {
     // Which is why Next navigates with an empty search rather than inheriting.
     expect(isForcedToAuthoredLine(puzzleB, undefined, null)).toBe(false);
+  });
+});
+
+describe("the three puzzles that no bot can play", () => {
+  it("they always walk their line, so no pause of new games touches them", () => {
+    // PuzzleBot as production declares it.
+    const puzzleBot = productionBots.bots.find(
+      (one) => one.placement === "puzzle" && one.variants.classic,
+    );
+    const bots = [
+      { ...puzzleBot, isAnalysisBot: true } as unknown as ListedBot,
+    ];
+    const lines = buildHandcraftedSeedRows(1).filter((row) => {
+      const found = resolveShapeBot(
+        { isPending: false, bots },
+        false,
+        row.config,
+      );
+      const playback = choosePlayback(
+        puzzle({ ...row, botLaunchReady: true }),
+        found,
+      );
+      return playback.kind === "scripted";
+    });
+    expect(lines.map((row) => row.config.boardHeight)).toEqual([3, 3, 3]);
   });
 });

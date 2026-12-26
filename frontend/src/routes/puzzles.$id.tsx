@@ -18,7 +18,13 @@ import { usePuzzleProgress } from "@/hooks/use-puzzle-progress";
 import { PUZZLES } from "../../../shared/domain/puzzles";
 import { savedPuzzlesQueryOptions, userQueryOptions } from "@/lib/api";
 import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
-import { hostAppearanceFrom, launchSavedPuzzle } from "@/lib/puzzle-launch";
+import {
+  hostAppearanceFrom,
+  launchSavedPuzzle,
+  WITHOUT_BOT,
+} from "@/lib/puzzle-launch";
+import { useLaunchWhenOpen } from "@/components/launch-when-open";
+import type { ListedBot } from "../../../shared/contracts/custom-bot-protocol";
 import { buildPositionPreview } from "@/lib/position-preview";
 import { GameState } from "../../../shared/domain/game-state";
 import { toPlayableConfig } from "../../../shared/domain/puzzle-lead-in";
@@ -102,11 +108,17 @@ function PuzzlePage() {
   const puzzlesQuery = useQuery(savedPuzzlesQueryOptions);
   const { markScriptedCompleted, retryScriptedCompletion } =
     usePuzzleProgress();
-  /** The puzzle whose Play click is creating a game, or null. */
-  const [launchingId, setLaunchingId] = useState<string | null>(null);
+  const { launch, cancel, pauseDialog } = useLaunchWhenOpen();
+  // Another puzzle can take this component over; the wait was for the first one.
+  useEffect(() => cancel, [id, cancel]);
+  /** The puzzle whose Play click is creating a game, and its bot, or null. */
+  const [launching, setLaunching] = useState<{
+    puzzleId: string;
+    bot: ListedBot;
+  } | null>(null);
   /**
    * The same, read synchronously: two clicks before React re-renders the
-   * disabled button would both see `launchingId` null and make two games.
+   * disabled button would both see `launching` null and make two games.
    */
   const launchingRef = useRef(false);
   /**
@@ -150,8 +162,13 @@ function PuzzlePage() {
     if (forcedAuthored && puzzle.legacyScriptedId !== null) {
       return { kind: "scripted", scriptedId: puzzle.legacyScriptedId };
     }
+    // A launch can wait through a restart of the server, which then has no bots
+    // for some seconds. The page must not change to the authored line for that.
+    if (launching?.puzzleId === puzzle.id) {
+      return { kind: "bot", bot: launching.bot };
+    }
     return playbackFor(puzzle);
-  }, [puzzle, forcedAuthored, playbackFor]);
+  }, [puzzle, forcedAuthored, playbackFor, launching]);
 
   const puzzleId = puzzle?.id;
 
@@ -190,16 +207,18 @@ function PuzzlePage() {
 
   const play = async () => {
     if (!puzzle || playback?.kind !== "bot" || launchingRef.current) return;
+    const { bot } = playback;
     launchingRef.current = true;
-    setLaunchingId(puzzle.id);
+    setLaunching({ puzzleId: puzzle.id, bot });
     setLaunchError(null);
     try {
-      const gameId = await launchSavedPuzzle({
-        puzzle,
-        bot: playback.bot,
-        settings,
-      });
-      void navigate({ to: `/game/${gameId}`, replace: true });
+      const gameId = await launch(puzzle.displayName, () =>
+        launchSavedPuzzle({ puzzle, bot, settings }),
+      );
+      if (gameId) {
+        void navigate({ to: `/game/${gameId}`, replace: true });
+        return;
+      }
     } catch (cause) {
       // The bot may simply have gone away since the page found it, which the
       // server answers as a refused launch rather than a broken game. No game
@@ -211,9 +230,9 @@ function PuzzlePage() {
             ? cause.message
             : "Unable to start this puzzle.",
       });
-      launchingRef.current = false;
-      setLaunchingId(null);
     }
+    launchingRef.current = false;
+    setLaunching(null);
   };
 
   const shell = (children: ReactNode, headingShown = false) => (
@@ -244,6 +263,7 @@ function PuzzlePage() {
         </h1>
       )}
       {children}
+      {pauseDialog}
     </div>
   );
 
@@ -315,10 +335,15 @@ function PuzzlePage() {
                 setForcedAuthoredId(puzzle!.id);
               }}
             >
-              Play the authored line
+              {WITHOUT_BOT.button}
             </Button>
           )}
         </div>
+        {puzzle?.legacyScriptedId !== null && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            {WITHOUT_BOT.note}
+          </p>
+        )}
       </Card>,
     );
   }
@@ -367,7 +392,7 @@ function PuzzlePage() {
   }
 
   if (puzzle && preview) {
-    const launching = launchingId === puzzle.id;
+    const starts = launching?.puzzleId === puzzle.id;
     return shell(
       <div className="flex flex-col gap-3">
         <div className="text-center">
@@ -392,9 +417,9 @@ function PuzzlePage() {
         <Button
           className="h-12 w-full text-lg"
           onClick={() => void play()}
-          disabled={launching}
+          disabled={starts}
         >
-          {launching ? "Starting…" : "Play"}
+          {starts ? "Starting…" : "Play"}
         </Button>
       </div>,
       true,

@@ -767,3 +767,6 @@ export interface CreateBotGameResponse {
   playerId: PlayerId;
   shareUrl?: string;
 }
+
+/** With status 503: the server takes no new games now (server/games/drain.ts). */
+export const NEW_GAMES_PAUSED_CODE = "new-games-paused";

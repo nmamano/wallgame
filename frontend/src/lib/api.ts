@@ -54,7 +54,7 @@ import type {
 } from "../../../shared/contracts/settings";
 import type { MeResponse } from "../../../shared/contracts/user";
 
-import { messageFromApiErrorBody } from "@/lib/api-error";
+import { apiErrorFrom } from "@/lib/api-error";
 import { browserSendEvent } from "@/lib/analytics";
 import { browserStorage } from "@/lib/browser-storage";
 import { PUZZLE_START_EVENT, puzzleParams } from "@/lib/puzzle-events";
@@ -72,7 +72,7 @@ async function handleResponse<T>(
   const res = await request;
   if (!res.ok) {
     const data: unknown = await res.json().catch(() => null);
-    throw new Error(messageFromApiErrorBody(data, res.status, res.statusText));
+    throw apiErrorFrom(data, res.status, res.statusText);
   }
   return res.json() as Promise<T>;
 }

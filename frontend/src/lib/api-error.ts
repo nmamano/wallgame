@@ -18,6 +18,30 @@
  * can act on.
  */
 
+/** An answer of the API that is no success. The message is for the player. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    /** Why, for code that must know it: do not compare the message. */
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export const apiErrorFrom = (
+  body: unknown,
+  status: number,
+  statusText: string,
+): ApiError =>
+  new ApiError(
+    messageFromApiErrorBody(body, status, statusText),
+    status,
+    isRecord(body) && typeof body.code === "string" ? body.code : undefined,
+  );
+
 /** One entry of the JSON array that a serialized ZodError carries as `message`. */
 interface ZodIssueLike {
   message?: unknown;

@@ -30,6 +30,7 @@ import {
   showcaseQuerySchema,
   botsQuerySchema,
   createBotGameSchema,
+  NEW_GAMES_PAUSED_CODE,
   type CreateBotGameConfig,
 } from "../../shared/contracts/games";
 import {
@@ -354,7 +355,10 @@ export const gamesRoute = new Hono()
         // A drain is not a fault: the player reads the refusal and 503 tells any
         // client it is worth trying again later.
         if (error instanceof NewGamesPausedError) {
-          return c.json({ error: error.message }, 503);
+          return c.json(
+            { error: error.message, code: NEW_GAMES_PAUSED_CODE },
+            503,
+          );
         }
         console.error("Failed to create game:", error);
         return c.json({ error: "Internal server error" }, 500);
@@ -927,7 +931,10 @@ export const botsRoute = new Hono()
         );
       } catch (error) {
         if (error instanceof NewGamesPausedError) {
-          return c.json({ error: error.message }, 503);
+          return c.json(
+            { error: error.message, code: NEW_GAMES_PAUSED_CODE },
+            503,
+          );
         }
         console.error("Failed to create bot game:", error);
         return c.json({ error: "Internal server error" }, 500);

@@ -15,6 +15,7 @@ import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
 import { saveGameHandshake } from "@/lib/game-session";
 import { useSettings } from "@/hooks/use-settings";
 import { buildPositionPreview } from "@/lib/position-preview";
+import { useLaunchWhenOpen } from "@/components/launch-when-open";
 import { GameState } from "../../../shared/domain/game-state";
 import { BOT_GAME_TIME_CONTROL } from "../../../shared/domain/game-utils";
 import type { PuzzleRef } from "../../../shared/domain/game-types";
@@ -59,6 +60,7 @@ function GamePositionPuzzlePage() {
   const navigate = useNavigate();
   const { data: userData, isPending: userPending } = useQuery(userQueryOptions);
   const settings = useSettings(!!userData?.user, userPending);
+  const { launch, pauseDialog } = useLaunchWhenOpen();
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
 
@@ -107,11 +109,17 @@ function GamePositionPuzzlePage() {
       }
       const ref: PuzzleRef = { kind: "game", gameId, ply };
       // No appearance: the server gives both seats the game's own look.
-      const response = await launchPuzzle({
-        botId: bot.id,
-        ref,
-        hostDisplayName: settings.displayName,
-      });
+      const response = await launch("The puzzle", () =>
+        launchPuzzle({
+          botId: bot.id,
+          ref,
+          hostDisplayName: settings.displayName,
+        }),
+      );
+      if (!response) {
+        setLaunching(false);
+        return;
+      }
       saveGameHandshake({
         gameId: response.gameId,
         token: response.token,
@@ -185,6 +193,7 @@ function GamePositionPuzzlePage() {
             </p>
           )}
           {playFullGame}
+          {pauseDialog}
         </>
       )}
     </div>

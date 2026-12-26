@@ -16,7 +16,8 @@ import { useSettings } from "@/hooks/use-settings";
 import { savedPuzzlesQueryOptions, userQueryOptions } from "@/lib/api";
 import { usePuzzlePlayback } from "@/hooks/use-puzzle-playback";
 import { puzzleProgressQueryOptions } from "@/hooks/use-puzzle-progress";
-import { launchSavedPuzzle } from "@/lib/puzzle-launch";
+import { launchSavedPuzzle, WITHOUT_BOT } from "@/lib/puzzle-launch";
+import { useLaunchWhenOpen } from "@/components/launch-when-open";
 import { usePuzzleCardVotes } from "@/hooks/use-puzzle-vote";
 import { PuzzleVoteControl } from "@/components/puzzle-vote-control";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
@@ -374,6 +375,7 @@ function PuzzlesSection() {
   // Same options object the route loader warms, so this reads the primed
   // cache entry rather than issuing the request a second time.
   const puzzlesQuery = useQuery(savedPuzzlesQueryOptions);
+  const { launch, pauseDialog } = useLaunchWhenOpen();
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -401,16 +403,18 @@ function PuzzlesSection() {
       return;
     }
 
+    const { bot } = playback;
     setLaunchingId(puzzle.id);
     setError(null);
 
     try {
-      const gameId = await launchSavedPuzzle({
-        puzzle,
-        bot: playback.bot,
-        settings,
-      });
-      void navigate({ to: `/game/${gameId}` });
+      const gameId = await launch(puzzle.displayName, () =>
+        launchSavedPuzzle({ puzzle, bot, settings }),
+      );
+      if (gameId) {
+        void navigate({ to: `/game/${gameId}` });
+        return;
+      }
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to launch puzzle.",
@@ -421,8 +425,8 @@ function PuzzlesSection() {
       // the round trip, so the card cannot be clicked back into the same bot
       // while the answer is in flight.
       void refetchFor(puzzle);
-      setLaunchingId(null);
     }
+    setLaunchingId(null);
   };
 
   /**
@@ -506,6 +510,7 @@ function PuzzlesSection() {
 
   return (
     <>
+      {pauseDialog}
       {/* Both of the states below speak for BOTH sections — one list backs
           them — so they sit above the pair rather than inside either one. */}
       {puzzlesQuery.isPending && (
@@ -528,24 +533,29 @@ function PuzzlesSection() {
         <Card className="mb-8 border-destructive p-4 text-destructive">
           <p>{error}</p>
           {failedPuzzle?.legacyScriptedId != null && (
-            <Button
-              className="mt-3"
-              onClick={() => {
-                const target = failedPuzzle;
-                setError(null);
-                setFailedPuzzle(null);
-                // `play=authored` so the destination walks the line instead of
-                // hunting for the same bot again. No game exists yet, which is
-                // what makes this fallback honest.
-                void navigate({
-                  to: "/puzzles/$id",
-                  params: { id: savedPuzzleSlug(target) },
-                  search: { play: "authored" },
-                });
-              }}
-            >
-              Play the authored line
-            </Button>
+            <>
+              <Button
+                className="mt-3"
+                onClick={() => {
+                  const target = failedPuzzle;
+                  setError(null);
+                  setFailedPuzzle(null);
+                  // `play=authored` so the destination walks the line instead of
+                  // hunting for the same bot again. No game exists yet, which is
+                  // what makes this fallback honest.
+                  void navigate({
+                    to: "/puzzles/$id",
+                    params: { id: savedPuzzleSlug(target) },
+                    search: { play: "authored" },
+                  });
+                }}
+              >
+                {WITHOUT_BOT.button}
+              </Button>
+              <p className="mt-3 text-sm text-muted-foreground">
+                {WITHOUT_BOT.note}
+              </p>
+            </>
           )}
         </Card>
       )}
