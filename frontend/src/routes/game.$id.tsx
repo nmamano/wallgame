@@ -20,6 +20,7 @@ import { useHistoryKeyboard } from "@/hooks/use-history-keyboard";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useEvalBar } from "@/hooks/use-eval-bar";
 import { useMobileViewport } from "@/hooks/use-mobile-viewport";
+import { useAppHold } from "@/lib/app-update";
 import { parseBestMoveOverlay } from "@/lib/best-move-overlay";
 import { avatarPawn } from "../../../shared/domain/pawns";
 import type { PlayerId } from "../../../shared/domain/game-types";
@@ -48,6 +49,7 @@ function GamePageContent() {
   const controller = useGamePageController(id);
   const { accessKind, matching, board, timers, actions, chat, info } =
     controller;
+  useAppHold(controller.holdsGame);
   const isSpectator = accessKind === "spectator";
   const isReplay = accessKind === "replay";
   const showsGoalDistance = info.config?.variant !== "animal-cycle";

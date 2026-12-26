@@ -464,6 +464,7 @@ export function useGamePageController(gameId: string) {
     matchShareUrl,
     isMultiplayerMatch,
     isResolvingAccess,
+    isUpdateNeeded,
     isClaimingSeat,
     matchError,
     setMatchError,
@@ -2814,7 +2815,9 @@ export function useGamePageController(gameId: string) {
       setIsLoadingConfig(true);
       return;
     }
-    if (isMultiplayerMatch) {
+    // With isUpdateNeeded, the phone app loads its new version and comes back to
+    // this page. A local game would be in the way, and nobody asked for it.
+    if (isMultiplayerMatch || isUpdateNeeded) {
       setHasLocalConfig(false);
       setLoadError(null);
       setIsLoadingConfig(false);
@@ -2940,6 +2943,7 @@ export function useGamePageController(gameId: string) {
     initializeGame,
     isResolvingAccess,
     isMultiplayerMatch,
+    isUpdateNeeded,
     isReadOnlySession,
     resetViewModel,
   ]);
@@ -4045,6 +4049,15 @@ export function useGamePageController(gameId: string) {
   };
   const controller = {
     accessKind,
+    // What a restart of the phone app's page would lose: a local game, or the
+    // player's own running game, unless the server dropped it. Not "a game is on
+    // the page": this page can start one by itself (loadError).
+    holdsGame:
+      hasLocalConfig ||
+      (accessKind === "player" &&
+        gameState?.status === "playing" &&
+        transportState !== "gone" &&
+        transportState !== "moved"),
     isReadOnly: isReadOnlySession,
     isSpectator: isSpectatorSession,
     matching: matchingSection,

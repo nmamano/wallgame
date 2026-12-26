@@ -38,7 +38,8 @@ import { saveGameHandshake, clearGameHandshake } from "@/lib/game-session";
 import { useStartBotGame } from "@/hooks/use-start-bot-game";
 import { isEmbedded, PORTAL_RATED_UNAVAILABLE } from "@/lib/embedded-mode";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
-import { siteSocketUrl } from "@/lib/site-origin";
+import { openSiteSocket } from "@/lib/site-socket";
+import { UPDATE_NEEDED_CLOSE_CODE } from "../../../shared/contracts/app-build";
 
 export const Route = createFileRoute("/play")({
   component: GameSetup,
@@ -227,11 +228,10 @@ function GameSetup() {
         lobbySocketRef.current = null;
       }
 
-      const url = siteSocketUrl("/ws/lobby");
-      console.debug("[game-setup] connecting to lobby websocket", { url });
+      console.debug("[game-setup] connecting to lobby websocket");
 
       try {
-        const socket = new WebSocket(url);
+        const socket = openSiteSocket("/ws/lobby");
         lobbySocketRef.current = socket;
 
         socket.addEventListener("open", () => {
@@ -261,7 +261,11 @@ function GameSetup() {
             wasClean: event.wasClean,
           });
           lobbySocketRef.current = null;
-          if (!isCleanedUp && event.code !== 1000) {
+          if (
+            !isCleanedUp &&
+            event.code !== 1000 &&
+            event.code !== UPDATE_NEEDED_CLOSE_CODE
+          ) {
             reconnectTimeout = setTimeout(connect, 2000);
           }
         });

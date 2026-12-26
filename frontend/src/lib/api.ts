@@ -57,9 +57,18 @@ import { messageFromApiErrorBody } from "@/lib/api-error";
 import { browserSendEvent } from "@/lib/analytics";
 import { browserStorage } from "@/lib/browser-storage";
 import { PUZZLE_START_EVENT, puzzleParams } from "@/lib/puzzle-events";
-import { siteOrigin } from "@/lib/site-origin";
+import { fetchWithBuildCheck } from "@/lib/app-update";
+import { appBuild, siteOrigin } from "@/lib/site-origin";
+import { APP_BUILD_HEADER } from "../../../shared/contracts/app-build";
 
-const client = hc<ApiRoutes>(siteOrigin() || "/");
+const build = appBuild();
+const client = hc<ApiRoutes>(
+  siteOrigin() || "/",
+  // The site has no build id, and its requests stay as they are.
+  build
+    ? { headers: { [APP_BUILD_HEADER]: build }, fetch: fetchWithBuildCheck }
+    : undefined,
+);
 
 export const api = client.api;
 

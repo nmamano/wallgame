@@ -64,6 +64,7 @@ test("the app build writes the tag that the site's code reads", () => {
     "utf8",
   );
   expect(build).toContain('<meta name="wall-game-server" content="');
+  expect(build).toContain('<meta name="wall-game-build" content="');
 });
 
 /** The files that need the page's own address, and why. */
@@ -106,4 +107,17 @@ test("no other file of the site builds a server address", async () => {
       found.push(file);
   }
   expect(found).toEqual([]);
+});
+
+// It names the app's build, and hears when the server refuses that build.
+test("one file opens all sockets to our server", async () => {
+  const root = new URL("../frontend/src/", import.meta.url).pathname;
+  const found: string[] = [];
+  for await (const file of new Glob("**/*.{ts,tsx}").scan(root))
+    if (
+      !file.includes(".test.") &&
+      readFileSync(root + file, "utf8").includes("new WebSocket(")
+    )
+      found.push(file);
+  expect(found).toEqual(["lib/site-socket.ts"]);
 });

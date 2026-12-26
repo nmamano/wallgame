@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:web": "bun --cwd=../frontend run build && bun build-app.ts",
+    "build:web": "bun --bun --cwd=../frontend run build && bun build-app.ts",
     "sync": "cap sync"
   },
   "dependencies": {

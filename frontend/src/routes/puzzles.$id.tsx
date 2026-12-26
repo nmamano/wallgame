@@ -42,6 +42,7 @@ import type { PlayerColor } from "@/lib/player-colors";
 import { AudioControls } from "@/components/audio-controls";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useAppHold } from "@/lib/app-update";
 import {
   ArrowLeft,
   Check,
@@ -438,6 +439,7 @@ function PuzzlePageContent({
   onSolved,
   onRetrySavingProgress,
 }: PuzzlePageContentProps) {
+  useAppHold(true);
   const navigate = useNavigate();
   const {
     gameState,

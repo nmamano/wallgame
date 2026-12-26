@@ -10,7 +10,10 @@
 /dummy-engine
 /ignore
 /info
-/mobile
+/mobile/android
+/mobile/ios
+/mobile/ios-ui-test
+/mobile/test
 /official-custom-bot-client
 /tests
 .dockerignore

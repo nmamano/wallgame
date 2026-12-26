@@ -19,6 +19,7 @@
   "include": [
     "scripts/browser-harness/**/*.ts",
     "mobile/build-app.ts",
+    "mobile/public-files.ts",
     "mobile/test/**/*.ts",
     "mobile/web/**/*.ts"
   ]

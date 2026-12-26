@@ -11,6 +11,17 @@ final class LocalGameTest: AppTest {
 
 /// The app and its page, for both tests.
 class AppTest: XCTestCase {
+  /// iOS sometimes takes the very first touch back after the first start of a
+  /// new app: 3 of 37 in the simulator, and the second tap always worked
+  /// (2026-12-26, board task 2af295d3; the cause is not known). So the first tap
+  /// of a run gets a second try. Any other lost tap is a failure.
+  private static var isFirstTap = true
+  private static var lostFirstTaps = 0
+
+  override class func tearDown() {
+    print("FIRST TAP: \(lostFirstTaps) lost in this run")
+  }
+
   let app = XCUIApplication(bundleIdentifier: "io.wallgame.app")
   private let player1Cat = ["a8", "b7", "c6", "d5", "e4", "f3", "g2", "h1"]
   private let player2Cat = ["h8", "h6", "h8", "h6", "h8", "h6", "h8"]
@@ -75,10 +86,19 @@ class AppTest: XCTestCase {
 
   /// Taps and waits for what the tap must bring. On a failure it leaves a
   /// picture and the page's structure, as nobody can look at the simulator.
-  private func tap(_ element: XCUIElement, untilExists next: XCUIElement) {
+  func tap(_ element: XCUIElement, untilExists next: XCUIElement) {
     XCTAssertTrue(element.waitForExistence(timeout: 20), "missing: \(element)")
+    let isFirst = Self.isFirstTap
+    Self.isFirstTap = false
     element.tap()
     if next.waitForExistence(timeout: 30) { return }
+    if isFirst {
+      Self.lostFirstTaps += 1
+      print("FIRST TAP LOST: \(element) got no answer; one more try")
+      screenshot("first-tap-lost")
+      element.tap()
+      if next.waitForExistence(timeout: 30) { return }
+    }
     screenshot("failed")
     print(app.debugDescription)
     XCTFail("a tap on \(element) did not bring \(next)")

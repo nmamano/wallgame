@@ -7,6 +7,7 @@
  */
 
 import { createApp } from "./app";
+import { loadAppBundle } from "./app-build";
 import { loadHtmlShell } from "./routes/html-shell";
 import { startSessionMaintenance } from "./games/session-maintenance";
 import {
@@ -18,7 +19,10 @@ import { startBgsJanitor } from "./routes/bgs-janitor";
 // Unconditional, where this was gated on `import.meta.main` to keep it away
 // from tests. Nothing imports this file for its exports now, and dev is
 // unaffected: loadHtmlShell() returns undefined when FRONTEND_URL is set.
-const { app, websocket } = createApp({ htmlShell: loadHtmlShell() });
+const { app, websocket } = createApp({
+  htmlShell: loadHtmlShell(),
+  appBundle: loadAppBundle(),
+});
 
 // Bun.serve rather than a default export, so a port that cannot be bound
 // throws here and ends the process before the backstop below is installed.

@@ -29,7 +29,7 @@ import type { LiveGamesServerMessage } from "../../../shared/contracts/websocket
 import { getBoardSizeBucket } from "../../../shared/domain/past-games";
 import { variantDisplayName } from "../../../shared/domain/game-types";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
-import { siteSocketUrl } from "@/lib/site-origin";
+import { openSiteSocket } from "@/lib/site-socket";
 
 export const Route = createFileRoute("/live-games")({
   component: LiveGames,
@@ -98,7 +98,7 @@ function LiveGames() {
   }, []);
 
   useEffect(() => {
-    const ws = new WebSocket(siteSocketUrl("/ws/live-games"));
+    const ws = openSiteSocket("/ws/live-games");
     wsRef.current = ws;
 
     ws.addEventListener("open", () => {

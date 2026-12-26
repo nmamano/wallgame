@@ -152,7 +152,10 @@ describe("the app's pages read the API", () => {
     const response = await preflight(origin);
     expect(response.status).toBe(204);
     expect(corsHeaders(response)).toEqual([
-      ["access-control-allow-headers", "Authorization,Content-Type"],
+      [
+        "access-control-allow-headers",
+        "Authorization,Content-Type,X-App-Build",
+      ],
       ["access-control-allow-methods", "GET,POST,PUT"],
       ["access-control-allow-origin", origin],
       ["access-control-max-age", "600"],

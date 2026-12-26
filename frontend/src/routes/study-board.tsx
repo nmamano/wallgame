@@ -29,6 +29,7 @@ import {
   colorHexMap,
   type PlayerColor,
 } from "@/lib/player-colors";
+import { useAppHold } from "@/lib/app-update";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/study-board")({
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/study-board")({
 });
 
 function StudyBoard() {
+  useAppHold(true);
   // Board dimensions
   const [rows, setRows] = useState(10);
   const [cols, setCols] = useState(10);

@@ -131,6 +131,7 @@ export default tseslint.config(
       // Not mobile/capacitor.config.ts: its types are in mobile/node_modules,
       // which this check does not install.
       "mobile/build-app.ts",
+      "mobile/public-files.ts",
       "mobile/{test,web}/**/*.ts",
     ],
     languageOptions: {

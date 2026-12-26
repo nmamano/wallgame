@@ -21,7 +21,8 @@ import type {
   ActionRequestPayload,
   ActionNackCode,
 } from "../../../shared/contracts/controller-actions";
-import { siteSocketUrl } from "@/lib/site-origin";
+import { UPDATE_NEEDED_CLOSE_CODE } from "../../../shared/contracts/app-build";
+import { openSiteSocket } from "@/lib/site-socket";
 
 /**
  * What the page can tell the player about the connection.
@@ -103,9 +104,6 @@ const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 10000] as const;
 const reconnectDelayFor = (attempt: number): number =>
   RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];
 
-const buildSocketUrl = (gameId: string, token: string): string =>
-  siteSocketUrl(`/ws/games/${gameId}`, { token });
-
 export class GameClient {
   private socket: WebSocket | null = null;
   private handlers: GameClientHandlers = {};
@@ -151,13 +149,14 @@ export class GameClient {
 
   private openSocket(reportedState: TransportState): void {
     const generation = ++this.generation;
-    const url = buildSocketUrl(this.params.gameId, this.params.socketToken);
     console.debug("[game-client] opening websocket", {
       gameId: this.params.gameId,
       generation,
     });
     this.handlers.onTransportState?.(reportedState);
-    this.socket = new WebSocket(url);
+    this.socket = openSiteSocket(`/ws/games/${this.params.gameId}`, {
+      token: this.params.socketToken,
+    });
     this.socket.addEventListener("open", () => {
       if (generation !== this.generation) return;
       console.debug("[game-client] websocket open", {
@@ -253,9 +252,14 @@ export class GameClient {
       if (this.closedByClient) {
         return;
       }
-      if (event.code === GAME_SOCKET_GONE_CLOSE_CODE) {
+      if (
+        event.code === GAME_SOCKET_GONE_CLOSE_CODE ||
+        event.code === UPDATE_NEEDED_CLOSE_CODE
+      ) {
         // The game is gone from the server (for example, a restart dropped
-        // it). Retrying would only repeat this refusal forever.
+        // it). A server that runs another build than the phone app is a new
+        // one, so there it is gone too. Retrying would only repeat this
+        // refusal forever.
         this.handlers.onTransportState?.("gone");
         return;
       }

@@ -1,9 +1,15 @@
 /**
  * Makes the app's web files, mobile/dist, from the site's (frontend/dist): the
- * same files, the server's address and the app's start script before the site's
- * code, and build.json with the build's id and the hash of every file.
+ * files that go into the app, the app's start script before the site's code, and
+ * build.json with the build's id and the hash of every file.
  *
  *   bun mobile/build-app.ts
+ *
+ * The Dockerfile runs it, as our server gives these files to the app. The same
+ * commit must give the same id on every machine: the deploy tests the files on
+ * one and compares the id with the image's. For that, Bun must run Vite too
+ * (`bun --bun run build`); with Node, one line of Vite's helper is different
+ * (2026-12-26).
  *
  * APP_TEST_SERVER is the address of a server on the test computer, in place of
  * the site (mobile/test/update-server.ts).
@@ -11,23 +17,39 @@
 import { createHash } from "node:crypto";
 import {
   cpSync,
+  existsSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import type { AppBuild } from "../shared/contracts/app-build.ts";
+import { goesIntoApp } from "./public-files.ts";
 
 const MOBILE = import.meta.dirname;
 const SITE_CODE = '<script type="module"';
 const SERVER = process.env.APP_TEST_SERVER ?? "https://wallgame.io";
 
 /**
- * Writes `folder`/build.json and returns the build's id, which changes when any
- * file of the build does.
+ * The oldest app version that can run this build. Raise it only when the web
+ * files need something that older apps do not have, and only when the new version
+ * is live in that store. An app that is too old keeps its last build.
  */
-export const writeBuildFile = (folder: string) => {
-  const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+export const APPS: AppBuild["apps"] = {
+  ios: { oldest: "1.0", store: "https://apps.apple.com/app/id6852245648" },
+  android: {
+    oldest: "1.0",
+    store: "https://play.google.com/store/apps/details?id=io.wallgame.app",
+  },
+};
+
+const BUILD_TAG = /<meta name="wall-game-build" content="\w*">/;
+const buildTag = (id: string) =>
+  `<meta name="wall-game-build" content="${id}">`;
+
+const listFiles = (folder: string): AppBuild["files"] =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name !== "build.json")
     .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
     .sort()
@@ -37,22 +59,45 @@ export const writeBuildFile = (folder: string) => {
         .update(readFileSync(join(folder, name)))
         .digest("hex"),
     }));
+
+/**
+ * Writes the build's id into the page and `folder`/build.json, and returns it.
+ * The id changes when any file of the build does. The page holds the id, so the
+ * id comes from the files with an empty one in the page.
+ */
+export const sealBuild = (folder: string, apps = APPS) => {
+  const page = join(folder, "index.html");
+  const html = readFileSync(page, "utf8");
+  if (html.split(BUILD_TAG).length !== 2)
+    throw new Error("index.html does not have exactly one tag for the id");
+  writeFileSync(page, html.replace(BUILD_TAG, buildTag("")));
   const id = createHash("sha256")
-    .update(JSON.stringify(files))
+    .update(JSON.stringify(listFiles(folder)))
     .digest("hex")
     .slice(0, 16);
-  writeFileSync(join(folder, "build.json"), JSON.stringify({ id, files }));
+  writeFileSync(page, html.replace(BUILD_TAG, buildTag(id)));
+  const build: AppBuild = { id, files: listFiles(folder), apps };
+  writeFileSync(join(folder, "build.json"), JSON.stringify(build));
   return id;
 };
 
 const buildApp = async () => {
+  const site = join(MOBILE, "../frontend/dist");
   const dist = join(MOBILE, "dist");
+  if (!existsSync(join(site, "index.html")))
+    throw new Error("build the site first (frontend/dist)");
   rmSync(dist, { recursive: true, force: true });
-  cpSync(join(MOBILE, "../frontend/dist"), dist, { recursive: true });
+  for (const entry of readdirSync(site, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    const name = join(entry.parentPath, entry.name).slice(site.length + 1);
+    if (entry.isFile() && goesIntoApp(name))
+      cpSync(join(site, name), join(dist, name));
+  }
   const script = await Bun.build({
     entrypoints: [join(MOBILE, "web/app-start.ts")],
     minify: true,
-    define: { APP_SERVER: JSON.stringify(SERVER) },
   });
   writeFileSync(join(dist, "app-start.js"), await script.outputs[0].text());
   const page = join(dist, "index.html");
@@ -63,13 +108,14 @@ const buildApp = async () => {
     page,
     html.replace(
       SITE_CODE,
-      // The site's code reads the address in frontend/src/lib/site-origin.ts.
+      // The site's code reads both tags in frontend/src/lib/site-origin.ts.
       `<meta name="wall-game-server" content="${SERVER}">
+    ${buildTag("")}
     <script type="module" src="/app-start.js"></script>
     ${SITE_CODE}`,
     ),
   );
-  writeBuildFile(dist);
+  console.log(`the app's build is ${sealBuild(dist)}, for ${SERVER}`);
 };
 
 if (import.meta.main) await buildApp();

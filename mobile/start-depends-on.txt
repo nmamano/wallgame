@@ -1,0 +1,30 @@
+# The files that decide if the app starts with a new web build, finds the next one
+# and restarts at the right moment. When one of them changed since the live
+# commit, the deploy needs a green run of the workflow "Mobile" on both phones for
+# that commit first (ops-private/wallgame-vps-deploy.sh). One path a line, from the
+# root of the repository; a folder ends with "/". tests/mobile-build.test.ts checks
+# that each one is there.
+mobile/
+.github/workflows/mobile.yml
+shared/contracts/app-build.ts
+
+# The page, the mark "first screen drawn" and what runs before it.
+frontend/index.html
+frontend/src/main.tsx
+frontend/src/routes/__root.tsx
+frontend/src/routes/index.tsx
+
+# The addresses, the build's id in each request, the sockets, the mark "do not
+# restart now".
+frontend/src/lib/api.ts
+frontend/src/lib/app-update.ts
+frontend/src/lib/site-origin.ts
+frontend/src/lib/site-socket.ts
+server/app-build.ts
+server/app-origins.ts
+
+# What builds the files.
+Dockerfile
+frontend/vite.config.ts
+frontend/package.json
+frontend/bun.lock

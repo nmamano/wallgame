@@ -13,6 +13,7 @@ import { browserStorage } from "./lib/browser-storage";
 import { rememberVideoItem } from "./lib/puzzle-events";
 import { resetStalePreferences } from "./lib/preference-reset";
 import { RESETTABLE_GAME_SETUP_KEYS } from "./hooks/use-settings";
+import { UpdateNeededError } from "./lib/app-update";
 import { isEmbedded, markEmbeddedDocument } from "./lib/embedded-mode";
 
 /**
@@ -44,7 +45,16 @@ resetStalePreferences(
 markEmbeddedDocument(isEmbedded(), document.body);
 
 // From https://tanstack.com/query/latest/docs/framework/react/quick-start
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // The library's own rule, but for the phone app's old build: the server
+      // refuses that one each time.
+      retry: (failures, error) =>
+        failures < 3 && !(error instanceof UpdateNeededError),
+    },
+  },
+});
 
 // From https://tanstack.com/router/latest/docs/framework/react/quick-start
 // Route code is split per page (vite.config.ts). "intent": a link loads its

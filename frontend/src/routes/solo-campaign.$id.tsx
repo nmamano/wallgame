@@ -14,6 +14,7 @@ import type { WallPosition, PlayerId } from "../../../shared/domain/game-types";
 import type { PlayerColor } from "@/lib/player-colors";
 import { useCampaignCompletion } from "@/hooks/use-campaign-completion";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useAppHold } from "@/lib/app-update";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
 import { ArrowLeft, Check, Undo2 } from "lucide-react";
 
@@ -73,6 +74,7 @@ function SoloCampaignLevelContent({
   onComplete,
   onRetrySavingProgress,
 }: SoloCampaignLevelContentProps) {
+  useAppHold(true);
   const {
     gameState,
     isLoading,
