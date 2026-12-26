@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
+import { continueDeletion } from "../account-deletion";
 import { kindeClient, sessionManager } from "../kinde";
-import { getUserMiddleware, whoIs } from "../who-is";
+import { deletedLoginOf, getUserMiddleware, whoIs } from "../who-is";
 import { ensureUserExists, getUserIdFromKinde } from "../db/user-helpers";
 import { linkGuestGamesToNewAccount } from "../db/guest-games";
 import {
@@ -10,7 +11,7 @@ import {
   type MeResponse,
 } from "../../shared/contracts/user";
 import { formatFields } from "../log-line";
-import { createWsOriginCheck } from "../ws-origin";
+import { isSiteOrigin } from "../ws-origin";
 import {
   clearSignedIn,
   markSignedIn,
@@ -19,19 +20,6 @@ import {
   signInFailureReason,
   takeReturnPath,
 } from "./auth-return";
-
-// Logout clears the session, so another site must not be able to trigger it.
-// The site's own pages are exactly the origins its game socket accepts, so
-// ADDITIONAL_WS_ORIGINS also controls which origins can log out.
-//
-// This relies on the browser sending the site's real Origin on a same-origin
-// form POST. It does under the default Referrer-Policy; under
-// "Referrer-Policy: no-referrer" (set by the app, Caddy or Cloudflare) the
-// browser sends "Origin: null" instead, and every logout would get a 403.
-const isAllowedOrigin = createWsOriginCheck(
-  process.env.NODE_ENV,
-  process.env.ADDITIONAL_WS_ORIGINS,
-);
 
 // Largely based on:
 // https://docs.kinde.com/developer-tools/sdks/backend/typescript-sdk/
@@ -51,8 +39,9 @@ export const authRoute = new Hono()
   .get("/callback", async (c) => {
     // Gets called every time the user logs in or registers.
     const url = new URL(c.req.url);
+    const fresh = sessionManager(c);
     try {
-      await kindeClient.handleRedirectToApp(sessionManager(c), url);
+      await kindeClient.handleRedirectToApp(fresh, url);
     } catch (error) {
       // They cancelled at Google, came back to an old address, or Kinde did
       // not answer. No database call is in here: its faults stay below.
@@ -60,6 +49,22 @@ export const authRoute = new Hono()
         `[auth] sign-in not finished ${formatFields({ reason: signInFailureReason(error) })}`,
       );
       return c.redirect(SIGN_IN_PAGE);
+    }
+
+    // Kinde may still have the login of a deleted account, when it did not
+    // answer our call to delete it. No account and no sign-in for it.
+    const deletedLogin = await deletedLoginOf(fresh).catch((error: unknown) => {
+      // whoIs asks again on each request, so a fault here lets nobody in.
+      console.error("[auth] could not read the login in the callback", error);
+      return null;
+    });
+    if (deletedLogin) {
+      await fresh.destroySession();
+      // Without await: the page must not wait for Kinde.
+      void continueDeletion(deletedLogin).catch((error: unknown) =>
+        console.error("[account-deletion] not continued at sign-in", error),
+      );
+      return c.redirect("/profile?deleted=1");
     }
 
     // Ensure user exists in our database
@@ -98,7 +103,7 @@ export const authRoute = new Hono()
   // same-origin <img> or a cross-site link log the viewer out. A browser always
   // sends Origin on a cross-site POST, so a missing Origin is not a browser.
   .post("/logout", async (c) => {
-    if (!isAllowedOrigin(c.req.header("origin"))) {
+    if (!isSiteOrigin(c.req.header("origin"))) {
       return c.json({ error: "Forbidden" }, 403);
     }
     const logoutUrl = await kindeClient.logout(sessionManager(c));
@@ -118,7 +123,7 @@ export const authRoute = new Hono()
     getUserMiddleware,
     zValidator("json", linkGuestGamesSchema),
     async (c) => {
-      if (!isAllowedOrigin(c.req.header("origin"))) {
+      if (!isSiteOrigin(c.req.header("origin"))) {
         return c.json({ error: "Forbidden" }, 403);
       }
       clearSignedIn(c);

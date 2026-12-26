@@ -8,11 +8,17 @@
  * ended with it. Each socket route gets each such frame here, and the server
  * must still answer afterwards with no uncaught error.
  *
- * Needs no database: the one game is a guest friend game, held in memory.
+ * The sockets need no database: the one game is a guest friend game, held in
+ * memory. The server process needs one to start.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { WebSocket } from "ws";
 import type { GameCreateResponse } from "../shared/contracts/games";
+import {
+  setupEphemeralDb,
+  teardownEphemeralDb,
+  type TestDbHandle,
+} from "./setup-db";
 
 process.env.DATABASE_URL ??= "postgres://unused:unused@127.0.0.1:9/unused";
 
@@ -142,12 +148,18 @@ describe("a frame that is JSON but not a message", () => {
  */
 describe("the server process", () => {
   const indexPath = new URL("../server/index.ts", import.meta.url).pathname;
+  let database: TestDbHandle;
+  beforeAll(async () => {
+    database = await setupEphemeralDb();
+  }, 120_000);
+  afterAll(() => teardownEphemeralDb(database.container), 60_000);
 
   /** Starts server/index.ts on `port`. */
   const spawnServer = (port: number) =>
     Bun.spawn(["bun", indexPath], {
       env: {
         ...process.env,
+        DATABASE_URL: database.connectionUrl,
         PORT: String(port),
         // Skips the built frontend, which a test checkout does not have.
         FRONTEND_URL: "http://localhost:5173",

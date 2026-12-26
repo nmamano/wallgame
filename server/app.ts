@@ -21,6 +21,7 @@ import { appCors } from "./app-origins";
 import { printRequestLine } from "./log-line";
 import { puzzlesRoute } from "./routes/puzzles";
 import { authRoute } from "./routes/auth";
+import { accountRoute } from "./routes/account";
 import { appSessionRoute } from "./routes/app-session";
 import { settingsRoute } from "./routes/settings";
 import { gamesRoute, botsRoute } from "./routes/games";
@@ -148,6 +149,7 @@ export function createApp({
     .route("/ranking", rankingRoute)
     .route("/campaign", campaignRoute)
     .route("/app", appSessionRoute)
+    .route("/account", accountRoute)
     .route("/", authRoute); // /api/login, /api/register, etc.
 
   // One handler serves every socket route (game, custom bot, eval), so this

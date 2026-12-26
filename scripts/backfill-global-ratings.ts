@@ -11,8 +11,9 @@
  *   bun scripts/backfill-global-ratings.ts            # apply
  *   bun scripts/backfill-global-ratings.ts --dry-run  # report only
  */
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "../server/db";
+import { DELETED_PLAYER_NAME } from "../server/deleted-logins";
 import { gamesTable } from "../server/db/schema/games";
 import { gamePlayersTable } from "../server/db/schema/game-players";
 import { globalRatingsTable } from "../server/db/schema/global-ratings";
@@ -35,6 +36,25 @@ type Db = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
  * number nobody can reconcile later.
  */
 const collectGames = async (tx: Db): Promise<ReplayGame[]> => {
+  // Without the account, its games would be left out, and the ratings of the
+  // OPPONENTS would change. They cannot be rebuilt from the games any more.
+  const [{ count: lost }] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(gamesTable)
+    .innerJoin(gamePlayersTable, eq(gamesTable.gameId, gamePlayersTable.gameId))
+    .where(
+      and(
+        eq(gamesTable.rated, true),
+        isNull(gamePlayersTable.userId),
+        eq(gamePlayersTable.displayName, DELETED_PLAYER_NAME),
+      ),
+    );
+  if (lost > 0) {
+    throw new Error(
+      `${lost} rated game(s) of a deleted account: a rebuild would change the opponents' ratings`,
+    );
+  }
+
   const rows = await tx
     .select({
       gameId: gamesTable.gameId,

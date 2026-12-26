@@ -1,0 +1,97 @@
+/**
+ * Deletes a login at Kinde, through its Management API:
+ * https://docs.kinde.com/kinde-apis/management/ (read 2026-12-26).
+ *
+ * The key may only delete users, but it can delete every user that we have.
+ */
+const TIME_LIMIT_MS = 10_000;
+
+export type KindeAnswer =
+  /** Kinde says that it deleted the login. */
+  | "deleted"
+  /** Kinde does not know it: an earlier call did it, or something is wrong. */
+  | "unknown-user"
+  /** A clear no: nothing was deleted. */
+  | "refused"
+  /** It may have worked. */
+  | "unanswered";
+
+const settings = () => {
+  const domain = process.env.KINDE_DOMAIN;
+  const id = process.env.KINDE_M2M_CLIENT_ID;
+  const secret = process.env.KINDE_M2M_CLIENT_SECRET;
+  return domain && id && secret ? { domain, id, secret } : null;
+};
+
+export const canDeleteAtKinde = (): boolean => settings() !== null;
+
+/**
+ * Asked for at the address where the players sign in, so a key of another
+ * Kinde environment gets no token. Throws without one: nothing was deleted.
+ */
+export const getDeletionToken = async (): Promise<string> => {
+  const key = settings();
+  if (!key) throw new Error("No key for deletions at Kinde");
+  const response = await fetch(`${key.domain}/oauth2/token`, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: key.id,
+      client_secret: key.secret,
+      audience: `${key.domain}/api`,
+    }),
+    signal: AbortSignal.timeout(TIME_LIMIT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`Kinde gave no token: ${response.status}`);
+  }
+  const { access_token: token } = (await response.json()) as {
+    access_token?: unknown;
+  };
+  if (typeof token !== "string" || token === "") {
+    throw new Error("Kinde gave no token");
+  }
+  return token;
+};
+
+/** Never throws: an error in the middle of the call is "unanswered". */
+export const deleteAtKinde = async (
+  token: string,
+  authUserId: string,
+): Promise<KindeAnswer> => {
+  const query = new URLSearchParams({
+    id: authUserId,
+    is_delete_profile: "true",
+  });
+  try {
+    const response = await fetch(
+      `${process.env.KINDE_DOMAIN}/api/v1/user?${query.toString()}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(TIME_LIMIT_MS),
+      },
+    );
+    if (response.ok) return "deleted";
+    if (response.status >= 500) return "unanswered";
+    // NOT MEASURED YET: what Kinde answers for a user that it does not know.
+    // Its description names no code for it (2026-12-26).
+    const body = await response.text();
+    if (response.status === 404 || /USER_[A-Z_]*NOT_FOUND/.test(body)) {
+      return "unknown-user";
+    }
+    console.error("[account-deletion] Kinde refused", {
+      status: response.status,
+      codes: body.match(/\b[A-Z]+(?:_[A-Z]+)+\b/g)?.slice(0, 3),
+    });
+    return "refused";
+  } catch (error) {
+    console.warn("[account-deletion] no answer from Kinde", {
+      reason: error instanceof Error ? error.name : "unknown",
+    });
+    return "unanswered";
+  }
+};

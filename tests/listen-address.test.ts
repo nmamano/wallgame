@@ -4,9 +4,14 @@
  * server stays on this machine. Both run the real entrypoint, as its own
  * process.
  */
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { networkInterfaces } from "node:os";
 import packageJson from "../package.json";
+import {
+  setupEphemeralDb,
+  teardownEphemeralDb,
+  type TestDbHandle,
+} from "./setup-db";
 
 const indexPath = new URL("../server/index.ts", import.meta.url).pathname;
 
@@ -21,6 +26,13 @@ const answers = (host: string, port: number) =>
     () => false,
   );
 
+/** The server listens only when it has read the deleted logins. */
+let database: TestDbHandle;
+beforeAll(async () => {
+  database = await setupEphemeralDb();
+}, 120_000);
+afterAll(() => teardownEphemeralDb(database.container), 60_000);
+
 /** Starts the server and tells who gets an answer. */
 const reach = async (listenAddress: string | undefined) => {
   const probe = Bun.serve({ fetch: () => new Response(), port: 0 });
@@ -31,8 +43,7 @@ const reach = async (listenAddress: string | undefined) => {
       ...process.env,
       PORT: String(port),
       LISTEN_ADDRESS: listenAddress,
-      // Never reached: the drain state needs no database.
-      DATABASE_URL: "postgres://unused:unused@127.0.0.1:1/unused",
+      DATABASE_URL: database.connectionUrl,
       // Skips the built frontend, which a test checkout does not have.
       FRONTEND_URL: "http://localhost:5173",
     },
