@@ -55,7 +55,8 @@ export interface ActionRequestMessage<
 }
 
 export type ClientMessage =
-  | { type: "submit-move"; move: Move }
+  /** `positionId`: the position that the move was made for (LiveGameState). */
+  | { type: "submit-move"; move: Move; positionId?: number }
   | { type: "resign" }
   | { type: "ping" }
   | { type: "takeback-offer" }
@@ -119,6 +120,8 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     move: z.object({
       actions: boundedArray(gameActionSchema, ACTIONS_PER_TURN),
     }),
+    // Pages from before 2026-12-26 send none. Their move counts as it always did.
+    positionId: z.number().int().nonnegative().optional(),
   }),
   z.object({ type: z.literal("resign") }),
   z.object({ type: z.literal("ping") }),
@@ -215,8 +218,22 @@ export interface ActionNackMessage {
   serverTime: number;
 }
 
+/** The state of a running session. A stored game has no `positionId`. */
+export interface LiveGameState extends SerializedGameState {
+  /**
+   * Names this position. It only grows, so a position after a takeback has
+   * another one, although the number of moves is the same.
+   */
+  positionId: number;
+}
+
 export type ServerMessage =
-  | { type: "state"; state: SerializedGameState; evaluation?: number }
+  | { type: "state"; state: LiveGameState; evaluation?: number }
+  /**
+   * The move for this position was not played. The real state comes before it, and
+   * that state decides: a second copy of a played move is refused too.
+   */
+  | { type: "move-refused"; positionId: number; reason: string | null }
   | { type: "match-status"; snapshot: GameSnapshot }
   | { type: "welcome"; socketId: string }
   | { type: "error"; message: string }

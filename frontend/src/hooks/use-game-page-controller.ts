@@ -72,7 +72,9 @@ import {
   type PlayerControllerContext,
 } from "@/lib/player-controllers";
 import { RemotePlayerController } from "@/lib/remote-player-controller";
-import type { TransportState } from "@/lib/game-client";
+import type { KeptMoveReport, TransportState } from "@/lib/game-client";
+import { connectionText } from "@/lib/connection-text";
+import { pawnMoveArrows } from "@/lib/move-arrows";
 import { useOnlineGameSession } from "@/hooks/use-online-game-session";
 import {
   saveGameHandshake,
@@ -226,6 +228,8 @@ const generateLocalGameId = () => Math.random().toString(36).substring(2, 15);
 
 /** Displayed strength of the puzzle oracle. Nominal - puzzles are unrated. */
 const PUZZLE_ORACLE_RATING = 3000;
+/** Below this, a move's answer is not worth a word. */
+const SLOW_ANSWER_MS = 1000;
 
 const SPECTATOR_PLAYER_TYPES: PlayerType[] = ["friend", "friend"];
 const NOOP = () => undefined;
@@ -973,6 +977,8 @@ export function useGamePageController(gameId: string) {
       onTransportState: (state) => {
         setTransportState(state);
       },
+      onKeptMove: setKeptMove,
+      onMoveDropped: (reason) => setDroppedMove({ reason }),
       onChatMessage: (msg) => chatHandlerRef.current?.onMessage(msg),
       onChatError: (err) => chatHandlerRef.current?.onError(err),
       onError: (message) => {
@@ -1349,14 +1355,26 @@ export function useGamePageController(gameId: string) {
    * disconnected.
    */
   const [transportState, setTransportState] = useState<TransportState>("open");
+  /** No page of this seat can go on here: the board takes no more moves. */
+  const isSeatLost = transportState === "gone" || transportState === "moved";
   /**
-   * Staging stays open while the socket is down - the player keeps planning
-   * and keeps the actions they already chose, and the queue is submitted once
-   * the socket returns. Only SENDING is withheld, and it is withheld visibly:
-   * an End turn button that looks live and quietly does nothing is the same
-   * dishonesty as the stale board this change removes.
+   * The player's last finished turn, until the server's board shows it. The socket
+   * can be down: GameClient keeps the turn and sends it later (lib/kept-move.ts).
    */
-  const isReconnecting = transportState !== "open";
+  const [keptMove, setKeptMove] = useState<KeptMoveReport | null>(null);
+  /** The socket can be down. A finished turn, however, must be played first. */
+  const takesNoAction = isSeatLost || keptMove !== null;
+  const [droppedMove, setDroppedMove] = useState<{
+    reason: string | null;
+  } | null>(null);
+  const [isAnswerSlow, setIsAnswerSlow] = useState(false);
+  const keptStatus = keptMove?.status ?? null;
+  useEffect(() => {
+    setIsAnswerSlow(false);
+    if (keptStatus !== "sending") return;
+    const timer = setTimeout(() => setIsAnswerSlow(true), SLOW_ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [keptStatus]);
   /**
    * LOCAL play only: which of the two people sharing this device is playing
    * the current turn. An online seat must not be recorded here - see
@@ -1884,10 +1902,9 @@ export function useGamePageController(gameId: string) {
     gameState,
     boardPawns: baseBoardPawns,
     controllablePlayerId: actionablePlayerId,
-    canStage: canActNow && !viewingHistory && !interactionLocked,
-    canPremove: canBufferPremoves && !viewingHistory,
-    // Staging stays open while the socket is down; only SENDING is withheld.
-    canSubmit: !isReconnecting,
+    canStage:
+      canActNow && !viewingHistory && !interactionLocked && !takesNoAction,
+    canPremove: canBufferPremoves && !viewingHistory && !takesNoAction,
     maxStagedActions: gameState?.actionsRemaining ?? 2,
     mouseMoveLocked,
     mouseMoveLockedMessage,
@@ -1901,7 +1918,7 @@ export function useGamePageController(gameId: string) {
 
   // Extract values from hook for convenience
   const {
-    stagedActions,
+    stagedActions: newActions,
     premovedActions,
     selectedPawnId,
     draggingPawnId,
@@ -1931,14 +1948,20 @@ export function useGamePageController(gameId: string) {
     clearAnnotations,
   } = boardInteractions;
 
+  // A finished turn stays on the board as it was staged, until it is played.
+  const stagedActions = keptMove?.move.actions ?? newActions;
+
+  // The player goes on: they have read that their move was not played.
+  useEffect(() => {
+    if (newActions.length > 0 || selectedPawnId || keptMove)
+      setDroppedMove(null);
+  }, [newActions.length, selectedPawnId, keptMove]);
+
   // Manual commit for when user clicks commit button (fewer than 2 actions)
   const commitStagedActions = useCallback(
     (actions?: Action[]) => {
       if (historyCursor !== null) return;
-      // Also guarded here, not only on the button, so a caller that is not the
-      // button cannot send into a closed socket and drop the queue.
-      if (isReconnecting) return;
-      const moveActions = actions ?? stagedActions;
+      const moveActions = actions ?? newActions;
       if (moveActions.length === 0) return;
       if (submitMoveToController(moveActions)) {
         clearBoardStagedActions();
@@ -1946,8 +1969,7 @@ export function useGamePageController(gameId: string) {
     },
     [
       historyCursor,
-      isReconnecting,
-      stagedActions,
+      newActions,
       submitMoveToController,
       clearBoardStagedActions,
     ],
@@ -2276,7 +2298,21 @@ export function useGamePageController(gameId: string) {
   ]);
 
   // Arrows from the board interactions hook (staged and premoved move arrows)
-  const boardArrows = viewingHistory ? [] : boardInteractionArrows;
+  const keptMoveArrows = useMemo(
+    () =>
+      keptMove && gameState
+        ? pawnMoveArrows(
+            gameState,
+            keptMove.move.actions,
+            gameState.turn,
+            "staged",
+          )
+        : [],
+    [keptMove, gameState],
+  );
+  const boardArrows = viewingHistory
+    ? []
+    : [...keptMoveArrows, ...boardInteractionArrows];
 
   const gameStatus = gameState?.status ?? "playing";
   const gameTurn = gameState?.turn ?? 1;
@@ -2951,14 +2987,14 @@ export function useGamePageController(gameId: string) {
     // They belong to the player's own turn in a running game.
     const canStillPlayThem =
       gameState.status === "playing" && gameState.turn === activeLocalPlayerId;
-    if (stagedActions.length > 0 && !canStillPlayThem) {
+    if (newActions.length > 0 && !canStillPlayThem) {
       setStagedActions([]);
     }
-  }, [gameState, activeLocalPlayerId, stagedActions.length, setStagedActions]);
+  }, [gameState, activeLocalPlayerId, newActions.length, setStagedActions]);
 
   useEffect(() => {
-    latestStagedActionsRef.current = stagedActions;
-  }, [stagedActions]);
+    latestStagedActionsRef.current = newActions;
+  }, [newActions]);
 
   useEffect(() => {
     const prevCursor = previousHistoryCursorRef.current;
@@ -3509,23 +3545,25 @@ export function useGamePageController(gameId: string) {
       : null;
   const manualActionsDisabled = !controllerAllowsInteraction;
   const oneOfTwoUsed = !viewingHistory && boardInteractions.oneOfTwoUsed;
-  const hasActionMessage =
-    Boolean(actionError) ||
-    Boolean(selectedPawn) ||
-    isReconnecting ||
-    oneOfTwoUsed;
-  const actionStatusText = isReconnecting
-    ? transportState === "gone"
-      ? "This game is no longer available."
-      : transportState === "moved"
-        ? "This game was opened in another tab or device."
-        : "Reconnecting to the server..."
-    : (actionError ??
-      (selectedPawn
-        ? `Selected ${selectedPawn.type} (${cellToStandardNotation(selectedPawn.cell, rows)})`
-        : oneOfTwoUsed
-          ? ONE_ACTION_USED
-          : null));
+  const connectionStatusText = connectionText({
+    transport: transportState,
+    kept: keptStatus,
+    isSlow: isAnswerSlow,
+    // No clock runs before the first move of a game.
+    clockRuns:
+      effectiveConfig?.timeControl.preset !== "unlimited" &&
+      (gameState?.moveCount ?? 0) > 0,
+    dropped: droppedMove,
+  });
+  const actionStatusText =
+    connectionStatusText ??
+    actionError ??
+    (selectedPawn
+      ? `Selected ${selectedPawn.type} (${cellToStandardNotation(selectedPawn.cell, rows)})`
+      : oneOfTwoUsed
+        ? ONE_ACTION_USED
+        : null);
+  const hasActionMessage = actionStatusText !== null;
 
   const pendingActionsCount = canActNow
     ? stagedActions.length
@@ -3914,7 +3952,8 @@ export function useGamePageController(gameId: string) {
     onPawnDragEnd: handlePawnDragEnd,
     onCellDrop: handleCellDrop,
     isCellDropValid,
-    stagedActions: viewingHistory ? [] : stagedActions,
+    // What the buttons act on: a finished turn cannot be cleared or ended again.
+    stagedActions: viewingHistory ? [] : newActions,
     premovedActions: viewingHistory ? [] : premovedActions,
     oneOfTwoUsed,
     pendingActionsCount: boardPendingActionsCount,
@@ -3922,7 +3961,8 @@ export function useGamePageController(gameId: string) {
     hasActionMessage,
     actionError,
     actionStatusText,
-    isReconnecting,
+    connectionStatusText,
+    takesNoAction,
     clearStagedActions,
     commitStagedActions,
     // Annotation handlers and state (for board right-click interactions)

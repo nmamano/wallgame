@@ -44,8 +44,8 @@ interface BoardPanelProps {
   hasActionMessage: boolean;
   actionError: string | null;
   actionStatusText: string | null;
-  /** The game socket is down and trying to come back; do not let a move be sent. */
-  isReconnecting?: boolean;
+  /** The last finished turn is still on its way, or the game is not here. */
+  takesNoAction?: boolean;
   clearStagedActions: () => void;
   commitStagedActions: () => void;
 
@@ -81,7 +81,7 @@ export function BoardPanel({
   activeLocalPlayerId,
   hasActionMessage,
   actionError,
-  isReconnecting = false,
+  takesNoAction = false,
   actionStatusText,
   clearStagedActions,
   commitStagedActions,
@@ -97,6 +97,8 @@ export function BoardPanel({
 }: BoardPanelProps) {
   const hasLocalPlayer = primaryLocalPlayerId != null;
   const showStagedActionControls = hasLocalPlayer;
+  // The text can also be about the connection, which is no error of the player.
+  const showsError = actionError !== null && actionStatusText === actionError;
   const hasPendingActions =
     stagedActions.length > 0 || premovedActions.length > 0;
 
@@ -175,7 +177,7 @@ export function BoardPanel({
               {hasActionMessage && (
                 <span
                   className={`min-w-0 block whitespace-normal break-words ${
-                    actionError ? "text-red-500" : ""
+                    showsError ? "text-red-500" : ""
                   }`}
                   title={actionStatusText ?? undefined}
                 >
@@ -194,7 +196,7 @@ export function BoardPanel({
                 disabled={
                   gameState?.status !== "playing" ||
                   gameState?.turn !== activeLocalPlayerId ||
-                  isReconnecting
+                  takesNoAction
                 }
               />
             </div>
@@ -205,7 +207,7 @@ export function BoardPanel({
             {hasActionMessage && (
               <span
                 className={`min-w-0 block whitespace-normal break-words ${
-                  actionError ? "text-red-500" : ""
+                  showsError ? "text-red-500" : ""
                 }`}
                 title={actionStatusText ?? undefined}
               >

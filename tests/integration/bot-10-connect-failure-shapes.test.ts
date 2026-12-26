@@ -34,6 +34,7 @@
 import { describe, it, beforeAll, afterAll, expect, spyOn } from "bun:test";
 import { connect } from "node:net";
 import { WebSocket } from "ws";
+import { SEAT_MOVED_CLOSE_CODE } from "../../shared/contracts/websocket-messages";
 import type { StartedTestContainer } from "testcontainers";
 import { setupEphemeralDb, teardownEphemeralDb } from "../setup-db";
 import type {
@@ -461,9 +462,10 @@ describe("connect-failure shapes for a bot game that never starts", () => {
 
   it("V2: the websocket is refused for an invalid seat token", async () => {
     const play = await createIncidentShapeGame(compositeId);
-    await expectHandshakeRefused(
-      openPlayerSocket(play.gameId, "not-the-real-token"),
-    );
+    // The page hears a close code, as a browser cannot read an HTTP status.
+    const refused = await openPlayerSocket(play.gameId, "not-the-real-token");
+    const code = await new Promise((resolve) => refused.on("close", resolve));
+    expect(code).toBe(SEAT_MOVED_CLOSE_CODE);
     await sleep(SETTLE_MS);
 
     const f = await fingerprint("V2 rejected-token", play.gameId, bot);

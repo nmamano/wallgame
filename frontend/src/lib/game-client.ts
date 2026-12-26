@@ -1,8 +1,4 @@
-import type {
-  GameSnapshot,
-  Move,
-  SerializedGameState,
-} from "../../../shared/domain/game-types";
+import type { GameSnapshot, Move } from "../../../shared/domain/game-types";
 import type {
   ClientMessage,
   ServerMessage,
@@ -11,6 +7,7 @@ import type {
   ActionNackMessage,
   ChatChannel,
   ChatErrorCode,
+  LiveGameState,
 } from "../../../shared/contracts/websocket-messages";
 import {
   GAME_SOCKET_GONE_CLOSE_CODE,
@@ -21,6 +18,7 @@ import type {
   ActionRequestPayload,
   ActionNackCode,
 } from "../../../shared/contracts/controller-actions";
+import { fateOf, keepMove, type KeptMove } from "@/lib/kept-move";
 import { siteSocketUrl } from "@/lib/site-origin";
 
 /**
@@ -45,7 +43,7 @@ export type TransportState =
 
 export interface GameClientHandlers {
   onTransportState?: (state: TransportState) => void;
-  onState?: (state: SerializedGameState) => void;
+  onState?: (state: LiveGameState) => void;
   onMatchStatus?: (snapshot: GameSnapshot) => void;
   onWelcome?: (socketId: string) => void;
   onRematchOffer?: (playerId: number) => void;
@@ -67,6 +65,10 @@ export interface GameClientHandlers {
   }) => void;
   onChatError?: (error: { code: ChatErrorCode; message: string }) => void;
   onError?: (message: string) => void;
+  /** A finished turn that the server's board does not show yet; null when none. */
+  onKeptMove?: (kept: KeptMoveReport | null) => void;
+  /** It was not played. `reason`: the server's own words, or null. */
+  onMoveDropped?: (reason: string | null) => void;
 }
 
 export type ActionRequestOutcome =
@@ -78,6 +80,17 @@ export type ActionRequestOutcome =
       retryable?: boolean;
     }
   | { kind: "transport-error"; message?: string };
+
+/**
+ * What became of the player's last finished turn.
+ * - unsent: it waits for the connection; the server cannot have it.
+ * - unanswered: it was sent, and then the connection was lost.
+ * - sending: it is on its way.
+ */
+export interface KeptMoveReport {
+  move: Move;
+  status: "unsent" | "unanswered" | "sending";
+}
 
 interface InflightActionRequest {
   action: ControllerActionKind;
@@ -99,6 +112,13 @@ const ACTION_RESPONSE_TIMEOUT_MS = 5000;
  * the problem needs.
  */
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 10000] as const;
+
+/**
+ * How long a kept move waits for a sign of life, in order; the last repeats. The
+ * first is short, as the clock runs. They grow, or a slow network would lose each
+ * connection before it can answer.
+ */
+const NO_ANSWER_MS = [5000, 10000, 20000, 30000] as const;
 
 const reconnectDelayFor = (attempt: number): number =>
   RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];
@@ -125,6 +145,20 @@ export class GameClient {
   private reconnectAttempt = 0;
   private closedByClient = false;
   private connected = false;
+  private kept: KeptMove | null = null;
+  /** The newest state of this game, on any connection. */
+  private lastState: LiveGameState | null = null;
+  /** This connection has brought a state, so it is known what the server has. */
+  private heardState = false;
+  /** The kept move went out on this connection. */
+  private sentHere = false;
+  /** Pongs come in the order of the pings, so counting names them. */
+  private pings = 0;
+  private pongs = 0;
+  /** The ping that went after the kept move: its pong proves that it was heard. */
+  private provingPing = 0;
+  private noAnswerTimer: number | null = null;
+  private noAnswerRounds = 0;
 
   constructor(
     private readonly params: {
@@ -147,7 +181,17 @@ export class GameClient {
       return;
     }
     this.openSocket("connecting");
+    window.addEventListener("online", this.retryNow);
+    document.addEventListener("visibilitychange", this.retryNow);
   }
+
+  /** The network or the person is back: do not wait for the next try. */
+  private readonly retryNow = (): void => {
+    if (this.reconnectTimer === null) return;
+    if (document.visibilityState !== "visible") return;
+    this.clearReconnectTimer();
+    this.openSocket("reconnecting");
+  };
 
   private openSocket(reportedState: TransportState): void {
     const generation = ++this.generation;
@@ -157,7 +201,12 @@ export class GameClient {
       generation,
     });
     this.handlers.onTransportState?.(reportedState);
+    this.heardState = false;
+    this.sentHere = false;
+    this.pings = 0;
+    this.pongs = 0;
     this.socket = new WebSocket(url);
+    this.watchForAnswer();
     this.socket.addEventListener("open", () => {
       if (generation !== this.generation) return;
       console.debug("[game-client] websocket open", {
@@ -170,9 +219,7 @@ export class GameClient {
       this.handlers.onTransportState?.("open");
       // Start ping interval to keep the connection alive through idle timeouts
       this.pingInterval = window.setInterval(() => {
-        if (this.socket?.readyState === WebSocket.OPEN) {
-          this.socket.send(JSON.stringify({ type: "ping" }));
-        }
+        if (this.socket?.readyState === WebSocket.OPEN) this.ping();
       }, 30000);
     });
     this.socket.addEventListener("message", (event) => {
@@ -187,7 +234,16 @@ export class GameClient {
             turn: payload.state.turn,
             moveCount: payload.state.moveCount,
           });
+          this.hearState(payload.state);
           this.handlers.onState?.(payload.state);
+        } else if (payload.type === "pong") {
+          this.pongs += 1;
+        } else if (payload.type === "move-refused") {
+          // The state came before it. A move that is still kept was not played.
+          if (this.kept?.positionId === payload.positionId) {
+            this.endKeptMove();
+            this.handlers.onMoveDropped?.(payload.reason);
+          }
         } else if (payload.type === "match-status") {
           console.debug("[game-client] received match status", {
             gameId: this.params.gameId,
@@ -248,20 +304,21 @@ export class GameClient {
         generation,
         code: event.code,
       });
-      this.clearPingInterval();
-      this.resolveAllInflightAsTransportError("Connection to server closed.");
+      this.connectionLost();
       if (this.closedByClient) {
         return;
       }
       if (event.code === GAME_SOCKET_GONE_CLOSE_CODE) {
         // The game is gone from the server (for example, a restart dropped
         // it). Retrying would only repeat this refusal forever.
+        this.endKeptMove();
         this.handlers.onTransportState?.("gone");
         return;
       }
       if (event.code === SEAT_MOVED_CLOSE_CODE) {
         // Another tab or device holds the seat now; a retry with this token
         // would only be refused.
+        this.endKeptMove();
         this.handlers.onTransportState?.("moved");
         return;
       }
@@ -278,6 +335,110 @@ export class GameClient {
       // No reconnect is started here. A failed socket always follows its error
       // with a close, and starting a chain from both would run two.
     });
+  }
+
+  private connectionLost(): void {
+    this.clearPingInterval();
+    this.clearNoAnswerTimer();
+    this.resolveAllInflightAsTransportError("Connection to server closed.");
+    this.heardState = false;
+    this.sentHere = false;
+    this.reportKeptMove();
+  }
+
+  private hearState(state: LiveGameState): void {
+    this.lastState = state;
+    this.heardState = true;
+    if (!this.kept) return;
+    const fate = fateOf(this.kept, state);
+    if (fate === "open") {
+      this.sendKeptMove();
+      return;
+    }
+    this.endKeptMove();
+    if (fate === "dropped") this.handlers.onMoveDropped?.(null);
+  }
+
+  /**
+   * Once on each connection, and only when a state on this one has shown that the
+   * server still waits for it.
+   */
+  private sendKeptMove(): void {
+    const { kept } = this;
+    if (!kept || !this.heardState || this.sentHere) return;
+    this.sentHere = true;
+    kept.wasSent = true;
+    this.send({
+      type: "submit-move",
+      move: kept.move,
+      positionId: kept.positionId,
+    });
+    this.provingPing = this.ping();
+    this.watchForAnswer();
+    this.reportKeptMove();
+  }
+
+  /**
+   * A dead connection can look open for minutes, also one that never brings its
+   * first state. With a kept move the page does not wait for that.
+   */
+  private watchForAnswer(): void {
+    this.clearNoAnswerTimer();
+    if (!this.kept) return;
+    const wait =
+      NO_ANSWER_MS[Math.min(this.noAnswerRounds, NO_ANSWER_MS.length - 1)];
+    this.noAnswerTimer = window.setTimeout(() => {
+      this.noAnswerTimer = null;
+      const isHeard = this.sentHere && this.pongs >= this.provingPing;
+      this.noAnswerRounds += 1;
+      if (isHeard && this.noAnswerRounds < NO_ANSWER_MS.length) {
+        // The server has handled the move. Its answer can wait for the database.
+        // A new connection brings the board anyway, so do that in the end.
+        this.provingPing = this.ping();
+        this.watchForAnswer();
+        return;
+      }
+      this.leaveDeadSocket();
+    }, wait);
+  }
+
+  private leaveDeadSocket(): void {
+    const dead = this.socket;
+    // Its events do not count from here on: see `generation`.
+    this.generation += 1;
+    this.connectionLost();
+    dead?.close(1000, "No answer");
+    this.openSocket("reconnecting");
+  }
+
+  private endKeptMove(): void {
+    if (!this.kept) return;
+    this.kept = null;
+    this.sentHere = false;
+    this.noAnswerRounds = 0;
+    this.clearNoAnswerTimer();
+    this.reportKeptMove();
+  }
+
+  private reportKeptMove(): void {
+    const { kept } = this;
+    this.handlers.onKeptMove?.(
+      kept && {
+        move: kept.move,
+        status: this.sentHere
+          ? "sending"
+          : kept.wasSent
+            ? "unanswered"
+            : "unsent",
+      },
+    );
+  }
+
+  /** Returns the number of this ping on this connection. */
+  private ping(): number {
+    this.pings += 1;
+    this.send({ type: "ping" });
+    return this.pings;
   }
 
   private scheduleReconnect(): void {
@@ -342,7 +503,17 @@ export class GameClient {
       gameId: this.params.gameId,
       actionCount: move.actions.length,
     });
-    this.send({ type: "submit-move", move });
+    if (this.lastState?.positionId === undefined) {
+      // A server from before positionId: it would never answer a kept move.
+      this.send({ type: "submit-move", move });
+      return;
+    }
+    if (this.kept) return;
+    this.kept = keepMove(move, this.lastState);
+    this.reportKeptMove();
+    this.sendKeptMove();
+    // Not between two tries: the next one starts its own watch.
+    if (!this.sentHere && this.reconnectTimer === null) this.watchForAnswer();
   }
 
   sendResign(): void {
@@ -398,6 +569,9 @@ export class GameClient {
    */
   close(reason = "unspecified"): void {
     this.closedByClient = true;
+    this.endKeptMove();
+    window.removeEventListener("online", this.retryNow);
+    document.removeEventListener("visibilitychange", this.retryNow);
     this.clearReconnectTimer();
     this.clearPingInterval();
     if (!this.socket) {
@@ -415,6 +589,13 @@ export class GameClient {
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
+    }
+  }
+
+  private clearNoAnswerTimer(): void {
+    if (this.noAnswerTimer !== null) {
+      window.clearTimeout(this.noAnswerTimer);
+      this.noAnswerTimer = null;
     }
   }
 

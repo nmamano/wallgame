@@ -209,6 +209,18 @@ describe("a socket on a rotated seat credential", () => {
     expect(spectator.ws.readyState).toBe(OPEN);
   });
 
+  it("hears the same code when it comes back after the seat has moved", async () => {
+    // Its connection was away at that moment, so there was no socket to close.
+    // An HTTP refusal would show the page only a close, and it would try for ever.
+    const { game, stale } = await startHostGame();
+    stale.ws.close();
+    await reopenAsHost(game.gameId);
+
+    const back = await openSeat(game.gameId, game.socketToken);
+    expect(await back.closed).toBe(SEAT_MOVED_CLOSE_CODE);
+    expect(back.received).toEqual([]);
+  });
+
   it("stays open when the owner opens the game with the current token", async () => {
     const { game, stale } = await startHostGame();
 

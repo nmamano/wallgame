@@ -4,6 +4,8 @@ import {
   GAME_SOCKET_GONE_CLOSE_CODE,
   SEAT_MOVED_CLOSE_CODE,
 } from "../../../shared/contracts/websocket-messages";
+import type { ClientMessage } from "../../../shared/contracts/websocket-messages";
+import type { Move } from "../../../shared/domain/game-types";
 
 /**
  * Lifecycle tests for board 97f9d99c.
@@ -89,12 +91,16 @@ const runNextTimeout = (): number => {
 };
 
 const originalWindow = (globalThis as { window?: unknown }).window;
+const originalDocument = (globalThis as { document?: unknown }).document;
+/** The listeners on `window` and `document`, by the event's name. */
+let pageEvents: Record<string, Set<() => void>> = {};
 const originalWebSocket = (globalThis as { WebSocket?: unknown }).WebSocket;
 
 beforeEach(() => {
   FakeSocket.instances = [];
   pendingTimeouts = [];
   nextTimerId = 1;
+  pageEvents = {};
   (globalThis as { window?: unknown }).window = {
     location: { origin: "http://localhost:5173" },
     setTimeout: (fn: () => void, delay: number) => {
@@ -109,12 +115,24 @@ beforeEach(() => {
     // The keepalive ping is not what these tests measure; its timer is
     // handed out and dropped.
     clearInterval: () => undefined,
+    addEventListener: (type: string, fn: () => void) => {
+      (pageEvents[type] ??= new Set()).add(fn);
+    },
+    removeEventListener: (type: string, fn: () => void) => {
+      pageEvents[type]?.delete(fn);
+    },
+  };
+  (globalThis as { document?: unknown }).document = {
+    ...(globalThis as { window: object }).window,
+    visibilityState: "visible",
+    querySelector: () => null,
   };
   (globalThis as { WebSocket?: unknown }).WebSocket = FakeSocket;
 });
 
 afterEach(() => {
   (globalThis as { window?: unknown }).window = originalWindow;
+  (globalThis as { document?: unknown }).document = originalDocument;
   (globalThis as { WebSocket?: unknown }).WebSocket = originalWebSocket;
 });
 
@@ -287,5 +305,221 @@ describe("GameClient and a seat opened in another tab or device", () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+/** a7a9b402: a finished turn is not lost when the connection breaks. */
+describe("GameClient and a kept move", () => {
+  const MOVE: Move = { actions: [{ type: "cat", target: [0, 2] }] };
+  const PLAYED = "Cc4";
+  /** A 4x4 board where player 1 moves; `history` holds the notations. */
+  const board = (
+    positionId: number | undefined,
+    history: string[] = [],
+    status = "playing",
+  ) =>
+    JSON.stringify({
+      type: "state",
+      state: {
+        status,
+        turn: 1,
+        moveCount: history.length,
+        positionId,
+        config: { boardHeight: 4 },
+        history: history.map((notation, index) => ({ index, notation })),
+      },
+    });
+  const refused = (positionId: number, reason: string | null = null) =>
+    JSON.stringify({ type: "move-refused", positionId, reason });
+  const PONG = JSON.stringify({ type: "pong", timestamp: 0 });
+
+  const play = () => {
+    const kept: (string | null)[] = [];
+    const dropped: (string | null)[] = [];
+    const client = new GameClient({ gameId: "g1", socketToken: "tok" });
+    client.connect({
+      onKeptMove: (report) => kept.push(report?.status ?? null),
+      onMoveDropped: (reason) => dropped.push(reason),
+    });
+    return { client, kept, dropped };
+  };
+  const socket = () => FakeSocket.instances[FakeSocket.instances.length - 1];
+  const open = (...messages: string[]) => {
+    socket().emitOpen();
+    messages.forEach((message) => socket().emitMessage(message));
+  };
+  /** The position ids of the moves that went out on the newest connection. */
+  const sentMoves = () =>
+    socket()
+      .sent.map((raw) => JSON.parse(raw) as ClientMessage)
+      .flatMap((message) =>
+        message.type === "submit-move" ? [message.positionId] : [],
+      );
+
+  it("sends a move once and forgets it when the board shows it", () => {
+    const { client, kept, dropped } = play();
+    open(board(7, ["a", "b"]));
+    client.sendMove(MOVE);
+    expect(sentMoves()).toEqual([7]);
+    // A state for another reason, for example a gift of time, is no answer.
+    socket().emitMessage(board(7, ["a", "b"]));
+    expect(sentMoves()).toEqual([7]);
+    expect(kept.at(-1)).toBe("sending");
+    socket().emitMessage(board(8, ["a", "b", PLAYED]));
+    expect(kept.at(-1)).toBeNull();
+    expect(dropped).toEqual([]);
+    expect(pendingTimeouts).toHaveLength(0);
+  });
+
+  it("keeps a move made while the connection is away, and sends it after the board", () => {
+    const { client, kept } = play();
+    open(board(0));
+    socket().emitClose();
+    client.sendMove(MOVE);
+    expect(kept.at(-1)).toBe("unsent");
+    runNextTimeout();
+    open();
+    expect(sentMoves()).toEqual([]);
+    socket().emitMessage(board(0));
+    expect(sentMoves()).toEqual([0]);
+  });
+
+  it("sends again on a new connection when the server never got it", () => {
+    const { client, kept } = play();
+    open(board(0));
+    client.sendMove(MOVE);
+    socket().emitClose();
+    expect(kept.at(-1)).toBe("unanswered");
+    runNextTimeout();
+    open(board(0));
+    expect(sentMoves()).toEqual([0]);
+  });
+
+  it("does not send again what the server has, also after the opponent's reply", () => {
+    const { client, kept, dropped } = play();
+    open(board(0));
+    client.sendMove(MOVE);
+    socket().emitClose();
+    runNextTimeout();
+    open(board(2, [PLAYED, "b"]));
+    expect(sentMoves()).toEqual([]);
+    expect(kept.at(-1)).toBeNull();
+    expect(dropped).toEqual([]);
+  });
+
+  it("knows a move that won, also when the second copy is refused", () => {
+    const { client, dropped } = play();
+    open(board(0));
+    client.sendMove(MOVE);
+    socket().emitMessage(board(1, [PLAYED], "finished"));
+    socket().emitMessage(refused(0, "Game has already finished"));
+    expect(dropped).toEqual([]);
+  });
+
+  it("drops a move when the game went on without it, and takes the next one", () => {
+    const { client, kept, dropped } = play();
+    open(board(4, ["a", "b"]));
+    socket().emitClose();
+    client.sendMove(MOVE);
+    runNextTimeout();
+    // A takeback: the same player moves, in another position.
+    open(board(6, []));
+    expect(sentMoves()).toEqual([]);
+    expect(dropped).toEqual([null]);
+    expect(kept.at(-1)).toBeNull();
+    client.sendMove(MOVE);
+    expect(sentMoves()).toEqual([6]);
+  });
+
+  it("drops a refused move with the server's words, but not for an old refusal", () => {
+    const { client, dropped } = play();
+    open(board(5, ["a"]));
+    client.sendMove(MOVE);
+    socket().emitMessage(refused(3));
+    expect(dropped).toEqual([]);
+    socket().emitMessage(board(5, ["a"]));
+    socket().emitMessage(refused(5, "Illegal wall"));
+    expect(dropped).toEqual(["Illegal wall"]);
+  });
+
+  it("leaves a connection that gives no sign of life, and waits longer each time", () => {
+    const { client } = play();
+    open(board(0));
+    client.sendMove(MOVE);
+    const waits: number[] = [];
+    for (let round = 0; round < 5; round += 1) {
+      // A chat line proves nothing about the way to the server.
+      socket().emitMessage(JSON.stringify({ type: "welcome", socketId: "s" }));
+      const count = FakeSocket.instances.length;
+      waits.push(runNextTimeout());
+      expect(FakeSocket.instances).toHaveLength(count + 1);
+      open(board(0));
+      expect(sentMoves()).toEqual([0]);
+    }
+    expect(waits).toEqual([5000, 10000, 20000, 30000, 30000]);
+  });
+
+  it("stays on a connection that answers the ping after the move", () => {
+    const { client } = play();
+    open(board(0));
+    client.sendMove(MOVE);
+    socket().emitMessage(PONG);
+    runNextTimeout();
+    expect(FakeSocket.instances).toHaveLength(1);
+    // The next ping has no answer: the connection died in the meantime.
+    runNextTimeout();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it("does not take the pong of an older ping for the answer", () => {
+    const { client } = play();
+    open(board(0));
+    client.sendMove(MOVE);
+    socket().emitMessage(board(1, [PLAYED]));
+    // The pong of the first move's ping is still on its way.
+    client.sendMove(MOVE);
+    socket().emitMessage(PONG);
+    runNextTimeout();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it("leaves a new connection that opens and brings no board", () => {
+    const { client } = play();
+    open(board(0));
+    socket().emitClose();
+    client.sendMove(MOVE);
+    runNextTimeout();
+    open();
+    expect(runNextTimeout()).toBe(5000);
+    expect(FakeSocket.instances).toHaveLength(3);
+  });
+
+  it("tries at once when the network is back", () => {
+    play();
+    open(board(0));
+    socket().emitClose();
+    pageEvents.online.forEach((listener) => listener());
+    expect(FakeSocket.instances).toHaveLength(2);
+    expect(pendingTimeouts).toHaveLength(0);
+  });
+
+  it("ends a kept move when the game or the seat is gone", () => {
+    for (const code of [GAME_SOCKET_GONE_CLOSE_CODE, SEAT_MOVED_CLOSE_CODE]) {
+      const { client, kept, dropped } = play();
+      open(board(0));
+      client.sendMove(MOVE);
+      socket().emitClose(code);
+      expect(kept.at(-1)).toBeNull();
+      expect(dropped).toEqual([]);
+      expect(pendingTimeouts).toHaveLength(0);
+    }
+  });
+
+  it("sends as before to a server that names no position", () => {
+    const { client, kept } = play();
+    open(board(undefined));
+    client.sendMove(MOVE);
+    expect(sentMoves()).toEqual([undefined]);
+    expect(kept).toEqual([]);
   });
 });

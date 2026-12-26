@@ -5,6 +5,7 @@ import { createWsOriginCheck } from "../ws-origin";
 import type { WSContext, WSMessageEvent } from "hono/ws";
 import {
   applyPlayerMove,
+  OtherPositionError,
   getSerializedState,
   getSession,
   getSessionSnapshot,
@@ -57,6 +58,7 @@ import type { GameState } from "../../shared/domain/game-state";
 import { openingMoveHoldSeconds } from "../../shared/domain/walks";
 import type {
   InboundClientMessage,
+  ServerMessage,
   InboundActionRequestMessage,
   ChatChannel,
   ChatErrorCode,
@@ -1423,12 +1425,37 @@ const handleMove = async (
   const totalRows = session.config.boardHeight;
 
   const drawOfferFrom = session.pendingDrawFrom;
-  const newState = applyPlayerMove({
-    id: socket.sessionId,
-    playerId,
-    move: message.move,
-    timestamp: Date.now(),
-  });
+  const { positionId } = message;
+  let newState: GameState;
+  try {
+    newState = applyPlayerMove({
+      id: socket.sessionId,
+      playerId,
+      move: message.move,
+      timestamp: Date.now(),
+      positionId,
+    });
+  } catch (error) {
+    if (positionId === undefined) throw error;
+    const reason =
+      error instanceof OtherPositionError
+        ? null
+        : errorTextForClient(error, "Move could not be applied");
+    logLine("[ws] move refused", {
+      sessionId: socket.sessionId,
+      playerId,
+      reason: reason ?? "made for another position",
+    });
+    sendStateOnce(socket);
+    socket.ctx.send(
+      JSON.stringify({
+        type: "move-refused",
+        positionId,
+        reason,
+      } satisfies ServerMessage),
+    );
+    return;
+  }
   // The recipient played on instead of answering, which declines the offer
   // (applyActionToSession retired it). Tell both sides, as an explicit decline
   // would; once the game is over, the offer ends without a word.
@@ -1447,7 +1474,15 @@ const handleMove = async (
 
   // Process rating update and send match-status if game ended
   if (newState.status === "finished") {
-    await processRatingUpdate(socket.sessionId);
+    // The move counts, whatever fails here: the state below must go out.
+    try {
+      await processRatingUpdate(socket.sessionId);
+    } catch (error) {
+      console.error("[ratings] failed after move", {
+        error,
+        sessionId: socket.sessionId,
+      });
+    }
     try {
       await persistCompletedGame(getSession(socket.sessionId));
     } catch (error) {
@@ -2762,6 +2797,12 @@ const handleClientMessage = async (
   }
 };
 
+/** What the page hears as the close of its socket: see the upgrade below. */
+interface GameSocketRefusal {
+  code: number;
+  reason: string;
+}
+
 interface GameSocketMeta {
   sessionId: string;
   socketToken: string | null; // null for spectators
@@ -2783,8 +2824,8 @@ interface GameSocketMeta {
 interface GameSocketEnv {
   Variables: UserEnv["Variables"] & {
     gameSocketMeta?: GameSocketMeta;
-    /** Set instead of the meta when a player socket names a game that is gone. */
-    gameSocketGone?: { sessionId: string };
+    /** Set instead of the meta when a player's page must stop trying. */
+    gameSocketRefusal?: GameSocketRefusal;
   };
 }
 
@@ -2955,7 +2996,10 @@ const gameSocketAuth: MiddlewareHandler<GameSocketEnv> = async (c, next) => {
 
   if (resolved.kind === "game-not-found") {
     recordSocketConnect(sessionId, { role, outcome: "game-not-found" });
-    c.set("gameSocketGone", { sessionId });
+    c.set("gameSocketRefusal", {
+      code: GAME_SOCKET_GONE_CLOSE_CODE,
+      reason: "Game not found",
+    } satisfies GameSocketRefusal);
     await next();
     return;
   }
@@ -2966,7 +3010,13 @@ const gameSocketAuth: MiddlewareHandler<GameSocketEnv> = async (c, next) => {
       sessionId,
       role,
     });
-    return c.text("Invalid socket token", 401);
+    // The seat was opened elsewhere while this page had no connection.
+    c.set("gameSocketRefusal", {
+      code: SEAT_MOVED_CLOSE_CODE,
+      reason: "Seat opened elsewhere",
+    } satisfies GameSocketRefusal);
+    await next();
+    return;
   }
 
   const user = c.get("user");
@@ -3026,13 +3076,15 @@ export const registerGameSocketRoute = (app: Hono) => {
     gameOptionalAuth,
     gameSocketAuth,
     upgradeWebSocket((c) => {
-      const gone = c.get("gameSocketGone") as { sessionId: string } | undefined;
-      if (gone) {
+      const refusal = c.get("gameSocketRefusal") as
+        | GameSocketRefusal
+        | undefined;
+      if (refusal) {
         return {
           onOpen(_event: Event, ws: WSContext) {
             // A browser cannot read the HTTP status of a refused upgrade,
             // only a close code, so the socket opens just to be closed.
-            ws.close(GAME_SOCKET_GONE_CLOSE_CODE, "Game not found");
+            ws.close(refusal.code, refusal.reason);
           },
         };
       }

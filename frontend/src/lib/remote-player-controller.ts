@@ -96,9 +96,10 @@ export class RemotePlayerController implements RemoteHumanController {
   }
 
   submitMove(move: Move): void {
-    const client = this.getClient();
-    client.sendMove(move);
-    this.delegate.submitMove(move);
+    // The page can finish a turn that nobody asks for at this moment, for
+    // example after a move that was dropped. The move must go out all the same.
+    if (this.delegate.hasPendingMove()) this.delegate.submitMove(move);
+    this.getClient().sendMove(move);
   }
 
   hasPendingMove(): boolean {

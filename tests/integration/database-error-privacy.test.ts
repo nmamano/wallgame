@@ -197,16 +197,16 @@ describe("a finished game that cannot be stored", () => {
     expect(log).toContain("game_players");
   }, 30_000);
 
-  it("keeps a failed rating write off the wire, and logs it", async () => {
+  it("keeps a failed rating write off the wire, logs it, and says that the game ended", async () => {
     const { log, wire } = await finishWithBrokenTable(
       ACCOUNTS.map(account),
       true,
       "user_auth",
     );
-    expect(wire).toContain("Move could not be applied");
+    expect(wire).toContain('"status":"finished"');
     expect(wire).not.toContain("Failed query");
     for (const id of ACCOUNTS) expect(wire).not.toContain(id);
-    expect(log).toContain("[persistence] failed during a move");
+    expect(log).toContain("[ratings] failed after move");
     expect(log).toContain("code=42P01");
   }, 30_000);
 });

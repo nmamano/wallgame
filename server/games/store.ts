@@ -33,6 +33,7 @@ import type {
   LiveGameSummary,
   LobbyGame,
 } from "../../shared/contracts/games";
+import type { LiveGameState } from "../../shared/contracts/websocket-messages";
 import { applyRatingsForFinishedGame } from "../db/rating-write";
 import { Outcome } from "./rating-system";
 import { isBotClientConnected } from "./custom-bot-store";
@@ -174,6 +175,8 @@ export interface GameSession {
   gameInstanceId: number;
   lastScoredGameInstanceId: number;
   gameState: GameState;
+  /** One more for each action that changed gameState: LiveGameState. */
+  positionId: number;
   /**
    * The player waiting on an answer to a takeback offer, if any.
    *
@@ -1338,6 +1341,7 @@ export const createGameSession = (args: {
     gameInstanceId: 0,
     lastScoredGameInstanceId: -1,
     gameState: createGameState(completeConfig),
+    positionId: 0,
     spectatorGuestNames: new Map(),
   };
 
@@ -1937,6 +1941,7 @@ const applyActionToSession = (
   }
   const next = session.gameState.applyGameAction(action);
   session.gameState = next;
+  session.positionId += 1;
   session.updatedAt = Date.now();
   if (next.moveCount !== 0) session.openingWalks = undefined;
   // Everything that reaches here is the game moving on, which is exactly what a
@@ -1982,13 +1987,20 @@ const applyActionToSession = (
   return next;
 };
 
+/** The move was made for a position that is gone. */
+export class OtherPositionError extends Error {}
+
 export const applyPlayerMove = (args: {
   id: string;
   playerId: PlayerId;
   move: Move;
   timestamp: number;
+  positionId?: number;
 }): GameState => {
   const session = ensureSession(args.id);
+  if (args.positionId !== undefined && args.positionId !== session.positionId) {
+    throw new OtherPositionError();
+  }
   if (session.gameState.status !== "playing") {
     throw new Error("Game has already finished");
   }
@@ -2226,9 +2238,9 @@ export const serializeGameState = (
   };
 };
 
-export const getSerializedState = (id: string): SerializedGameState => {
+export const getSerializedState = (id: string): LiveGameState => {
   const session = ensureSession(id);
-  return serializeGameState(session);
+  return { ...serializeGameState(session), positionId: session.positionId };
 };
 
 export interface RematchSessionResult {
@@ -2391,6 +2403,7 @@ export const createRematchSession = (
     gameInstanceId: 0,
     lastScoredGameInstanceId: -1,
     gameState,
+    positionId: 0,
     // Seat names ride along on the spread seats above, so a guest keeps their
     // animal across the rematch. Spectator names deliberately do not: they are
     // keyed by socket, and the rematch is a new game with new connections.
