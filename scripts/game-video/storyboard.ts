@@ -47,13 +47,13 @@ import { pawnFileName, type PawnLook } from "../../shared/domain/pawn-styles";
 import { boardPawns } from "../../shared/domain/pawns";
 import type { SeatKind } from "./daily-candidates";
 import { replayDistances } from "./race-replay";
+import { CHROME } from "./chrome.mjs";
 import { checkEdlAgainstGame, dailySeatColors, validateEdl } from "./edl.mjs";
 import { siteMove } from "./site-move.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../..");
 const PAWN_DIR = join(REPO, "frontend/public/pawns");
-const CHROME = "/usr/bin/google-chrome";
 
 /** One tile's board, in CSS pixels; the sheet is TILE_COLUMNS tiles wide. */
 const TILE_BOARD = 300;

@@ -17,6 +17,9 @@
 #   wallgame.fullCheckRunner  the program here that starts a job there:
 #                             <runner> --wait 60 <name> <threads> <memory> -- <command>
 #   wallgame.fullCheckPath    folders to put first in PATH there (optional)
+#   wallgame.fullCheckChrome  the Chrome there (optional): without one, the
+#                             tests that need it are skipped, and the result
+#                             names them
 #
 # The runner starts the command in a job folder and prints "started <unit>" and
 # "folder: ~/<path> (...". The job folder gets the files log, meta (exit=<code>
@@ -128,8 +131,9 @@ run_there() {
 
   # shellcheck disable=SC2016 # the other machine's $HOME, $PATH and $PWD
   started=$("$runner" --wait 60 "wg-gate-$short" "$THREADS" "$MEMORY" -- \
-    bash -c 'PATH=$1:$PATH exec bash "$HOME/$2/full-check-run.sh" "$3" "$HOME/$2/repo.git" "$PWD/result"' \
-    full-check "$(git config wallgame.fullCheckPath || echo /usr/bin)" "$CACHE" "$sha" 9>&-)
+    bash -c 'PATH=$1:$PATH CHROME_PATH=$2 exec bash "$HOME/$3/full-check-run.sh" "$4" "$HOME/$3/repo.git" "$PWD/result"' \
+    full-check "$(git config wallgame.fullCheckPath || echo /usr/bin)" \
+    "$(git config wallgame.fullCheckChrome)" "$CACHE" "$sha" 9>&-)
   code=$?
   why="it did not start the job (exit $code)"
   [[ $code == 0 ]] || return 4

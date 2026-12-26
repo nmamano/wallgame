@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { CHROME } from "../chrome.mjs";
 import { clipSoundName } from "../overlay-clips.mjs";
 import { OVERLAYS } from "../overlays.mjs";
 import { stripPlan, stripsHtml, timelineOf, writeStrips } from "./strips.mjs";
@@ -167,7 +168,6 @@ describe("event strips", () => {
     });
   });
 
-  const CHROME = "/usr/bin/google-chrome";
   const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
   // The one end-to-end check: ffmpeg cuts the frames and Chrome shoots the
   // page. One event (four ffmpeg calls) on a small, cheap clip: the layout

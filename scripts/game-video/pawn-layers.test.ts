@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { CHROME } from "./chrome.mjs";
 import {
   composePawn,
   inlinePawn,
@@ -120,7 +121,6 @@ describe("inlinePawn", () => {
   Content-Type closes the src attribute and adds onerror. The site's
   storyboard runs this Chrome on auntie; a box without it skips.
 */
-const CHROME = "/usr/bin/google-chrome";
 describe.skipIf(!existsSync(CHROME))("composePawn in Chromium", () => {
   /** Compose a pawn from a server that answers with `type`. */
   const compose = async (type: string) => {

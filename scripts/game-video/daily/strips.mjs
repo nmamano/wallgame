@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHROME } from "../chrome.mjs";
 
 /**
  * @typedef {{ ply: number, at: number }} TimelineMove
@@ -170,8 +171,6 @@ export const stripPlan = (timeline, durationSeconds) => {
 
 /** The width of one frame in a strip. */
 const FRAME_WIDTH = 270;
-/** The Chrome that storyboard.ts lays its page out with, on this box. */
-const CHROME = "/usr/bin/google-chrome";
 
 const esc = (text) =>
   String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
