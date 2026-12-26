@@ -302,6 +302,7 @@ import {
   leadPushCamera,
   REPLAY_PUSH,
   replayCamera,
+  replayOrigin,
   zoomWaitAfterLanding,
 } from "./camera-beats.mjs";
 import {
@@ -1078,6 +1079,12 @@ const STAMP_LAND_AT = 0.3;
  * the board at the stamp's size).
  */
 const STAMP_MAX_WIDTH = 0.9;
+/**
+ * Where a ko ending's banner starts on the board, its slant with it (stage.html
+ * #koBanner; measured 2026-12-26). A catch that reaches under it moves the
+ * banner to the upper half.
+ */
+const KO_BANNER_TOP = 0.55;
 const EFFECT_REST_SECONDS = 0.3;
 const ZOOM_IN = 0.12;
 const ZOOM_OUT = 0.25;
@@ -7001,26 +7008,36 @@ const renderStyle = async (styleName) => {
     };
     return { ...onThisBoard, ...walkPaint(onThisBoard) };
   };
+  /** The catch, or the cell a game ended on, as boxes on the board image. */
+  const endBoxes = (endAt) => [
+    {
+      x0: endAt.x - GRID.pitchX / 2,
+      y0: endAt.y - GRID.pitchY / 2,
+      x1: endAt.x + GRID.pitchX / 2,
+      y1: endAt.y + GRID.pitchY / 2,
+    },
+    ...(capturePicture ? [capturePicture.mouseArt, capturePicture.catArt] : []),
+  ];
+  const unionOf = (boxes) => ({
+    x0: Math.min(...boxes.map((b) => b.x0)),
+    y0: Math.min(...boxes.map((b) => b.y0)),
+    x1: Math.max(...boxes.map((b) => b.x1)),
+    y1: Math.max(...boxes.map((b) => b.y1)),
+  });
   /**
-   * Where a replay ending's word lands (stamp-spot.mjs finishSpot), over the
-   * board as the ending's camera leaves it on `endAt`, the cell of ply
-   * `plyIndex`. It keeps off the catch, the badge and the credit, and off
-   * the last move's arrows and the other pawns where it can.
+   * What a replay ending of ply `plyIndex` places over the board as its
+   * camera leaves it: the point it pushes in on (`origin`), the side of its
+   * badge, and its word (stamp-spot.mjs finishSpot), or null for a game that
+   * ends with none. The badge keeps left, and goes right only where it hides
+   * less of the catch and the last move's arrows there. The word keeps off
+   * the catch, the badge and the credit, and off the arrows and the other
+   * pawns where it can.
    */
-  const finishWordSpot = async (plyIndex, endAt) => {
-    const measured = await stage.evaluate(
-      (w) => ({ word: window.__stampBox(w), boxes: window.__replayBoxes() }),
-      FINISH_WORD,
-    );
-    const zoom = replayCamera(REPLAY_PUSH.seconds, endAt);
+  const replayLook = async (plyIndex, endAt) => {
+    const ends = endBoxes(endAt);
+    const origin = replayOrigin(endAt, unionOf(ends));
+    const zoom = replayCamera(REPLAY_PUSH.seconds, origin);
     const shown = (boxes) => boxes.flatMap((b) => boxOnScreen(b, zoom) ?? []);
-    const [cw, ch] = [GRID.pitchX / 2, GRID.pitchY / 2];
-    const cellBox = {
-      x0: endAt.x - cw,
-      y0: endAt.y - ch,
-      x1: endAt.x + cw,
-      y1: endAt.y + ch,
-    };
     // An arrow's head and shaft stay this near its line, in cells.
     const [rx, ry] = [0.4 * GRID.pitchX, 0.4 * GRID.pitchY];
     const arrows = (TURN_STEPS[plyIndex] ?? []).map(({ points }) => ({
@@ -7029,29 +7046,40 @@ const renderStyle = async (styleName) => {
       x1: Math.max(...points.map((p) => p.x)) + rx,
       y1: Math.max(...points.map((p) => p.y)) + ry,
     }));
+    const { badge: left, credit } = await stage.evaluate(() =>
+      window.__replayBoxes(),
+    );
+    const right = { ...left, x0: 1 - left.x1, x1: 1 - left.x0 };
+    const hides = (box) =>
+      shown([...ends, ...arrows]).reduce(
+        (sum, b) =>
+          sum +
+          Math.max(0, Math.min(box.x1, b.x1) - Math.max(box.x0, b.x0)) *
+            Math.max(0, Math.min(box.y1, b.y1) - Math.max(box.y0, b.y0)),
+        0,
+      );
+    const badge = hides(right) < hides(left) - 1e-6 ? "right" : "left";
+    if (!FINISH_WORD) return { origin, badge, stampSpot: null };
+    const word = await stage.evaluate((w) => window.__stampBox(w), FINISH_WORD);
     const pawns = (pawnSpots.get(plyIndex + 1) ?? []).map((p) => ({
       x0: p.x - p.w / 2,
       y0: p.y - p.h / 2,
       x1: p.x + p.w / 2,
       y1: p.y + p.h / 2,
     }));
-    const fit = Math.min(1, STAMP_MAX_WIDTH / measured.word.w);
+    const fit = Math.min(1, STAMP_MAX_WIDTH / word.w);
     const spot = finishSpot({
-      size: { w: measured.word.w * fit, h: measured.word.h * fit },
+      size: { w: word.w * fit, h: word.h * fit },
       pad: GRID.pad,
       keep: [
-        ...shown([
-          cellBox,
-          ...(capturePicture
-            ? [capturePicture.mouseArt, capturePicture.catArt]
-            : []),
-        ]),
-        ...measured.boxes,
+        ...shown(ends),
+        badge === "right" ? right : left,
+        ...(credit ? [credit] : []),
       ],
       avoid: shown([...arrows, ...pawns]),
       punchFrom,
     });
-    if (spot.covered > 0) {
+    if (spot.covered > 1e-6) {
       fault(
         "stamp-covers",
         plyIndex,
@@ -7059,9 +7087,9 @@ const renderStyle = async (styleName) => {
       );
     }
     log(
-      `ending word ${FINISH_WORD}: at ${spot.at.x.toFixed(2)}, ${spot.at.y.toFixed(2)}, ${Math.round(spot.fit * 100)}% of its size, slam from ${spot.pop.toFixed(2)}x`,
+      `ending word ${FINISH_WORD}: at ${spot.at.x.toFixed(2)}, ${spot.at.y.toFixed(2)}, ${Math.round(spot.fit * 100)}% of its size, slam from ${spot.pop.toFixed(2)}x; badge ${badge}`,
     );
-    return { ...spot, fit: spot.fit * fit };
+    return { origin, badge, stampSpot: { ...spot, fit: spot.fit * fit } };
   };
   /**
    * The playing state of a position: the board, the caption, the race
@@ -9563,10 +9591,10 @@ const renderStyle = async (styleName) => {
         const endAt = cellAt(
           cellOfPly(plyIndex) ?? [GRID.rows / 2 - 0.5, GRID.cols / 2 - 0.5],
         );
-        const wordSpot =
-          style.ending === "replay" && FINISH_WORD
-            ? await finishWordSpot(plyIndex, endAt)
-            : null;
+        const replayed =
+          style.ending === "replay" ? await replayLook(plyIndex, endAt) : null;
+        // The ko banner's slanted band starts here, in shares of the board.
+        const bannerUp = unionOf(endBoxes(endAt)).y1 > KO_BANNER_TOP;
         const ending = (t) => ({
           kind: style.ending,
           t,
@@ -9575,9 +9603,16 @@ const renderStyle = async (styleName) => {
           cell: GRID.pitchX,
           before: fileUrl(boardFrames[ply - 1]),
           stamp: FINISH_WORD,
-          ...(style.ending === "replay" && {
-            zoom: replayCamera(t, endAt),
-            stampSpot: wordSpot,
+          ...(replayed && {
+            zoom: replayCamera(t, replayed.origin),
+            badge: replayed.badge,
+            stampSpot: replayed.stampSpot,
+          }),
+          ...(style.ending === "ko" && {
+            bannerUp,
+            // The pawn it throws off: the caught one, or the loser's.
+            thrown:
+              capturePicture?.mouseSrc ?? side(winnerId === 1 ? 2 : 1).portrait,
           }),
           how,
           crack: ENDS_BY_MOVE.includes(outcome.reason),

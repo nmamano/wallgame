@@ -6,6 +6,7 @@ import {
   leadPushCamera,
   REPLAY_PUSH,
   replayCamera,
+  replayOrigin,
   zoomWaitAfterLanding,
 } from "./camera-beats.mjs";
 
@@ -116,5 +117,27 @@ describe("replayCamera", () => {
     expect(replayCamera(0, at)).toEqual({ scale: 1, ...at });
     expect(replayCamera(REPLAY_PUSH.seconds, at).scale).toBeCloseTo(2.1);
     expect(replayCamera(9, at).scale).toBeCloseTo(2.1);
+  });
+  test("the whole catch stays on the board, at an edge too", () => {
+    const boxes = [
+      { x0: 0.86, y0: 0.01, x1: 0.99, y1: 0.14 },
+      { x0: 0.01, y0: 0.84, x1: 0.16, y1: 0.99 },
+      { x0: 0.4, y0: 0.4, x1: 0.55, y1: 0.55 },
+    ];
+    for (const b of boxes) {
+      const mid = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+      const { scale, x, y } = replayCamera(9, replayOrigin(mid, b));
+      expect(x + scale * (b.x0 - x)).toBeGreaterThanOrEqual(-1e-9);
+      expect(x + scale * (b.x1 - x)).toBeLessThanOrEqual(1 + 1e-9);
+      expect(y + scale * (b.y0 - y)).toBeGreaterThanOrEqual(-1e-9);
+      expect(y + scale * (b.y1 - y)).toBeLessThanOrEqual(1 + 1e-9);
+      expect(Math.min(x, y)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(x, y)).toBeLessThanOrEqual(1);
+    }
+    // Away from the edges it pushes in on the cell itself.
+    expect(replayOrigin({ x: 0.475, y: 0.475 }, boxes[2])).toEqual({
+      x: 0.475,
+      y: 0.475,
+    });
   });
 });

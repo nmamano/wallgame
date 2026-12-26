@@ -728,6 +728,10 @@
         font-weight: 800;
         letter-spacing: 0.18em;
       }
+      #replayBadge.right {
+        left: auto;
+        right: 4%;
+      }
       #replayBadge .dot {
         width: 0.7em;
         height: 0.7em;
@@ -1219,6 +1223,10 @@
       }
       #root.wallz #koBanner {
         top: calc(var(--board-mid) + var(--board) * 0.12);
+      }
+      /* Over the board's upper half when the catch is in the lower one. */
+      #root.wallz #koBanner.up {
+        top: calc(var(--board-mid) - var(--board) * 0.42);
       }
       #root.wallz #play .plate {
         display: none;
@@ -2323,21 +2331,28 @@
 
       /**
        * The boxes a replay ending keeps on the board for its whole hold, as
-       * {x0, y0, x1, y1} shares of the board: its badge and the credit. Its
-       * word goes where neither is (stamp-spot.mjs finishSpot).
+       * {x0, y0, x1, y1} shares of the board: `badge` at its left place, and
+       * `credit`, null where there is none.
        */
       window.__replayBoxes = () => {
         const b = $("boardWrap").getBoundingClientRect();
         show($("replayBadge"), true);
-        const boxes = [$("replayBadge"), $("credit")]
-          .map((el) => el.getBoundingClientRect())
-          .filter((r) => r.width > 0)
-          .map((r) => ({
-            x0: (r.left - b.left) / b.width,
-            y0: (r.top - b.top) / b.height,
-            x1: (r.right - b.left) / b.width,
-            y1: (r.bottom - b.top) / b.height,
-          }));
+        $("replayBadge").classList.remove("right");
+        const boxOf = (el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0
+            ? {
+                x0: (r.left - b.left) / b.width,
+                y0: (r.top - b.top) / b.height,
+                x1: (r.right - b.left) / b.width,
+                y1: (r.bottom - b.top) / b.height,
+              }
+            : null;
+        };
+        const boxes = {
+          badge: boxOf($("replayBadge")),
+          credit: boxOf($("credit")),
+        };
         show($("replayBadge"), false);
         return boxes;
       };
@@ -4675,6 +4690,7 @@
           $("boardPrev").src = e.before;
           $("boardPrev").style.opacity = 1 - span(t, 0.5, 1.4);
           show($("replayBadge"), true);
+          $("replayBadge").classList.toggle("right", e.badge === "right");
           $("replayBadge").querySelector(".dot").style.opacity =
             Math.floor(t * 3) % 2 === 0 ? 1 : 0.25;
           // A game won any other way than a catch or a home stamps no word.
@@ -4756,7 +4772,7 @@
           show($("flash"), t < flash);
           $("flash").style.opacity = 0.6 * (1 - span(t, 0, flash));
           if (t < 0.95) {
-            // The loser's pawn, from the capture cell up and across the
+            // The caught pawn, from the capture cell up and across the
             // frame, spinning and growing as it goes, off the far side.
             const r = $("boardWrap").getBoundingClientRect();
             const size = e.cell * r.width;
@@ -4769,7 +4785,7 @@
               e.at.y * r.height -
               Math.sin(p * Math.PI * 0.6) * window.innerHeight * 0.45;
             show($("koPawn"), true);
-            $("koPawn").src = e.loser.portrait;
+            $("koPawn").src = e.thrown;
             $("koPawn").style.width = size + "px";
             $("koPawn").style.height = size + "px";
             $("koPawn").style.transform =
@@ -4786,6 +4802,7 @@
           if (t >= 0.35) {
             const b = easeOut3(span(t, 0.35, 0.75));
             show($("koBanner"), true);
+            $("koBanner").classList.toggle("up", e.bannerUp);
             $("koBanner").style.marginLeft = (1 - b) * -120 + "%";
             $("koBanner").style.background = e.winner.gradient;
             $("koImg").src = e.winner.portrait;

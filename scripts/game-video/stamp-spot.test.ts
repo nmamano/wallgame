@@ -194,6 +194,17 @@ describe("finishSpot", () => {
     expect(s.covered).toBe(0);
   });
 
+  test("shrinks a little to come off an arrow, never as far as for a pawn", () => {
+    // Beside the arrow there is room for the word at 85% only.
+    const pawns = { x0: 0.3, y0: 0.1, x1: 0.99, y1: 0.68 };
+    const arrow = { x0: 0.56, y0: 0.68, x1: 0.7, y1: 0.98 };
+    const s = at([pawns], [arrow]);
+    expect(s.fit).toBe(0.85);
+    expect(hides(s, arrow)).toBe(false);
+    const wide = { ...arrow, x0: 0.4 };
+    expect(at([pawns], [wide]).fit).toBe(1);
+  });
+
   test("says how much it hides when nothing is free", () => {
     const s = at([{ x0: 0, y0: 0, x1: 1, y1: 1 }]);
     expect(s.fit).toBe(0.6);

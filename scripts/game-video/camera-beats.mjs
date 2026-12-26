@@ -76,8 +76,29 @@ export function freezeCamera({
 export const REPLAY_PUSH = { seconds: 1.4, scale: 2.1 };
 
 /**
- * The camera of a replay ending, `t` seconds into it: it pushes in on `at`,
- * the cell of the last move, and stays. In the form of a frame's `zoom`, so
+ * The point a replay ending's camera pushes in on: `at`, the cell of the
+ * last move, moved as little as it must so that the whole of `box`, the
+ * catch, is on the board as the push ends (at an edge it was cut).
+ * @param {{ x: number, y: number }} at
+ * @param {{ x0: number, y0: number, x1: number, y1: number }} box
+ */
+export const replayOrigin = (at, box) => {
+  const s = REPLAY_PUSH.scale;
+  const hold = (
+    /** @type {number} */ o,
+    /** @type {number} */ from,
+    /** @type {number} */ to,
+  ) =>
+    Math.min(
+      1,
+      Math.max(0, (s * to - 1) / (s - 1), Math.min(o, (s * from) / (s - 1))),
+    );
+  return { x: hold(at.x, box.x0, box.x1), y: hold(at.y, box.y0, box.y1) };
+};
+
+/**
+ * The camera of a replay ending, `t` seconds into it: it pushes in on `at`
+ * (replayOrigin) and stays. In the form of a frame's `zoom`, so
  * what is measured (overlays.mjs boxOnScreen) is what the stage draws.
  * @param {number} t
  * @param {{ x: number, y: number }} at

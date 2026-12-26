@@ -74,8 +74,9 @@ export const stampSpot = ({ size, pad, avoid, cellArea, focus, punchFrom }) => {
   };
 };
 
-/** The least size of a replay ending's word, and the slam it looks for. */
+/** A replay ending's word: its least sizes, and the slam it looks for. */
 export const FINISH_MIN_FIT = 0.6;
+export const FINISH_CLEAR_FIT = 0.8;
 const FINISH_POP = 1.5;
 
 /**
@@ -85,7 +86,8 @@ const FINISH_POP = 1.5;
  * both pawns): of all places on the board, the one that covers no box of
  * `keep`, then the least of `avoid`, then with the fuller slam, then the
  * nearest to the middle. A word with no such place shrinks, down to
- * FINISH_MIN_FIT of its size.
+ * FINISH_MIN_FIT of its size; to come off a box of `avoid`, only down to
+ * FINISH_CLEAR_FIT.
  *   size      {w, h}: the word's box at rest at full size, a share of the
  *             board (stage.html __stampBox)
  *   pad       how far it stays from the board's edge
@@ -107,20 +109,19 @@ const FINISH_POP = 1.5;
  * @returns {{ at: { x: number, y: number }, fit: number, pop: number, covered: number }}
  */
 export const finishSpot = ({ size, pad, keep, avoid, punchFrom }) => {
-  const STEP = 0.02;
+  const STEP = 0.01;
   /** Places from `half` in from both edges, the middle one always. */
   const along = (/** @type {number} */ half) => {
     const room = Math.max(0, 0.5 - pad - half);
     const n = Math.floor(room / STEP + 1e-9);
     return Array.from({ length: 2 * n + 1 }, (_, i) => 0.5 + (i - n) * STEP);
   };
-  let best = null;
-  for (let k = 100; k >= FINISH_MIN_FIT * 100 - 1e-9; k -= 5) {
-    const fit = k / 100;
+  /** The best place for the word at `fit` of its size. */
+  const bestAt = (/** @type {number} */ fit) => {
     const hw = (size.w * fit) / 2;
     const hh = (size.h * fit) / 2;
-    for (const y of along(hh)) {
-      for (const x of along(hw)) {
+    const spots = along(hh).flatMap((y) =>
+      along(hw).map((x) => {
         const hides = (/** @type {Box[]} */ boxes) =>
           boxes.reduce(
             (sum, b) =>
@@ -135,35 +136,39 @@ export const finishSpot = ({ size, pad, keep, avoid, punchFrom }) => {
             Math.max(b.x0 - x, x - b.x1) / hw,
             Math.max(b.y0 - y, y - b.y1) / hh,
           );
-        const covered = hides(keep);
-        const spot = {
+        return {
           at: { x, y },
           fit,
           pop: Math.max(1, Math.min(punchFrom, ...keep.map(reach))),
-          covered,
+          covered: hides(keep),
           soft: hides(avoid),
           away: Math.hypot(x - 0.5, y - 0.5),
         };
-        const rank = (/** @type {typeof spot} */ s) => [
-          s.covered,
-          s.soft,
-          -Math.min(s.pop, FINISH_POP),
-          s.away,
-        ];
-        const better = () => {
-          const [a, b] = [rank(spot), rank(best)];
-          const i = a.findIndex((v, j) => Math.abs(v - b[j]) > 1e-6);
-          return i >= 0 && a[i] < b[i];
-        };
-        // A smaller word only while the bigger one hides some of the catch.
-        if (!best || better()) best = spot;
-      }
-    }
-    if (best && best.covered <= 1e-6) break;
-  }
-  const { at, fit, pop, covered } = best;
+      }),
+    );
+    const rank = (/** @type {(typeof spots)[0]} */ s) => [
+      s.covered,
+      s.soft,
+      -Math.min(s.pop, FINISH_POP),
+      s.away,
+    ];
+    return spots.reduce((a, b) => {
+      const [ra, rb] = [rank(a), rank(b)];
+      const k = ra.findIndex((v, n) => Math.abs(v - rb[n]) > 1e-6);
+      return k >= 0 && rb[k] < ra[k] ? b : a;
+    });
+  };
+  const all = [];
+  for (let k = 100; k >= FINISH_MIN_FIT * 100; k -= 5)
+    all.push(bestAt(k / 100));
+  const free = all.filter((s) => s.covered <= 1e-6);
+  const { at, fit, pop, covered } =
+    free.find((s) => s.soft <= 1e-6 && s.fit >= FINISH_CLEAR_FIT) ??
+    free[0] ??
+    all[all.length - 1];
   return { at, fit, pop, covered };
 };
+
 /**
  * The edge of the board the puzzle's question settles on, after it shows
  * large over the position (Nil, 2026-12-05, C92: the question at the
