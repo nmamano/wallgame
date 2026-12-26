@@ -22,7 +22,7 @@ export const USAGE =
   "       [--browser chromium|chrome] [--encoder x264|nvenc] [--workers N]\n" +
   "       [--from-cache] [--cache DIR] [--plies FROM..TO] [--lint [--capture]] [--draft]\n" +
   "       [--lab-dir DIR]   (a lab game's files, default ~/nil/wallgame-lab)\n" +
-  "       [--site http://127.0.0.1:PORT]   (a lab game on a site that is not live yet)\n" +
+  "       [--site http://127.0.0.1:PORT]   (a lab game on a site that is not live yet; needs its own --cache)\n" +
   "       [--narration-dir DIR]   (the speech of the list's narration, narration/narrate.mjs)";
 
 /**
@@ -97,6 +97,13 @@ export const cliRefusal = (argv) => {
     return {
       code: 2,
       stderr: `--site is this computer's own address, http://127.0.0.1:PORT, not ${site}`,
+    };
+  }
+  // In the shared cache its capture would take the place of the game's real one.
+  if (flag("site") && !flag("cache")) {
+    return {
+      code: 2,
+      stderr: "--site is a test draft: give it its own --cache",
     };
   }
   // --capture: the daily app's capture-only job (crew.mjs lint --capture,

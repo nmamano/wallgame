@@ -13,6 +13,7 @@
  * renderer checks that the file's own source says "lab" too.
  */
 import { join } from "node:path";
+import { botCoatOf } from "../../shared/domain/pawn-styles.ts";
 
 /** The prefix of every lab game id; no site id starts with it. */
 export const LAB_PREFIX = "lab-";
@@ -54,6 +55,25 @@ export const labBodyProblem = (body, gameId) => {
   }
   return null;
 };
+
+/**
+ * `body` with each bot's coat. The lab writes the bot's sticker (catSkin), as
+ * the site's rows do; the site's server maps it when it reads a row
+ * (replay-assembly.ts), and a lab file has no server.
+ * @param {any} body a body that labBodyProblem found right
+ */
+export const withBotCoats = (body) => ({
+  ...body,
+  matchStatus: {
+    ...body.matchStatus,
+    players: body.matchStatus.players.map((p) => {
+      const botCoat = p.appearance?.botCoat ?? botCoatOf(p.appearance?.catSkin);
+      return p.configType === "bot" && botCoat
+        ? { ...p, appearance: { ...p.appearance, botCoat } }
+        : p;
+    }),
+  },
+});
 
 /**
  * A link to one game's page or one puzzle in `text`: /game/<id> or

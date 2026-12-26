@@ -92,6 +92,9 @@ describe("a bot's coat", () => {
     });
   });
 
+  // The file keeps the old sticker names until no rollback can bring back a
+  // server from before the coats: that one refuses the whole attach for a name
+  // it does not know, and all five bots would be offline.
   test("the official bots wear the five coats, one each", () => {
     const file = "official-custom-bot-client/transformer.prod.config.json";
     const config = configFileSchema.parse(

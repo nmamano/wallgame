@@ -4,6 +4,7 @@ import {
   isLabGame,
   labBodyProblem,
   labFileOf,
+  withBotCoats,
 } from "./lab-game.mjs";
 
 describe("lab games (Wall Game PM, 2026-12-06)", () => {
@@ -29,6 +30,35 @@ describe("lab games (Wall Game PM, 2026-12-06)", () => {
     ).toMatch(/gameId/);
     expect(labBodyProblem({ ...body, kind: "live" }, id)).toMatch(/kind/);
     expect(labBodyProblem(null, id)).toMatch(/not a JSON object/);
+  });
+  test("a bot's sticker in the file becomes its coat; a person's does not", () => {
+    const seat = (configType: string, appearance?: object) => ({
+      displayName: "x",
+      configType,
+      ...(appearance && { appearance }),
+    });
+    interface Body {
+      matchStatus: { players: { appearance?: { botCoat?: string } }[] };
+    }
+    const coats = (...players: object[]) => {
+      const body = withBotCoats({ matchStatus: { players } }) as Body;
+      return body.matchStatus.players.map((p) => p.appearance?.botCoat);
+    };
+    expect(
+      coats(
+        seat("bot", { pawnColor: "pink", catSkin: "cat59.svg" }),
+        seat("bot", { pawnColor: "purple", catSkin: "cat82.svg" }),
+      ),
+    ).toEqual(["normal", "superhuman"]);
+    // A file from a newer lab holds the coat itself.
+    expect(
+      coats(
+        seat("bot", { botCoat: "easy", catSkin: "default" }),
+        seat("bot"),
+        seat("bot", { catSkin: "cat3.svg" }),
+        seat("you", { catSkin: "cat82.svg" }),
+      ),
+    ).toEqual(["easy", undefined, undefined, undefined]);
   });
   test("a game link is /game/<id> or /go/<n>; the play page /go is not", () => {
     expect(gameLinkIn("wallgame.io/game/abc")).toBe(true);

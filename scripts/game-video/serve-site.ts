@@ -4,7 +4,7 @@
  *
  *   bun run build
  *   bun scripts/game-video/serve-site.ts 4173
- *   render-game-video.mjs --edl FILE --site http://127.0.0.1:4173
+ *   render-game-video.mjs --edl FILE --site http://127.0.0.1:4173 --cache DIR
  *
  * It has no API: a lab game's replay is a file, and the page needs no more.
  */

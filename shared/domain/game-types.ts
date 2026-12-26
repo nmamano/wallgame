@@ -185,7 +185,7 @@ export type GameStatus = "playing" | "finished" | "aborted";
 
 export interface PlayerAppearance {
   pawnColor?: string;
-  /** The cat of an official bot. Absent for a person and for any other bot. */
+  /** The cat a bot's config names. Absent for a person and for the plain cat. */
   botCoat?: BotCoat;
 }
 

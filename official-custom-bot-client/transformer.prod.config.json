@@ -7,7 +7,7 @@
       "official": true,
       "username": null,
       "appearance": {
-        "catStyle": "ruthless"
+        "catStyle": "cat69.svg"
       },
       "variants": {
         "animal-cycle": {
@@ -42,7 +42,7 @@
       "username": null,
       "appearance": {
         "color": "green",
-        "catStyle": "easy"
+        "catStyle": "cat9.svg"
       },
       "variants": {
         "classic": {
@@ -87,7 +87,7 @@
       "username": null,
       "appearance": {
         "color": "pink",
-        "catStyle": "normal"
+        "catStyle": "cat59.svg"
       },
       "variants": {
         "classic": {
@@ -132,7 +132,7 @@
       "username": null,
       "appearance": {
         "color": "purple",
-        "catStyle": "superhuman"
+        "catStyle": "cat82.svg"
       },
       "variants": {
         "classic": {
@@ -179,7 +179,7 @@
       "username": null,
       "appearance": {
         "color": "cyan",
-        "catStyle": "puzzle"
+        "catStyle": "cat293.svg"
       },
       "variants": {
         "standard": {

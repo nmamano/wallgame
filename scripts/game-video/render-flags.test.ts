@@ -121,7 +121,8 @@ describe("the renderer's flags", () => {
   });
 
   test("--site takes this computer's own address only", () => {
-    const at = (site: string) => refuse("--edl", "x.json", "--site", site);
+    const at = (site: string) =>
+      refuse("--edl", "x.json", "--cache", "c", "--site", site);
     expect(at("http://127.0.0.1:4173").status).toBeNull();
     for (const site of [
       "https://attacker.example",
@@ -133,6 +134,12 @@ describe("the renderer's flags", () => {
         "--site is this computer's own address",
       );
     }
+  });
+
+  test("--site never writes to the shared capture cache", () => {
+    expect(
+      refuse("--edl", "x.json", "--site", "http://127.0.0.1:4173").stderr,
+    ).toContain("give it its own --cache");
   });
 });
 

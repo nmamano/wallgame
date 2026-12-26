@@ -1,7 +1,7 @@
 /**
  * What a pawn on the site can look like. There is one drawing for each piece,
- * and one more cat for each official bot; the colour is the player's. The files
- * are frontend/public/pawns/<kind>-<colour>.svg (scripts/pawns/).
+ * and five more cats, drawn for the official bots; the colour is the player's.
+ * The files are frontend/public/pawns/<kind>-<colour>.svg (scripts/pawns/).
  */
 export type PawnStyleType = "dog" | "cat" | "mouse" | "elephant" | "home";
 
@@ -13,7 +13,10 @@ export const PAWN_TYPES = [
   "home",
 ] as const satisfies readonly PawnStyleType[];
 
-/** The cats that only a bot can have. */
+/**
+ * The five cats drawn for the official bots. A person cannot have one; any bot
+ * whose config names one can.
+ */
 export const BOT_COATS = [
   "easy",
   "normal",

@@ -83,7 +83,12 @@ import {
   pawnOf,
 } from "./pawn-layers.mjs";
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
-import { isLabGame, labBodyProblem, labFileOf } from "./lab-game.mjs";
+import {
+  isLabGame,
+  labBodyProblem,
+  labFileOf,
+  withBotCoats,
+} from "./lab-game.mjs";
 import { seatsByColor } from "./seat-card-color.mjs";
 import {
   CAPTURE_INSIDE,
@@ -734,7 +739,7 @@ const LAB = (() => {
     console.error(`${file}: ${problem}`);
     process.exit(2);
   }
-  return body;
+  return withBotCoats(body);
 })();
 if (!Number.isInteger(WORKERS) || WORKERS < 1 || WORKERS > 16) {
   console.error(

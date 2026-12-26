@@ -170,12 +170,7 @@ SELECT g.game_id, g.variant, g.time_control, g.rated, g.match_type, g.board_widt
       'rating_at_start', gp.rating_at_start,
       'outcome_rank', gp.outcome_rank,
       'outcome_reason', gp.outcome_reason,
-      'pawn_color', COALESCE(us.pawn_color, 'default'),
-      'pawn_settings', (
-        SELECT json_object_agg(ups.pawn_type, ups.pawn_shape)
-        FROM user_pawn_settings AS ups
-        WHERE ups.user_id = u.user_id
-      )
+      'pawn_color', COALESCE(us.pawn_color, 'default')
     ) ORDER BY gp.player_order
   ) AS players
 FROM games AS g
