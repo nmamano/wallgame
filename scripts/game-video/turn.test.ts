@@ -7,6 +7,7 @@ import {
   arrowSvg,
   catchGlide,
   catchLast,
+  outsideFirst,
   cleanPlan,
   comesFrom,
   everyCell,
@@ -105,6 +106,13 @@ describe("a turn lands piece by piece (C111)", () => {
     expect(catchLast([cat, mouse])).toEqual([mouse, cat]);
     expect(catchLast([mouse, cat])).toEqual([mouse, cat]);
     expect(catchLast([free, mouse])).toEqual([free, mouse]);
+  });
+
+  test("the steps outside a lead zoom's frame go first; the others keep their order", () => {
+    const inside = (s: string) => s.startsWith("in");
+    expect(outsideFirst(["in-1", "out"], inside)).toEqual(["out", "in-1"]);
+    expect(outsideFirst(["out", "in-1"], inside)).toEqual(["out", "in-1"]);
+    expect(outsideFirst(["in-1", "in-2"], inside)).toEqual(["in-1", "in-2"]);
   });
 });
 

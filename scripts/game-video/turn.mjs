@@ -78,6 +78,19 @@ export const catchLast = (steps) => [
   ...steps.filter((s) => s.waiting),
 ];
 
+/**
+ * A lead zoom's steps in the order they land: those its frame does not hold
+ * go first, on the whole board, before the camera pushes in.
+ * @template S
+ * @param {S[]} steps
+ * @param {(step: S) => boolean} inside
+ * @returns {S[]}
+ */
+export const outsideFirst = (steps, inside) => [
+  ...steps.filter((s) => !inside(s)),
+  ...steps.filter((s) => inside(s)),
+];
+
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const easeInOut = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
 const easeOut = (x) => 1 - (1 - x) ** 2;

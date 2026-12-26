@@ -274,6 +274,7 @@ import {
   arrowSvg,
   catchGlide,
   catchLast,
+  outsideFirst,
   cleanPlan,
   comesFrom,
   everyCell,
@@ -3823,6 +3824,11 @@ const pawnsOn = (i) => {
   });
 };
 const pawnKey = (p) => `p${p.player}-${p.type}`;
+/** Whether a lead zoom's frame holds the first and the last cell of a step. */
+const inLeadFrame = (s, lead) =>
+  [s.way[0], s.way[s.way.length - 1]].every((c) =>
+    insideFrame(termOfCell(c), lead.frame),
+  );
 /**
  * Each ply's steps (turn.mjs, C111): the pawn, its way in points, its box
  * on the board before and after, and its art. Empty for a move of walls.
@@ -3852,7 +3858,10 @@ const TURN_STEPS = REPLAYED
           waiting,
         };
       });
-      return catchLast(steps);
+      const lead = leadZoomAt(k);
+      return lead
+        ? outsideFirst(catchLast(steps), (s) => inLeadFrame(s, lead))
+        : catchLast(steps);
     })
   : [];
 /**
@@ -8984,15 +8993,11 @@ const renderStyle = async (styleName) => {
   /**
    * The steps of a lead zoom's move that its frame does not hold: on a last
    * move that catches, the other pawn's (edl.mjs checkEdlAgainstGame). They
-   * walk first, on the whole board; then the camera pushes in, and the catch
-   * lands inside the zoom.
+   * walk first (TURN_STEPS), on the whole board; then the camera pushes in,
+   * and the catch lands inside the zoom.
    */
   const stepsOutsideZoom = (plyIndex, ev) =>
-    (TURN_STEPS[plyIndex] ?? []).filter((s) =>
-      [s.way[0], s.way[s.way.length - 1]].some(
-        (c) => !insideFrame(termOfCell(c), ev.frame),
-      ),
-    ).length;
+    (TURN_STEPS[plyIndex] ?? []).filter((s) => !inLeadFrame(s, ev)).length;
 
   const playLeadZoom = async (ply, plyIndex, ev, { pullOut = true } = {}) => {
     const start = elapsed;
@@ -11029,7 +11034,8 @@ const renderStyle = async (styleName) => {
     A replay ending plays the last move again as it was: its frames before
     the impact show the turn's own glide, which lands on the impact (Wall
     Game Director, 2026-12-26: "the viewer wants to see the catch again").
-    A turn too long for the replay runs faster.
+    A turn too long for the replay runs faster. No camera moves between its
+    steps there, so they land PIECE_GAP apart after a lead zoom too.
   */
   const lastTurn = turns.find(
     (u) => u.ply === history.length - 1 && u.landed - u.start > 1 / FPS,
@@ -11038,13 +11044,21 @@ const renderStyle = async (styleName) => {
     const e = s.state.ending;
     if (e?.kind !== "replay") continue;
     const { impact } = endingTimings.replay;
-    const long = lastTurn.landed - lastTurn.start;
+    const again = {
+      ...lastTurn,
+      ...planTurn({
+        steps: TURN_STEPS[lastTurn.ply].length,
+        walls: lastTurn.walls.length,
+        landed: lastTurn.landed,
+        room: lastTurn.landed - lastTurn.start,
+      }),
+    };
+    const long = again.landed - again.start;
     const from = Math.max(REPLAY_STILL_SECONDS, impact - long);
     const k = Math.max(0, (e.t - from) / (impact - from));
     s.state = {
       ...s.state,
-      ...(e.t < impact - 1e-6 &&
-        turnFrame(lastTurn, lastTurn.start + k * long)),
+      ...(e.t < impact - 1e-6 && turnFrame(again, again.start + k * long)),
       ending: { ...e, before: null },
     };
   }
