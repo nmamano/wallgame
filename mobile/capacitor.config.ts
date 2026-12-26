@@ -20,9 +20,10 @@ const config: CapacitorConfig = {
       // How long a new build may take to report "ready" before the phone goes
       // back to the build before. A bad build costs one wait of this length; a
       // good build that goes back on a slow phone costs that person all online
-      // play. So the limit is far above a slow start and not close to it: the
-      // start with the processor slowed down 20 times took ___ s in the test
-      // (mobile/test/updates.ts, 2026-12-25).
+      // play. So the limit is far above a slow start and not close to it: from
+      // the load to "ready" the emulator took about 1 s, and 4.9 s with the
+      // page's processor slowed down 20 times (mobile/test/updates.ts, times
+      // from the phone's log, 2026-12-25).
       appReadyTimeout: 60_000,
       // Only the test's own server has no https.
       httpsOnly: !process.env.APP_TEST_SERVER,
