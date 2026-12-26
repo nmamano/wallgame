@@ -55,6 +55,20 @@ const buildApp = async () => {
     define: { APP_SERVER: JSON.stringify(SERVER) },
   });
   writeFileSync(join(dist, "app-start.js"), await script.outputs[0].text());
+  // PROBE (2af295d3), never for main: tells the test's server each touch that
+  // reaches the page.
+  writeFileSync(
+    join(dist, "touch-log.js"),
+    `let n = 0;
+for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "click"])
+  addEventListener(type, (event) => {
+    const at = event.changedTouches?.[0] ?? event;
+    const words = [++n, type, Math.round(at.clientX), Math.round(at.clientY), event.target?.tagName, (event.target?.textContent ?? "").slice(0, 12)];
+    fetch("${SERVER}/touch?" + encodeURIComponent(words.join(" ")), { keepalive: true }).catch(() => {});
+  }, { capture: true, passive: true });
+fetch("${SERVER}/touch?" + encodeURIComponent("page starts")).catch(() => {});
+`,
+  );
   const page = join(dist, "index.html");
   const html = readFileSync(page, "utf8");
   if (html.split(SITE_CODE).length !== 2)
@@ -65,6 +79,7 @@ const buildApp = async () => {
       SITE_CODE,
       // The site's code reads the address in frontend/src/lib/site-origin.ts.
       `<meta name="wall-game-server" content="${SERVER}">
+    <script src="/touch-log.js"></script>
     <script type="module" src="/app-start.js"></script>
     ${SITE_CODE}`,
     ),

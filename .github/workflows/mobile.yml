@@ -25,79 +25,15 @@ env:
   APP_TEST_SERVER: http://localhost:4174
 
 jobs:
-  android:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      # Capacitor's command line needs Node 24.
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-      - run: sh mobile/test/build-web.sh android
-      - name: Build the app
-        working-directory: mobile/android
-        run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon assembleDebug
-      - name: Start an emulator
-        env:
-          # avdmanager and the emulator have different defaults for this.
-          ANDROID_AVD_HOME: /home/runner/avd
-        run: |
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          image="system-images;android-36;google_apis;x86_64"
-          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
-          echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
-          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -tcpdump "$PWD/net.pcap" > emulator.log 2>&1 &
-          emulator=$!
-          for _ in $(seq 1 120); do
-            kill -0 "$emulator" 2>/dev/null || { cat emulator.log; exit 1; }
-            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
-            sleep 4
-          done
-          tail -40 emulator.log
-          exit 1
-      - name: Play a local game
-        run: |
-          "$ANDROID_HOME/platform-tools/adb" install mobile/android/app/build/outputs/apk/debug/app-debug.apk
-          mkdir -p screenshots
-          node mobile/test/android.ts screenshots
-      - name: Updates, good and bad
-        run: |
-          bun mobile/test/make-builds.ts
-          bun mobile/test/update-server.ts 4174 > update-server.log &
-          "$ANDROID_HOME/platform-tools/adb" reverse tcp:4174 tcp:4174
-          "$ANDROID_HOME/platform-tools/adb" logcat -v time > phone.log &
-          sleep 2
-          node mobile/test/updates.ts screenshots
-      - name: The app asks neither the maker of the updater nor the analytics
-        run: |
-          "$ANDROID_HOME/platform-tools/adb" emu kill
-          sleep 5
-          sudo apt-get install -y tcpdump > /dev/null
-          sh mobile/test/names-asked.sh net.pcap
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android
-          path: |
-            screenshots
-            emulator.log
-            phone.log
-            update-server.log
-
   ios:
     # An Apple chip: about 30 minutes; the free Intel Mac needs more than 70. On
     # 2026-12-25 GitHub twice had no such Mac for us and gave the job up after 15
     # minutes. Then start the job again, or use macos-26-intel for that run.
+    # PROBE (2af295d3): the same local game many times, on three Macs.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [1, 2, 3]
     runs-on: macos-26
     # This Mac's speed changes.
     timeout-minutes: 90
@@ -125,18 +61,14 @@ jobs:
             build-ios/Build/Products/Debug-iphonesimulator/App.app/Info.plist
           bun mobile/test/make-builds.ts
           bun mobile/test/update-server.ts 4174 > update-server.log &
-          sudo tcpdump -i any -w net.pcap port 53 2> /dev/null &
           xcodegen/bin/xcodegen --spec mobile/ios-ui-test/project.yml
           phone=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl install "$phone" build-ios/Build/Products/Debug-iphonesimulator/App.app
           xcodebuild test -project mobile/ios-ui-test/LocalGame.xcodeproj -scheme LocalGame \
-            -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO
-          sudo pkill tcpdump
-          sleep 2
-          sudo chmod a+r net.pcap
-          sh mobile/test/names-asked.sh net.pcap
+            -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO \
+            -only-testing:LocalGame/LocalGameTest/testLocalGame -test-iterations 35
       - name: Take the screenshots out of the test result
         if: always()
         run: |
@@ -150,7 +82,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios
+          name: ios-${{ matrix.mac }}
           path: |
             screenshots
             update-server.log

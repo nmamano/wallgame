@@ -42,6 +42,14 @@ const server = Bun.serve({
     }
     if (path === "/test/log") return new Response(log.join("\n"));
     if (path === "/test/ids") return Response.json(ids);
+    if (path === "/touch") {
+      console.log(
+        new Date().toISOString(),
+        "TOUCH",
+        decodeURIComponent(url.search.slice(1)),
+      );
+      return new Response("", { headers: ALLOW });
+    }
     log.push(path + url.search);
     console.log(new Date().toISOString(), build, path + url.search);
     if (build === "none" || !path.startsWith("/app/"))
