@@ -4,6 +4,7 @@ import {
   GAME_SOCKET_GONE_CLOSE_CODE,
   SEAT_MOVED_CLOSE_CODE,
 } from "../../../shared/contracts/websocket-messages";
+import { UPDATE_NEEDED_CLOSE_CODE } from "../../../shared/contracts/app-build";
 
 /**
  * Lifecycle tests for board 97f9d99c.
@@ -97,6 +98,7 @@ beforeEach(() => {
   nextTimerId = 1;
   (globalThis as { window?: unknown }).window = {
     location: { origin: "http://localhost:5173" },
+    dispatchEvent: () => true,
     setTimeout: (fn: () => void, delay: number) => {
       const id = nextTimerId++;
       pendingTimeouts.push({ id, fn, delay });
@@ -239,10 +241,13 @@ describe("GameClient reconnection", () => {
 });
 
 describe("GameClient and a game the server no longer holds", () => {
-  it("stops reconnecting and reports gone on the gone close code", () => {
+  it.each([
+    ["the gone close code", GAME_SOCKET_GONE_CLOSE_CODE],
+    ["the refusal of the phone app's build", UPDATE_NEEDED_CLOSE_CODE],
+  ])("stops reconnecting and reports gone on %s", (_, code) => {
     const { states } = newClient();
     FakeSocket.instances[0].emitOpen();
-    FakeSocket.instances[0].emitClose(GAME_SOCKET_GONE_CLOSE_CODE);
+    FakeSocket.instances[0].emitClose(code);
 
     expect(states).toEqual(["connecting", "open", "gone"]);
     expect(pendingTimeouts).toHaveLength(0);

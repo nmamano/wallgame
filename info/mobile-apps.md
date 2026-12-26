@@ -147,15 +147,17 @@ A site visitor sees only 5 and 6.
 5. Account deletion, with its text on the privacy page.
 6. Reports, block, filter and terms for players' names, also without chat.
 7. App bundle per deploy, the exact-build check, "please update". A deploy that
-   changes `mobile/web/` needs a green run of the workflow "Mobile" first: a
-   fault in the update check could keep phones on a build for ever.
+   changes a file of `mobile/start-depends-on.txt` needs a green run of the
+   workflow "Mobile" first: a fault in the update check could keep phones on a
+   build for ever.
 8. Sign-in on both phones, against a test server; guest games move to a new
    account, as on the site; no kept login after log-out.
 9. Offline start, haptics, share sheet, back button, safe areas, page policy.
 10. Link files and the production sign-in return. _Needs both store accounts._
 11. "Sign in with Apple" at Kinde: hidden email, token revoked at deletion.
     _Needs the Apple account._
-12. The apps' part of the privacy page, store pages, test groups, review.
+12. The apps' part of the privacy page, store pages, test groups, review. On a
+    real phone, tap "Open the store" in the message "Please update the app".
 
 Sources: [Apple guidelines](https://developer.apple.com/app-store/review/guidelines/)
 (of 2026-10-16), [Apple license](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/),

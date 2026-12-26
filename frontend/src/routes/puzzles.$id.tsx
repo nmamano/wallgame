@@ -42,7 +42,7 @@ import type { PlayerColor } from "@/lib/player-colors";
 import { AudioControls } from "@/components/audio-controls";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useAppHold } from "@/lib/app-update";
+import { UpdateNeededError, useAppHold } from "@/lib/app-update";
 import {
   ArrowLeft,
   Check,
@@ -252,7 +252,11 @@ function PuzzlePage() {
   if (puzzlesQuery.isError) {
     return shell(
       <Card className="border-destructive p-6 text-destructive">
-        <p>We could not load this puzzle. Check your connection and retry.</p>
+        <p>
+          {puzzlesQuery.error instanceof UpdateNeededError
+            ? puzzlesQuery.error.message
+            : "We could not load this puzzle. Check your connection and retry."}
+        </p>
         <Button
           variant="outline"
           className="mt-4"
