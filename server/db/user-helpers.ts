@@ -1,6 +1,8 @@
 import { db } from "./index";
 import { usersTable, userAuthTable } from "./schema/users";
 import { userSettingsTable } from "./schema/user-settings";
+import { accountDeletionsTable } from "./schema/account-deletions";
+import { DeletedLoginError } from "../deleted-logins";
 import { eq, TransactionRollbackError } from "drizzle-orm";
 import type { User } from "../../shared/contracts/user";
 import type { Context } from "hono";
@@ -71,6 +73,8 @@ async function pickDisplayName(): Promise<{
  * account. Before this, the steps were separate statements: the loser's users
  * row stayed with no sign-in identity (production, 2026-12-04) and counted as
  * a second sign-up.
+ *
+ * Throws DeletedLoginError for the login of a deleted account.
  */
 export async function ensureUserExists(
   kindeUser: User,
@@ -115,6 +119,16 @@ export async function ensureUserExists(
         // Another request created this identity's account first.
         tx.rollback();
       }
+
+      // A login of a deleted account gets no new one: a tab that is still open
+      // would make it at once. After the insert above, and not before it: while
+      // the old account stands, that insert waits for its deletion, whose order
+      // is then committed and seen here.
+      const deleted = await tx
+        .select({ userId: accountDeletionsTable.userId })
+        .from(accountDeletionsTable)
+        .where(eq(accountDeletionsTable.authUserId, authUserId));
+      if (deleted.length > 0) throw new DeletedLoginError();
 
       // All defaults are set in the schema, so the userId is enough.
       await tx.insert(userSettingsTable).values({ userId: newUser.userId });

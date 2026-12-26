@@ -3,8 +3,10 @@ import { gamesTable } from "../db/schema/games";
 import { gameDetailsTable } from "../db/schema/game-details";
 import { gamePlayersTable } from "../db/schema/game-players";
 import { builtInBotsTable } from "../db/schema/built-in-bots";
-import { userAuthTable } from "../db/schema/users";
-import { eq } from "drizzle-orm";
+import { userAuthTable, usersTable } from "../db/schema/users";
+import { accountDeletionsTable } from "../db/schema/account-deletions";
+import { DELETED_PLAYER_NAME } from "../deleted-logins";
+import { eq, inArray } from "drizzle-orm";
 import { storedPuzzleColumns } from "../db/replay-assembly";
 import {
   buildOutcomeRank,
@@ -18,18 +20,69 @@ import {
   isCountedResult,
 } from "../../shared/domain/game-utils";
 
-const resolveUserId = async (
-  authUserId: string | undefined,
-): Promise<number | null> => {
-  if (!authUserId) {
-    return null;
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+interface SeatOwner {
+  userId: number | null;
+  anonymousId: string | null;
+  displayName: string;
+}
+
+const DELETED_OWNER: SeatOwner = {
+  userId: null,
+  anonymousId: null,
+  displayName: DELETED_PLAYER_NAME,
+};
+
+/**
+ * Whose seats these are, as they are stored. Must be the first thing that the
+ * transaction does.
+ *
+ * The lock keeps an account until the game is saved. Without it, an account that
+ * goes in between would break the insert, and the OPPONENT would lose the game
+ * from their history. So while the account is there, its seat is stored as it is,
+ * also when its deletion is ordered: the deletion waits for this and then cleans
+ * the seat, and it needs the browser id from it.
+ *
+ * The deletions are read in a second statement, so that one that this waited for
+ * is seen.
+ */
+const resolveSeatOwners = async (
+  tx: Transaction,
+  players: SessionPlayer[],
+): Promise<SeatOwner[]> => {
+  const logins = players.flatMap(({ authUserId }) => authUserId ?? []);
+  const accounts = new Map<string, number>();
+  if (logins.length > 0) {
+    const locked = await tx
+      .select({ userId: usersTable.userId, login: userAuthTable.authUserId })
+      .from(usersTable)
+      .innerJoin(userAuthTable, eq(userAuthTable.userId, usersTable.userId))
+      .where(inArray(userAuthTable.authUserId, logins))
+      .orderBy(usersTable.userId)
+      .for("key share", { of: usersTable });
+    for (const { userId, login } of locked) accounts.set(login, userId);
   }
-  const rows = await db
-    .select({ userId: userAuthTable.userId })
-    .from(userAuthTable)
-    .where(eq(userAuthTable.authUserId, authUserId))
-    .limit(1);
-  return rows[0]?.userId ?? null;
+  const gone = logins.filter((login) => !accounts.has(login));
+  const deleted = new Set(
+    gone.length === 0
+      ? []
+      : (
+          await tx
+            .select({ login: accountDeletionsTable.authUserId })
+            .from(accountDeletionsTable)
+            .where(inArray(accountDeletionsTable.authUserId, gone))
+        ).map(({ login }) => login),
+  );
+  return players.map((player) => {
+    const login = player.authUserId;
+    if (login && deleted.has(login)) return DELETED_OWNER;
+    return {
+      userId: (login ? accounts.get(login) : undefined) ?? null,
+      anonymousId: anonymousIdFor(player),
+      displayName: player.displayName,
+    };
+  });
 };
 
 const buildPlayerConfigType = (
@@ -119,17 +172,17 @@ export const persistCompletedGame = async (
   const outcomeReason = result?.reason ?? "draw-agreement";
   const winner = result?.winner;
 
-  const [hostUserId, joinerUserId] = await Promise.all([
-    resolveUserId(session.players.host.authUserId),
-    resolveUserId(session.players.joiner.authUserId),
-  ]);
-
   const moveNotations = state.history.map((entry) =>
     moveToStandardNotation(entry.move, session.config.boardHeight),
   );
   const clocks = buildStoredGameClocks(session.id, state);
 
   await db.transaction(async (tx) => {
+    const { host, joiner } = session.players;
+    const [hostOwner, joinerOwner] = await resolveSeatOwners(tx, [
+      host,
+      joiner,
+    ]);
     const [insertedGame] = await tx
       .insert(gamesTable)
       .values({
@@ -210,9 +263,7 @@ export const persistCompletedGame = async (
         playerOrder: session.players.host.playerId,
         playerRole: session.players.host.role,
         playerConfigType: buildPlayerConfigType(session, session.players.host),
-        displayName: session.players.host.displayName,
-        userId: hostUserId,
-        anonymousId: anonymousIdFor(session.players.host),
+        ...hostOwner,
         botId: getBotId(session.players.host.botCompositeId),
         ratingAtStart: normalizeRating(session.players.host.ratingAtStart),
         ...normalizeAppearance(session.players.host.appearance),
@@ -227,9 +278,7 @@ export const persistCompletedGame = async (
           session,
           session.players.joiner,
         ),
-        displayName: session.players.joiner.displayName,
-        userId: joinerUserId,
-        anonymousId: anonymousIdFor(session.players.joiner),
+        ...joinerOwner,
         botId: getBotId(session.players.joiner.botCompositeId),
         ratingAtStart: normalizeRating(session.players.joiner.ratingAtStart),
         ...normalizeAppearance(session.players.joiner.appearance),

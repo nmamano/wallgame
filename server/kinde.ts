@@ -37,32 +37,45 @@ export const kindeClient = createKindeServerClient(
   },
 );
 
-export const sessionManager = (c: Context): SessionManager => ({
-  getSessionItem(key: string) {
-    return Promise.resolve(getCookie(c, key));
-  },
-  setSessionItem(key: string, value: unknown) {
-    const isProduction = process.env.NODE_ENV === "production";
-    const cookieOptions = {
-      httpOnly: true,
-      secure: isProduction, // Only require HTTPS in production (localhost doesn't have HTTPS)
-      sameSite: "Lax",
-    } as const;
-    if (typeof value === "string") {
-      setCookie(c, key, value, cookieOptions);
-    } else {
-      setCookie(c, key, JSON.stringify(value), cookieOptions);
-    }
-    return Promise.resolve();
-  },
-  removeSessionItem(key: string) {
+/**
+ * Kinde's tokens in the browser's cookies.
+ *
+ * A cookie that a request sets cannot be read before the next request, so this
+ * also remembers what it has set. Without that, the callback does not know who
+ * has signed in, and each question about an expired token would renew it again.
+ */
+export const sessionManager = (c: Context): SessionManager => {
+  const set = new Map<string, unknown>();
+  const remove = (key: string) => {
+    set.set(key, undefined);
     deleteCookie(c, key);
-    return Promise.resolve();
-  },
-  destroySession() {
-    ["id_token", "access_token", "user", "refresh_token"].forEach((key) => {
-      deleteCookie(c, key);
-    });
-    return Promise.resolve();
-  },
-});
+  };
+  return {
+    getSessionItem(key: string) {
+      return Promise.resolve(set.has(key) ? set.get(key) : getCookie(c, key));
+    },
+    setSessionItem(key: string, value: unknown) {
+      const isProduction = process.env.NODE_ENV === "production";
+      const cookieOptions = {
+        httpOnly: true,
+        secure: isProduction, // Only require HTTPS in production (localhost doesn't have HTTPS)
+        sameSite: "Lax",
+      } as const;
+      set.set(key, value);
+      if (typeof value === "string") {
+        setCookie(c, key, value, cookieOptions);
+      } else {
+        setCookie(c, key, JSON.stringify(value), cookieOptions);
+      }
+      return Promise.resolve();
+    },
+    removeSessionItem(key: string) {
+      remove(key);
+      return Promise.resolve();
+    },
+    destroySession() {
+      ["id_token", "access_token", "user", "refresh_token"].forEach(remove);
+      return Promise.resolve();
+    },
+  };
+};

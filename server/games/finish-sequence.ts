@@ -25,6 +25,7 @@ export type SaveStep = "ratings" | "persistence";
 /** Far above a healthy save, which takes milliseconds. */
 export const SAVE_WAIT_MS = 5_000;
 
+/** Returns true only when both writes are done before `tell`. */
 export const saveThenTell = async (args: {
   rate: () => Promise<unknown>;
   persist: () => Promise<void>;
@@ -32,27 +33,33 @@ export const saveThenTell = async (args: {
   /** The limit is over and `step` has no answer yet. It goes on. */
   onLate: (step: SaveStep) => void;
   tell: () => void;
-}): Promise<void> => {
+}): Promise<boolean> => {
   let step: SaveStep = "ratings";
-  const save = async (): Promise<void> => {
+  const save = async (): Promise<boolean> => {
+    let isSaved = true;
     try {
       await args.rate();
     } catch (error) {
+      isSaved = false;
       args.onError("ratings", error);
     }
     step = "persistence";
     try {
       await args.persist();
     } catch (error) {
+      isSaved = false;
       args.onError("persistence", error);
     }
+    return isSaved;
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<"late">((resolve) => {
     timer = setTimeout(() => resolve("late"), SAVE_WAIT_MS);
   });
-  if ((await Promise.race([save(), limit])) === "late") args.onLate(step);
+  const answer = await Promise.race([save(), limit]);
+  if (answer === "late") args.onLate(step);
   clearTimeout(timer);
   args.tell();
+  return answer === true;
 };

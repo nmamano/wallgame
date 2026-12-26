@@ -6,6 +6,7 @@
  * file, and the Dockerfile runs `start`.
  */
 
+import { loadDeletedLogins, startDeletionSweep } from "./account-deletion";
 import { createApp } from "./app";
 import { loadAppBundle } from "./app-build";
 import { loadHtmlShell } from "./routes/html-shell";
@@ -24,6 +25,26 @@ const { app, websocket } = createApp({
   appBundle: loadAppBundle(),
 });
 
+// Before the first request: a server that does not know the deleted logins would
+// let them in, or would have to take every player for a guest. The database can
+// be slower than this process after a reboot, so it gets a minute. Then the
+// process ends, and the container starts it again.
+const DATABASE_TRIES = 12;
+for (let attempt = 1; ; attempt++) {
+  try {
+    await loadDeletedLogins();
+    break;
+  } catch (error) {
+    console.error(
+      `[start] cannot read the deleted logins (${attempt}/${DATABASE_TRIES})`,
+      // The driver's own words: no connection, or a table that is not there.
+      error instanceof Error ? (error.cause ?? error) : error,
+    );
+    if (attempt === DATABASE_TRIES) process.exit(1);
+    await Bun.sleep(5000);
+  }
+}
+
 // Bun.serve rather than a default export, so a port that cannot be bound
 // throws here and ends the process before the backstop below is installed.
 // It reads PORT as the default export did; under `bun --hot` a second call
@@ -40,6 +61,7 @@ Bun.serve({
 });
 startSessionMaintenance(hasGameConnections, endGameEngineSessions);
 startBgsJanitor();
+startDeletionSweep();
 
 // A backstop, installed only once the server serves: Bun ends the process on
 // an uncaught error or an unhandled rejection, and with it every game in

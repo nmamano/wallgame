@@ -46,6 +46,7 @@ import {
 import { moderateMessage } from "../chat/moderation";
 import { canSendMessage, clearRateLimitEntry } from "../chat/rate-limiter";
 import { persistCompletedGame } from "../games/persistence";
+import { isDeletedLogin } from "../deleted-logins";
 import { recordBotMoveRefusal } from "../games/bot-move-refusals";
 import { isAppOrigin } from "../app-origins";
 import { whoIsOnSocket, type Env as UserEnv } from "../who-is";
@@ -112,6 +113,8 @@ interface SessionSocket {
    * Display only - never an authorization input.
    */
   authDisplayName?: string;
+  /** The account behind that name, so that its deletion finds the socket. */
+  authUserId?: string;
 }
 
 let nextSocketId = 0;
@@ -157,8 +160,10 @@ export const endGameEngineSessions = (sessionId: string): void => {
  * The one place where a finished game is saved and its end goes out. Every way
  * a game ends comes here, once the store has its final state. A failed write
  * never throws, and a slow one does not hold up the end: see saveThenTell.
+ * Returns if the rating and the game are written now; false also when we do not
+ * know yet. It can run again for the same game without harm.
  */
-export const finishGame = async (
+export const finishGame = (
   sessionId: string,
   /** What ended the game, for the log line of a failed write. */
   after:
@@ -168,11 +173,12 @@ export const finishGame = async (
     | "draw"
     | "timeout"
     | "bot resignation"
-    | "bot disconnect",
+    | "bot disconnect"
+    | "account deletion",
   /** Only when the server resigned a bot: which failure did it. */
   botResignCause?: string,
-): Promise<void> => {
-  await saveThenTell({
+): Promise<boolean> =>
+  saveThenTell({
     rate: () => processRatingUpdate(sessionId),
     persist: () => persistCompletedGame(getSession(sessionId), botResignCause),
     onError: (step, error) =>
@@ -189,7 +195,6 @@ export const finishGame = async (
       sendMatchStatus(sessionId);
     },
   });
-};
 
 // ============================================================================
 // V3 Bot Game Session (BGS) Management
@@ -1343,7 +1348,9 @@ const parseMessage = (raw: string | ArrayBuffer): InboundClientMessage => {
 
 // The store's timers end a game by themselves: the clock, a player who never
 // came back, and nobody moving.
-registerTimeoutCallback((sessionId) => finishGame(sessionId, "timeout"));
+registerTimeoutCallback(async (sessionId) => {
+  await finishGame(sessionId, "timeout");
+});
 
 /**
  * Close every socket of a seat that no longer holds its current socketToken
@@ -1378,6 +1385,19 @@ const revokeStaleSeatSockets = (sessionId: string, role: "host" | "joiner") => {
 };
 
 registerSeatRotatedCallback(revokeStaleSeatSockets);
+
+/** A deleted account must not go on to chat. Its page may come back as a guest. */
+export const closeSpectatorsOfLogin = (authUserId: string): void => {
+  for (const sockets of sessionSockets.values()) {
+    for (const entry of [...sockets]) {
+      if (entry.authUserId !== authUserId) continue;
+      // Until the close event, a message would go out under a guest name.
+      entry.authDisplayName = undefined;
+      entry.authUserId = undefined;
+      entry.ctx.close(1000, "Account deleted");
+    }
+  }
+};
 
 const handleMove = async (
   socket: SessionSocket,
@@ -2698,6 +2718,8 @@ interface GameSocketMeta {
    * anything on this socket.
    */
   authDisplayName?: string;
+  /** The spectator's account; see `SessionSocket`. */
+  authUserId?: string;
 }
 
 interface GameSocketEnv {
@@ -2855,6 +2877,7 @@ const gameSocketAuth: MiddlewareHandler<GameSocketEnv> = async (c, next) => {
         player: null,
         isSpectator: true,
         authDisplayName: await resolveSpectatorDisplayName(c),
+        authUserId: c.get("user")?.id,
       } satisfies GameSocketMeta);
       recordSocketConnect(sessionId, { role, outcome: "authorized" });
       await next();
@@ -2917,6 +2940,9 @@ const gameSocketAuth: MiddlewareHandler<GameSocketEnv> = async (c, next) => {
       authUserId: user.id,
       displayName,
     });
+    if (reconciliation.kind === "account-deleted") {
+      return c.text("Unauthorized", 401);
+    }
     if (reconciliation.kind === "account-conflict") {
       return c.text("This seat belongs to another account.", 403);
     }
@@ -2980,14 +3006,18 @@ export const registerGameSocketRoute = (app: Hono) => {
             outcome: "opened",
           });
           if (isSpectator) {
-            // Spectator connection
+            // Spectator connection. The account can be gone since the
+            // handshake asked for its name.
+            const isAccountGone =
+              meta.authUserId !== undefined && isDeletedLogin(meta.authUserId);
             const entry: SessionSocket = {
               ctx: ws,
               sessionId,
               socketToken: null,
               role: "spectator",
               id: generateSocketId(),
-              authDisplayName: meta.authDisplayName,
+              authDisplayName: isAccountGone ? undefined : meta.authDisplayName,
+              authUserId: isAccountGone ? undefined : meta.authUserId,
             };
             addSocket(entry);
             incrementSpectatorCount(sessionId);

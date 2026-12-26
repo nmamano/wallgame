@@ -81,6 +81,7 @@ import {
   isBotClientInGrace,
   addActiveGame,
 } from "../games/custom-bot-store";
+import { DeletedLoginError } from "../deleted-logins";
 // Note: V3 BGS initialization is handled asynchronously when the player connects
 // via game-socket.ts initializeBotGameOnStart(). These imports were removed as
 // game creation no longer initializes BGS synchronously.
@@ -336,6 +337,9 @@ export const gamesRoute = new Hono()
             503,
           );
         }
+        if (error instanceof DeletedLoginError) {
+          return c.json({ error: error.message }, 401);
+        }
         console.error("Failed to create game:", error);
         return c.json({ error: "Internal server error" }, 500);
       }
@@ -553,6 +557,9 @@ export const gamesRoute = new Hono()
           shareUrl,
         });
       } catch (error) {
+        if (error instanceof DeletedLoginError) {
+          return c.json({ error: error.message }, 401);
+        }
         console.error("Failed to join game:", error);
         return c.json({ error: errorTextForClient(error, "Join failed") }, 400);
       }
@@ -908,6 +915,9 @@ export const botsRoute = new Hono()
             { error: error.message, code: NEW_GAMES_PAUSED_CODE },
             503,
           );
+        }
+        if (error instanceof DeletedLoginError) {
+          return c.json({ error: error.message }, 401);
         }
         console.error("Failed to create bot game:", error);
         return c.json({ error: "Internal server error" }, 500);
