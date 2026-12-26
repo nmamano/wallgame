@@ -48,7 +48,7 @@ remove_run() {
   local old
   old=$(cat "$root/tmpdir" 2>/dev/null)
   cd / && rm -rf -- "${root:?}/run" || return 1
-  [[ ! $old =~ ^/tmp/wgcheck\.[A-Za-z0-9]{6}$ ]] || rm -rf -- "$old"
+  [[ ! $old =~ ^/tmp/wg\.[A-Za-z0-9]{6}$ ]] || rm -rf -- "$old"
 }
 remove_run || no_verdict "cannot empty $run"
 trap remove_run EXIT
@@ -70,7 +70,7 @@ stop_checks() {
 }
 trap stop_checks HUP INT TERM
 mkdir -p "$run/home" || no_verdict "cannot write $run"
-tmp=$(mktemp -d /tmp/wgcheck.XXXXXX) && echo "$tmp" >"$root/tmpdir" ||
+tmp=$(mktemp -d /tmp/wg.XXXXXX) && echo "$tmp" >"$root/tmpdir" ||
   no_verdict "cannot write /tmp"
 
 # ----- The commit and its tools -----

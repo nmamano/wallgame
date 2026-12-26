@@ -156,8 +156,10 @@ describe("one run of the full check", () => {
     expect(facts).toContain("test_files=2");
     expect(facts.at(-1)).toBe("verdict=green");
     expect(box.left()).toEqual([]);
-    // Chrome's socket needs a short path.
-    expect(box.tmpFolder().length).toBeLessThan(20);
+    // Chrome's longest socket path in our tests must have 107 characters at most.
+    const socket =
+      "/wallgame-test-XXXXXX/game-video-test-XXXXXX/org.chromium.Chromium.XXXXXX/SingletonSocket";
+    expect((box.tmpFolder() + socket).length).toBeLessThanOrEqual(107);
   });
 
   it("is red when a test file failed or did not run", () => {
