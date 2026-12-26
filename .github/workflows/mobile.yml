@@ -95,11 +95,12 @@ jobs:
             update-server.log
 
   ios:
-    # Intel: on 2026-12-25 GitHub twice had no Apple-chip Mac for us and gave the
-    # job up after 15 minutes. Both kinds are free.
-    runs-on: macos-26-intel
-    # The updates alone take about 50 minutes, and this Mac's speed changes.
-    timeout-minutes: 150
+    # An Apple chip: about 30 minutes; the free Intel Mac needs more than 70. On
+    # 2026-12-25 GitHub twice had no such Mac for us and gave the job up after 15
+    # minutes. Then start the job again, or use macos-26-intel for that run.
+    runs-on: macos-26
+    # This Mac's speed changes.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

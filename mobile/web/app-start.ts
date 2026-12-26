@@ -70,6 +70,12 @@ const FAILED_BUILD = "wall-game-app-failed-build";
  */
 const ANSWER_LIMIT_MS = 3000;
 
+/**
+ * How long a new build waits for the "ready" of the running one, which may be
+ * broken and never report it.
+ */
+const READY_LIMIT_MS = 5000;
+
 /** The network, the server or the phone failed, and not this script. */
 class NotNow extends Error {}
 const outside = <T>(work: Promise<T>): Promise<T> =>
@@ -128,15 +134,19 @@ const alreadyLoaded = async (build: Build) => {
   return loaded;
 };
 
-const load = async (build: Build) => {
+const load = async (build: Build, ready: Promise<unknown>) => {
   const { id } = (await alreadyLoaded(build)) ?? (await download(build));
+  // The updater goes back to the last build that reported "ready". A build that
+  // it went back to must report it again, or the next one goes back to the
+  // build from the store.
+  await Promise.race([ready, sleep(READY_LIMIT_MS)]);
   // Nobody loses a game to an update, also not a game on this phone.
   await until(() => !isGamePage(location.pathname));
   await updater("set", { id });
 };
 
 /** Outside the site's own page, as that page may be what is broken. */
-const offerAgain = (build: Build) => {
+const offerAgain = (build: Build, ready: Promise<unknown>) => {
   const bar = document.createElement("div");
   bar.style.cssText =
     "position:fixed;inset:auto 0 0;z-index:9999;display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#1e293b;color:#fff;font:16px sans-serif";
@@ -152,13 +162,14 @@ const offerAgain = (build: Build) => {
   again.onclick = () => {
     bar.remove();
     localStorage.removeItem(FAILED_BUILD);
-    load(build).catch(() => document.body.append(bar));
+    load(build, ready).catch(() => document.body.append(bar));
   };
   bar.append("Update failed", again, close);
   document.body.append(bar);
 };
 
-const check = async (own: string) => {
+/** The build that the server runs, if it is not the running one. */
+const findUpdate = async (own: string) => {
   const answer = await outside(
     fetch(`${APP_SERVER}/app/build.json?from=${own}`, { cache: "no-store" }),
   );
@@ -168,8 +179,8 @@ const check = async (own: string) => {
   if (!build?.id || !build.files) return;
   const { id, files } = build;
   if (id === own) return;
-  if (id === localStorage.getItem(FAILED_BUILD)) offerAgain({ id, files });
-  else await load({ id, files });
+  const failedBefore = id === localStorage.getItem(FAILED_BUILD);
+  return { build: { id, files }, failedBefore };
 };
 
 const start = async () => {
@@ -184,13 +195,19 @@ const start = async () => {
   const failed = await updater("getFailedUpdate", {});
   if (failed?.bundle) localStorage.setItem(FAILED_BUILD, failed.bundle.version);
   let fault: unknown;
-  const checked = check(own).catch((error: unknown) => {
+  const search = findUpdate(own).catch((error: unknown) => {
     console.warn(error);
     // After a NotNow, the next start tries again.
     if (!(error instanceof NotNow)) fault = error;
   });
-  await until(firstScreenIsDrawn);
-  await Promise.race([checked, sleep(ANSWER_LIMIT_MS)]);
-  if (!fault) await updater("notifyAppReady", {});
+  const reportReady = async () => {
+    await until(firstScreenIsDrawn);
+    await Promise.race([search, sleep(ANSWER_LIMIT_MS)]);
+    if (!fault) await updater("notifyAppReady", {});
+  };
+  const ready = reportReady().catch(console.warn);
+  const update = await search;
+  if (update?.failedBefore) offerAgain(update.build, ready);
+  else if (update) await load(update.build, ready).catch(console.warn);
 };
 void start();

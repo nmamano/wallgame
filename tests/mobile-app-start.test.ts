@@ -25,7 +25,7 @@ const start = async ({
   losesFirstAnswer = false,
   storageFault = false,
   drawnAfterMs = 50,
-  watchMs = 300,
+  watchMs = 700,
 }: {
   running?: Bundle;
   others?: Bundle[];
@@ -78,16 +78,18 @@ const start = async ({
 };
 const READY = "notifyAppReady";
 
-test("a new build is loaded and started", async () => {
+// The updater goes back to the last build that was ready. On 2026-12-25 an
+// iPhone went back to the store's build: the running one had not reported yet.
+test("a new build is loaded, and starts after the running one is ready", async () => {
   const calls = await start({});
-  expect(calls).toContain(READY);
-  expect(calls.filter((call) => call !== READY)).toEqual([
-    "getFailedUpdate",
-    "list",
-    "download",
-    "set loaded",
-  ]);
+  expect(calls.slice(-2)).toEqual([READY, "set loaded"]);
+  expect(calls.slice(0, -2)).toEqual(["getFailedUpdate", "list", "download"]);
 });
+
+test("a running build that draws nothing still loads its repair", async () => {
+  const calls = await start({ drawnAfterMs: 60_000, watchMs: 5500 });
+  expect(calls).toEqual(["getFailedUpdate", "list", "download", "set loaded"]);
+}, 10_000);
 
 test("a build that waits on the phone starts without a download, and older ones go", async () => {
   const calls = await start({
