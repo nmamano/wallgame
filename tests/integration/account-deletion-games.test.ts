@@ -200,6 +200,15 @@ describe("a running rated game", () => {
         JSON.stringify(message).includes('"resignation"'),
       ),
     );
+    // And the page does not keep the old name.
+    const names = () => {
+      const last = theirs.messages.findLast(
+        ({ type }) => type === "match-status",
+      );
+      return JSON.stringify(last);
+    };
+    await until(() => names().includes(DELETED));
+    expect(names()).not.toContain("Victim_Name");
     theirs.socket.close();
     const seat = store.getSession(id).players.host;
     expect([seat.displayName, seat.authUserId, seat.anonymousId]).toEqual([

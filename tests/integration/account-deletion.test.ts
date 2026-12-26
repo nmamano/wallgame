@@ -284,7 +284,11 @@ describe("a stop halfway", () => {
     const real = db.insert.bind(db);
     return spyOn(db, "insert").mockImplementation(((into: unknown) =>
       into === table
-        ? { values: () => ({ onConflictDoNothing: answer }) }
+        ? {
+            values: () => ({
+              onConflictDoNothing: () => ({ returning: answer }),
+            }),
+          }
         : real(into as typeof table)) as never);
   };
 
@@ -311,6 +315,24 @@ describe("a stop halfway", () => {
     spy.mockRestore();
   });
 
+  test("an old row with the same number is not the order", async () => {
+    await db.insert(table).values({
+      userId,
+      authUserId: "kp_somebody_before",
+      requestedAt: new Date(),
+      accountDeletedAt: new Date(),
+      kindeDeletedAt: new Date(),
+    });
+    const response = await requestDeletion(bySite());
+    expect(await response.json()).toEqual({
+      error: "Nothing was deleted. Please try again.",
+    });
+    expect(await accountExists()).toBe(true);
+    // The player is not locked out of the account that still stands.
+    const settings = await app.request("/api/settings", { headers: bySite() });
+    expect(settings.status).toBe(200);
+  });
+
   test("we cannot tell: it does not say that nothing was deleted", async () => {
     let select: { mockRestore: () => void } | undefined;
     const insert = orderGives(() => {
@@ -329,6 +351,18 @@ describe("a stop halfway", () => {
   });
 
   test("our data: the login is refused at once, the sweep ends it", async () => {
+    const token = await sessions.createAppSession(userId);
+    const ticket = await sessions.createTicket(token);
+    // Both are good without the order: the account and its session still stand.
+    const statuses = async () => [
+      (await app.request("/api/settings", { headers: bySite() })).status,
+      (
+        await app.request("/api/settings", {
+          headers: { authorization: `Bearer ${token}` },
+        })
+      ).status,
+    ];
+    expect(await statuses()).toEqual([200, 200]);
     const spy = spyOn(db, "transaction").mockRejectedValue(
       new Error("no database"),
     );
@@ -336,7 +370,11 @@ describe("a stop halfway", () => {
     spy.mockRestore();
     expect(await accountExists()).toBe(true);
     expect(kinde.asked).toEqual([]);
-    expect(deletedLogins.isDeletedLogin(login)).toBe(true);
+    expect(await statuses()).toEqual([401, 401]);
+    const socket = await app.request(`/ws/games/none?ticket=${ticket}`, {
+      headers: { origin: SITE },
+    });
+    expect(socket.status).toBe(401);
     await deletion.sweepDeletions();
     expect(await accountExists()).toBe(false);
     expect(await isFinished()).toBe(true);
@@ -353,10 +391,10 @@ describe("a stop halfway", () => {
   test("one row that fails does not stop the others", async () => {
     const second = `${login}_b`;
     const secondId = await ensureUserExists({ id: second });
-    kinde.refuseTokens(true);
+    kinde.setTokens("refused");
     await deletion.deleteAccount(login);
     await deletion.deleteAccount(second);
-    kinde.refuseTokens(false);
+    kinde.setTokens("given");
     kinde.answers.push("fault");
     await deletion.sweepDeletions();
     expect(kinde.asked).toEqual([login, second]);
@@ -407,6 +445,14 @@ describe("Kinde's answers", () => {
         ["unknown", true],
       ],
     ],
+    // The page at the end of the redirect says yes.
+    [
+      "a redirect is a clear no",
+      [
+        ["moved", false],
+        ["unknown", false],
+      ],
+    ],
     [
       "a clear no, then yes",
       [
@@ -426,12 +472,15 @@ describe("Kinde's answers", () => {
     expect(kinde.asked).toEqual(answers.map(() => login));
   });
 
-  test("without a token there was no call, so nothing is marked", async () => {
-    kinde.refuseTokens(true);
-    expect(await deletion.deleteAccount(login)).toBe("finishing");
-    expect((await rowOf()).kindeUnansweredSince).toBeNull();
-    expect(kinde.asked).toEqual([]);
-  });
+  test.each(["refused", "moved"] as const)(
+    "a token that is %s: there was no call, so nothing is marked",
+    async (tokens) => {
+      kinde.setTokens(tokens);
+      expect(await deletion.deleteAccount(login)).toBe("finishing");
+      expect((await rowOf()).kindeUnansweredSince).toBeNull();
+      expect(kinde.asked).toEqual([]);
+    },
+  );
 
   test("the call is marked while it waits, and runs only once", async () => {
     let marked: Date | null = null;
@@ -461,6 +510,21 @@ describe("after a restore of an older database", () => {
     expect(await accountExists()).toBe(false);
     expect(await isFinished()).toBe(true);
     expect(kinde.asked).toEqual([]);
+  });
+
+  test("the order stays, however old, until the account is gone", async () => {
+    const longAgo = new Date(Date.now() - 200 * DAY_MS);
+    await db
+      .insert(table)
+      .values({ userId, requestedAt: longAgo, kindeDeletedAt: longAgo });
+    const spy = spyOn(db, "transaction").mockRejectedValue(
+      new Error("no database"),
+    );
+    await deletion.sweepDeletions();
+    spy.mockRestore();
+    expect(await rowOf()).toBeDefined();
+    await deletion.sweepDeletions();
+    expect(await accountExists()).toBe(false);
   });
 });
 
