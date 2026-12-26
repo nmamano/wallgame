@@ -22,6 +22,7 @@
     "format:check": "bun x prettier --check .",
     "lint": "NODE_OPTIONS=--max-old-space-size=6144 bun x eslint . --fix --cache --cache-location .eslintcache",
     "lint:check": "NODE_OPTIONS=--max-old-space-size=6144 bun x eslint .",
+    "full-check": "bash scripts/full-check.sh",
     "ci": "sh scripts/pinned-bun.sh sh -c 'bun x prettier --check . && bun run lint:check && bun run typecheck && bun run test && bun run build'",
     "cip": "bun x prettier --write . && bun run lint && bun run typecheck && bun run test && bun run build"
   },

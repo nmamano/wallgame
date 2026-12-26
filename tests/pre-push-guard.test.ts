@@ -204,6 +204,7 @@ describe("pre-push hook", () => {
       "cat >/dev/null\n",
     );
     writeFileSync(join(dir, "scripts/pinned-bun.sh"), 'exec "$@"\n');
+    writeFileSync(join(dir, "scripts/full-check.sh"), "exit 1\n");
     const seen = join(root, "seen.txt");
     writeFileSync(
       join(dir, "scripts/run-parallel.sh"),
@@ -233,10 +234,12 @@ describe("pre-push hook", () => {
     expect(names).toEqual(["GIT_CONFIG_NOSYSTEM"]);
   });
 
+  const PUSHED = `refs/heads/main ${"a".repeat(40)} refs/heads/main ${zero}`;
+
   // The real hook and the real parallel runner, with a stub bun that fails
   // the one command that matches FAIL. The tests' stub ends once ESLint has
   // started (or after 3 s), so calls.txt shows which checks waited for it.
-  const runHook = (fail: string) => {
+  const runHook = (fail: string, recorded = false) => {
     const root = fixtureRoot();
     const dir = join(root, "hook");
     const bin = join(root, "pinned"); // the stub of pinned-bun.sh adds it
@@ -258,7 +261,13 @@ describe("pre-push hook", () => {
       join(dir, "scripts/check-pushed-commits.sh"),
       "cat >/dev/null\n",
     );
+    // Answers "is there a green record", and only for the pushed lines.
+    writeFileSync(
+      join(dir, "scripts/full-check.sh"),
+      `[ "$1" = --recorded ] && grep -qx '${PUSHED}' && exit ${recorded ? "0" : "1"}\nexit 2\n`,
+    );
     const calls = join(root, "calls.txt");
+    writeFileSync(calls, "");
     writeFileSync(
       join(bin, "bun"),
       `#!/bin/sh\necho "$*" >> '${calls}'\nif [ "$1" = test ]; then\n  i=0\n  while [ $i -lt 60 ] && ! grep -q lint:check '${calls}'; do sleep 0.05; i=$((i + 1)); done\n  echo "end $*" >> '${calls}'\nfi\n[ "$*" = '${fail}' ] && exit 3\nexit 0\n`,
@@ -268,14 +277,22 @@ describe("pre-push hook", () => {
       cwd: dir,
       encoding: "utf8",
       env: cleanEnv(root),
-      input: "",
+      input: `${PUSHED}\n`,
     });
     return {
       status: result.status,
       stdout: result.stdout,
-      calls: readFileSync(calls, "utf8").trim().split("\n"),
+      calls: readFileSync(calls, "utf8").trim().split("\n").filter(Boolean),
     };
   };
+
+  it("runs no check when the pushed commits have a green record", () => {
+    const { status, stdout, calls } = runHook("nothing", true);
+    expect(status).toBe(0);
+    expect(stdout).toContain("No pushed commit holds a new ignored path");
+    expect(stdout).toContain("already passed the full check");
+    expect(calls).toEqual([]);
+  });
 
   const CHECKS = [
     ["Prettier", "run format:check"],

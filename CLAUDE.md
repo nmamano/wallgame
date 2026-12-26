@@ -50,7 +50,15 @@ bun run test                   # Run tests (needs Docker: each integration file
                                #   starts its own Postgres via Testcontainers)
 bun run test:wsl               # Same, from a Windows shell via WSL
 bun run ci                     # Full CI: format check, lint, test, build
+bun run full-check [COMMIT]    # The same checks for one commit, on another
+                               #   machine (scripts/full-check.sh)
 ```
+
+Use `full-check` for a full run: commit first, because it checks the commit and
+not the working tree. It records a green result for that commit, and then the
+pre-push hook does not run its own checks again. A pause of the other machine or
+a lost connection gives no verdict; the script tries again and then runs the
+checks here.
 
 `test`, `ci` and the pre-push hook run with the Bun version that the Dockerfile
 pins, whatever the machine has (`scripts/pinned-bun.sh`). A bare `bun test FILE`

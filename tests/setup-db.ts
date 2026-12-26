@@ -230,6 +230,9 @@ export async function startPostgresContainer(): Promise<StartedTestContainer> {
         Wait.forLogMessage(/database system is ready to accept connections/, 2),
       )
       .withStartupTimeout(CONTAINER_ATTEMPT_TIMEOUT_MS)
+      // The container is outside the limits of the job that runs the tests
+      // (scripts/full-check.sh), so it has its own: GiB and CPUs.
+      .withResourcesQuota({ memory: 0.5, cpu: 1 })
       .start(),
   );
 }

@@ -94,6 +94,20 @@ function collectDbTimings(totals: Map<string, number>, output: string): void {
 }
 
 /**
+ * The tests that one file skipped, from Bun's output. A test skips itself when
+ * the machine lacks something, for example ffmpeg or Chrome, and a run that
+ * passes must say so. Bun leaves the names out when an agent runs it
+ * (CLAUDECODE); its count is always there.
+ */
+function skippedTests(output: string): string[] {
+  const count = Number(/^ *(\d+) skip$/m.exec(output)?.[1] ?? 0);
+  const names = [...output.matchAll(/^\(skip\) (.+)$/gm)].map(([, n]) => n);
+  return names.length === count
+    ? names
+    : new Array<string>(count).fill("(Bun gave no name)");
+}
+
+/**
  * One Postgres container for the whole run, owned by this runner.
  *
  * Before this existed, every integration file started its own container and
@@ -225,6 +239,7 @@ async function runTests() {
   let passed = 0;
   let failed = 0;
   const fileTimes: { file: string; ms: number }[] = [];
+  const skipped: string[] = [];
   const dbTimings = new Map<string, number>();
   dbTimings.set("shared_setup_ms", shared.setupMs);
   const suiteStartedAt = performance.now();
@@ -261,6 +276,7 @@ async function runTests() {
     fileTimes.push({ file, ms: elapsedMs });
     collectDbTimings(dbTimings, stdout);
     collectDbTimings(dbTimings, stderr);
+    for (const name of skippedTests(stderr)) skipped.push(`${file}: ${name}`);
     const elapsed = `${(elapsedMs / 1000).toFixed(1)}s`;
     if (exitCode === 0) {
       passed++;
@@ -287,6 +303,10 @@ async function runTests() {
 
   console.log(`\n${"=".repeat(60)}`);
   console.log(`Results: ${passed} passed, ${failed} failed`);
+  if (skipped.length > 0) {
+    console.log(`Skipped tests: ${skipped.length}`);
+    for (const line of skipped.sort()) console.log(`  ${line}`);
+  }
   console.log(`Total: ${totalSeconds.toFixed(1)}s with ${workers} workers`);
 
   if (dbTimings.size > 0) {

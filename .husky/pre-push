@@ -12,8 +12,21 @@ PATH=$(sh scripts/pinned-bun.sh printenv PATH </dev/null)
 # in the script. It prints the paths the push changes, for the game-video gate
 # below. POSIX sh: husky runs this file with `sh -e`, whatever the line on top
 # says, so a refusal there stops the push here.
-changed=$(sh scripts/check-pushed-commits.sh)
+pushed=$(cat)
+pushed_lines() { [ -z "$pushed" ] || printf '%s\n' "$pushed"; }
+changed=$(pushed_lines | sh scripts/check-pushed-commits.sh)
 echo "✅✅ No pushed commit holds a new ignored path or a personal email."
+
+# ----- A full check of the same commits, already done -----
+# `bun run full-check` runs every check below, and the integration tests too,
+# on another machine, and records a green result for that exact commit. The
+# push does not start or wait for one: GitHub drops the idle SSH connection of
+# a push after about 5 minutes (task dcfd6114). With no record, the checks run
+# here.
+if pushed_lines | bash scripts/full-check.sh --recorded; then
+  echo "✅✅ These commits already passed the full check – push allowed."
+  exit 0
+fi
 
 # ----- No link to this repository in the checks -----
 # git exports GIT_DIR to a hook (and from a linked worktree GIT_INDEX_FILE and
