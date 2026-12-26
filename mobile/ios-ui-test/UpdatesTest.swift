@@ -64,17 +64,18 @@ final class UpdatesTest: AppTest {
     print("PROOF all right")
   }
 
-  /// A good build installs with its changed file only, and stays.
+  /// A good build installs with its changed files only, and stays. They are the
+  /// home page's code, and index.html, which holds the build's id.
   private func installs(_ name: String) {
     use(name)
     restart()
     until("\(name) runs") { self.starts().last == name }
-    XCTAssertEqual(filesSent().count, 1, "\(filesSent())")
+    XCTAssertEqual(filesSent().count, 2, "\(filesSent())")
     Thread.sleep(forTimeInterval: goBack)
     restart()
     Thread.sleep(forTimeInterval: 10)
     XCTAssertEqual(starts().last, name)
-    print("PROOF \(name): runs and stays; \(filesSent().count) file loaded")
+    print("PROOF \(name): runs and stays; \(filesSent().count) files loaded")
   }
 
   /// The server gets another build while the app is open on the puzzles page. A

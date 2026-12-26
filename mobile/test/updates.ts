@@ -20,6 +20,8 @@ const folder = process.argv[2];
 if (!SERVER || !folder)
   throw new Error("usage: APP_TEST_SERVER=... node updates.ts <folder>");
 
+/** The home page's code, and index.html, which holds the build's id. */
+const CHANGED_FILES = 2;
 /** Longer than appReadyTimeout, after which the phone goes back. */
 const GO_BACK_MS = 100_000;
 
@@ -127,18 +129,18 @@ const loadsDuringAGame = async (name: string) => {
 };
 
 /** A good build installs from the running one, and stays after a new start. */
-const installs = async (name: string, files: number) => {
+const installs = async (name: string) => {
   await ask(`/test/use/${name}`);
   await restart();
   await until(`${name} runs`, async () => (await lastStart()) === name);
   const sent = await filesSent();
-  if (sent.length !== files)
+  if (sent.length !== CHANGED_FILES)
     throw new Error(`${name} loaded ${sent.length} files: ${sent.join(" ")}`);
   await sleep(GO_BACK_MS);
   await restart();
   await sleep(5000);
   if ((await lastStart()) !== name) throw new Error(`${name} did not stay`);
-  say(`${name}: runs and stays; ${sent.length} file(s) loaded`);
+  say(`${name}: runs and stays; ${sent.length} files loaded`);
 };
 
 /**
@@ -217,7 +219,7 @@ try {
   await until("the store's build runs", async () => {
     return (await lastStart()) === "store";
   });
-  await installs("good", 1);
+  await installs("good");
 
   await goesBack("code-error", true, "good");
   await playsWithBarClosed("code-error");
@@ -293,7 +295,7 @@ try {
   await loadsDuringAGame("waits");
   await restart();
   await until("waits runs", async () => (await lastStart()) === "waits");
-  if ((await filesSent()).length !== 1)
+  if ((await filesSent()).length !== CHANGED_FILES)
     throw new Error("the build that waited was loaded again");
   say("waits: not started on the study board, then started without a download");
 
@@ -304,7 +306,7 @@ try {
     ),
   );
   await loadsDuringAGame("never-started");
-  await installs("repair", 1);
+  await installs("repair");
   const kept = (await stored()).map(({ version }) => nameOf(version));
   if (kept.join() !== "repair") throw new Error(`stored: ${kept.join(" ")}`);
   say("never-started: deleted; the phone keeps only the repair");
