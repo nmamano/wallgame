@@ -51,13 +51,7 @@ beforeAll(async () => {
   const { createApp } = await import("../../server/app");
   const { ensureUserExists } = await import("../../server/db/user-helpers");
   for (const id of ACCOUNTS) {
-    await ensureUserExists({
-      id,
-      given_name: id,
-      family_name: "",
-      email: "",
-      picture: null,
-    });
+    await ensureUserExists({ id });
   }
   const { app, websocket } = createApp();
   server = Bun.serve({ fetch: app.fetch, websocket, port: 0 });
