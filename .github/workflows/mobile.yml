@@ -75,6 +75,7 @@ jobs:
           bun mobile/test/make-builds.ts
           bun mobile/test/update-server.ts 4174 > update-server.log &
           "$ANDROID_HOME/platform-tools/adb" reverse tcp:4174 tcp:4174
+          "$ANDROID_HOME/platform-tools/adb" logcat -v time > phone.log &
           sleep 2
           node mobile/test/updates.ts screenshots
       - name: The app asks for no address but ours
@@ -90,6 +91,7 @@ jobs:
           path: |
             screenshots
             emulator.log
+            phone.log
             update-server.log
 
   ios:
