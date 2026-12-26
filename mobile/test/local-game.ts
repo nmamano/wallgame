@@ -50,9 +50,14 @@ export const playLocalGame = async (
   await screenshot("1-home");
   await tap(page.getByText("Find Others"));
   await tap(page.getByText("Play Locally"));
-  // The first switch is Random Start, the second one is Rated.
-  await tap(page.getByRole("switch").first());
-  await tap(page.getByText("Start game"));
+  // "Find Others" has the same switch, but only "Play Locally" has this button.
+  const start = page.getByText("Start game");
+  await start.waitFor();
+  await tap(page.getByRole("switch", { name: "Random Start" }));
+  await page
+    .getByRole("switch", { name: "Random Start", checked: false })
+    .waitFor();
+  await tap(start);
 
   await page.locator("[data-board-coordinate]").first().waitFor();
   await screenshot("2-start");

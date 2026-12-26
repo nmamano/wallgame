@@ -27,10 +27,10 @@ class AppTest: XCTestCase {
     waitUntilStill(text("Find Others"))
     screenshot("1-home")
     tap(text("Find Others"), untilExists: text("Play Locally"))
-    // The first switch is Random Start, the second one is Rated.
-    let randomStart = app.webViews.switches.firstMatch
-    tap(text("Play Locally"), untilExists: randomStart)
-    randomStart.tap()
+    // "Find Others" has the same switches, but only "Play Locally" has this
+    // button. The first switch is Random Start, the second one is Rated.
+    tap(text("Play Locally"), untilExists: text("Start game"))
+    app.webViews.switches.firstMatch.tap()
     tap(text("Start game"), untilExists: label("h"))
     screenshot("2-start")
     for turn in 1..<player1Cat.count {
