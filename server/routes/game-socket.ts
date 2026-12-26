@@ -46,7 +46,8 @@ import { moderateMessage } from "../chat/moderation";
 import { canSendMessage, clearRateLimitEntry } from "../chat/rate-limiter";
 import { persistCompletedGame } from "../games/persistence";
 import { recordBotMoveRefusal } from "../games/bot-move-refusals";
-import { resolveOptionalUser, type Env as KindeEnv } from "../kinde";
+import { isAppOrigin } from "../app-origins";
+import { whoIsOrGuest, type Env as UserEnv } from "../who-is";
 import { getDisplayNameForAuthUser } from "../db/user-helpers";
 import { persistThenBroadcastFinish } from "../games/finish-sequence";
 import { addLobbyConnection, removeLobbyConnection } from "./games";
@@ -2775,7 +2776,7 @@ interface GameSocketMeta {
 }
 
 interface GameSocketEnv {
-  Variables: KindeEnv["Variables"] & {
+  Variables: UserEnv["Variables"] & {
     gameSocketMeta?: GameSocketMeta;
     /** Set instead of the meta when a player socket names a game that is gone. */
     gameSocketGone?: { sessionId: string };
@@ -2789,7 +2790,7 @@ const isAllowedWsOrigin = createWsOriginCheck(
 
 const checkOrigin = (c: Context): boolean => {
   const origin = c.req.header("origin");
-  if (!isAllowedWsOrigin(origin)) {
+  if (!isAllowedWsOrigin(origin) && !isAppOrigin(origin)) {
     console.warn("[ws] rejected connection from unauthorized origin", {
       origin,
     });
@@ -2813,8 +2814,9 @@ const originCheckMiddleware: MiddlewareHandler = async (c, next) => {
  * later database or socket failure cannot retry the handshake.
  */
 const gameOptionalAuth: MiddlewareHandler<GameSocketEnv> = async (c, next) => {
-  const user = await resolveOptionalUser(c);
-  if (user) c.set("user", user);
+  const who = await whoIsOrGuest(c);
+  if (who.kind === "rejected") return c.text("Unauthorized", 401);
+  if (who.kind === "user") c.set("user", who.user);
   await next();
 };
 

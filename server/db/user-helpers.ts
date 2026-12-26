@@ -2,7 +2,7 @@ import { db } from "./index";
 import { usersTable, userAuthTable } from "./schema/users";
 import { userSettingsTable } from "./schema/user-settings";
 import { eq, TransactionRollbackError } from "drizzle-orm";
-import type { UserType } from "@kinde-oss/kinde-typescript-sdk";
+import type { User } from "../../shared/contracts/user";
 import type { Context } from "hono";
 
 /**
@@ -73,7 +73,7 @@ async function pickDisplayName(): Promise<{
  * a second sign-up.
  */
 export async function ensureUserExists(
-  kindeUser: UserType,
+  kindeUser: User,
   authProvider = "kinde",
 ): Promise<number> {
   if (!kindeUser) {
@@ -143,7 +143,7 @@ export async function ensureUserExists(
  * @returns UserInfo object with userId, displayName, capitalizedDisplayName, createdAt, and isDeleted
  * @throws Error if kindeUser is invalid or user creation fails
  */
-export async function getUserFromKinde(kindeUser: UserType): Promise<UserInfo> {
+export async function getUserFromKinde(kindeUser: User): Promise<UserInfo> {
   if (!kindeUser) {
     throw new Error("Kinde user is null or undefined");
   }
@@ -247,7 +247,7 @@ export async function getDisplayNameForAuthUser(
  */
 export async function getUserIdFromKinde(c: Context): Promise<number> {
   try {
-    const kindeUser = c.get("user") as UserType | undefined;
+    const kindeUser = c.get("user") as User | undefined;
     if (!kindeUser) {
       throw new Error("User not found in context");
     }

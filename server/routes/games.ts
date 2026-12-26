@@ -57,7 +57,7 @@ import type {
   ListBotsResponse,
   ListRecommendedBotsResponse,
 } from "../../shared/contracts/custom-bot-protocol";
-import { getOptionalUserMiddleware } from "../kinde";
+import { getOptionalUserMiddleware } from "../who-is";
 import { mapBotAppearance } from "../../shared/domain/bot-appearance";
 import { endGameEngineSessions, sendMatchStatus } from "./game-socket";
 import { bgsOwnerFor, bgsPoolRefusal } from "../games/bgs-store";

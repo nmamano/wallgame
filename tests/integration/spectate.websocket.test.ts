@@ -313,7 +313,7 @@ async function openGameSocket(
  * Opens a spectator WebSocket connection (no token).
  *
  * `authUserId` makes the spectator a LOGGED-IN one. In test mode the server
- * mints a user from the `x-test-user-id` header (kinde.ts:82, gated on
+ * mints a user from the `x-test-user-id` header (who-is.ts, gated on
  * NODE_ENV=test, which tests/setup-db.ts sets), so this drives the same
  * server-side identity path a real Kinde cookie would, over a real upgrade
  * request. Omitting it is an anonymous spectator, which is what every existing

@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { getUserMiddleware, kindeClient, sessionManager } from "../kinde";
+import { kindeClient, sessionManager } from "../kinde";
+import { getUserMiddleware, whoIs } from "../who-is";
 import { ensureUserExists, getUserIdFromKinde } from "../db/user-helpers";
 import { linkGuestGamesToNewAccount } from "../db/guest-games";
 import {
   linkGuestGamesSchema,
   type LinkGuestGamesResponse,
+  type MeResponse,
 } from "../../shared/contracts/user";
 import { createWsOriginCheck } from "../ws-origin";
 import {
@@ -122,14 +124,9 @@ export const authRoute = new Hono()
     },
   )
   .get("/me", async (c) => {
-    // Check authentication without throwing errors for unauthenticated users
-    // This allows the endpoint to return quickly for guests
-    const manager = sessionManager(c);
-    const isAuthenticated = await kindeClient.isAuthenticated(manager);
-    if (!isAuthenticated) {
-      return c.json({ user: null });
-    }
-    const user = await kindeClient.getUserProfile(manager);
-    return c.json({ user });
+    // Not getUserMiddleware: a guest is a good answer here, not a 401.
+    const who = await whoIs(c);
+    if (who.kind === "rejected") return c.json({ error: "Unauthorized" }, 401);
+    return c.json<MeResponse>({ user: who.kind === "user" ? who.user : null });
     // Let unexpected errors propagate - Hono will return 500 and log them
   });

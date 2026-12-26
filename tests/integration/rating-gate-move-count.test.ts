@@ -57,13 +57,7 @@ beforeAll(async () => {
   // Both accounts must resolve, or applyRatingsForFinishedGame bails as "not a
   // ratable pairing" and every case below would pass for the wrong reason.
   for (const id of [PLAYER_A, PLAYER_B]) {
-    await ensureUserExists({
-      id,
-      given_name: "Rating",
-      family_name: "Gate",
-      email: `${id}@example.com`,
-      picture: null,
-    });
+    await ensureUserExists({ id });
   }
 }, 120_000);
 

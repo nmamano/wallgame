@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 
-import { getUserMiddleware, getOptionalUserMiddleware } from "../kinde";
+import { getUserMiddleware, getOptionalUserMiddleware } from "../who-is";
 import { getUserIdFromKinde } from "../db/user-helpers";
 import {
   readCampaignProgress,
