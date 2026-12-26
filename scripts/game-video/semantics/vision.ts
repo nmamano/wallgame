@@ -98,6 +98,8 @@ const VISIBLE: Partial<Record<string, string>> = {
   home: "the cat reaching its home",
   "no-escape":
     "the mouse's last way out closed: the cat on its only open side, or new walls that shut it, so every way the mouse can go is in the cat's reach",
+  "left-in-reach":
+    "a pawn of the other side close enough to arrive on its next turn, before the move and still after it, and the move does not stop it",
   huh: "the odd move: a cat that can reach the mouse and does not, a cat that walks away from the mouse it chases, a mouse left in or stepping into the cat's reach, or a player's cat standing on that player's own mouse",
 };
 

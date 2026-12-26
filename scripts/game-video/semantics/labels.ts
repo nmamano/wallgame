@@ -24,6 +24,7 @@ import { siteMove } from "../site-move.mjs";
 import {
   CAPTURE_REACH,
   type DeepCheck,
+  type Defence,
   type GameFacts,
   type HuntChange,
   type PlyFacts,
@@ -65,7 +66,8 @@ export type Tag =
   | "huh"
   | "no-escape"
   | "strong-threat"
-  | "weak-threat";
+  | "weak-threat"
+  | "left-in-reach";
 
 /**
  * The threat split (2026-11-01; measured over 30 games the same day: 122
@@ -129,6 +131,26 @@ export interface Huh {
     | "cat-on-own-mouse";
   walk: number;
   shown: boolean;
+}
+
+/**
+ * left-in-reach (cycle 19, 2026-12-26): a blunder or turn that leaves the
+ * mover's own animal in the other side's reach (THREAT_WALK before and after
+ * the move), although a turn could answer it (facts.ts defence). The board
+ * shows this mistake, where "the wall it skipped" is not on the board.
+ * Measured the same day on 902 stored games: 54 such moves, and the next move
+ * was the capture in 49. In all 54 the engine's best move takes the animal
+ * out of reach. Without the engine's drop the same board has 357 moves, and
+ * most are a side at 10% or less that races on: no mistake, no tag.
+ * Not covered: a Classic home within reach (defence knows only animals).
+ */
+export interface LeftInReach {
+  hunter: HuntChange["hunter"];
+  target: HuntChange["target"];
+  before: number;
+  after: number;
+  /** What it took to answer: one step or wall, or a full turn. */
+  answer: Extract<Defence, "one-action" | "two-actions">;
 }
 
 /** Pawns this close stand on next-door cells with no wall between. */
@@ -260,6 +282,8 @@ export interface PlyLabel {
   ownWall?: { wall: string; ply: number };
   /** With the huh tag: why the move makes no sense. */
   huh?: Huh;
+  /** With the left-in-reach tag: whose animal stays in whose reach. */
+  left?: LeftInReach;
   /**
    * With the missed-punish tag: the board shows the gift (C45, C47:
    * gs-terio-ooh only when the viewer SEES it): before the move the mover's
@@ -693,6 +717,29 @@ const huhOf = (f: PlyFacts): Huh | null => {
   return null;
 };
 
+/**
+ * The animal of the mover that the move at `ply` leaves in reach (see
+ * LeftInReach), the closest one; null when none is, or no turn could answer.
+ * The caller checks that the move is a mistake.
+ */
+const leftInReachAt = (plies: PlyFacts[], ply: number): LeftInReach | null => {
+  const answer = plies[ply - 1]?.defence;
+  if (answer !== "one-action" && answer !== "two-actions") return null;
+  const h = largest(
+    theirs(plies[ply]).filter(
+      (x) =>
+        isAnimal(x) &&
+        x.before <= THREAT_WALK &&
+        x.after > 0 &&
+        x.after <= THREAT_WALK,
+    ),
+    (x) => -x.after,
+  );
+  if (h === null) return null;
+  const { hunter, target, before, after } = h;
+  return { hunter, target, before, after, answer };
+};
+
 /** Each label that fits one ply on its own, with its strength and focus. */
 interface Fit {
   label: Label;
@@ -757,6 +804,7 @@ export const labelGame = (facts: GameFacts): GameLabels => {
   const wallOwner = new Map<string, { player: PlayerId; ply: number }>();
   const ownWalls = new Map<number, { wall: string; ply: number }>();
   const huhs = new Map<number, Huh>();
+  const lefts = new Map<number, LeftInReach>();
 
   plies.forEach((f, ply) => {
     for (const w of f.walls) wallOwner.set(w, { player: f.mover, ply });
@@ -799,6 +847,11 @@ export const labelGame = (facts: GameFacts): GameLabels => {
         if (flips) tags[ply].push("blunder");
         const missed = e.bestWalls.filter((w) => !f.walls.includes(w));
         if (missed.length > 0) tags[ply].push("missed-wall");
+        const left = leftInReachAt(plies, ply);
+        if (left) {
+          tags[ply].push("left-in-reach");
+          lefts.set(ply, left);
+        }
       }
       const prev = plies[ply - 1];
       if (prev && blunders.has(ply - 1) && prev.mover !== f.mover) {
@@ -1060,6 +1113,7 @@ export const labelGame = (facts: GameFacts): GameLabels => {
     ]);
     const ownWall = ownWalls.get(ply);
     const huh = huhs.get(ply);
+    const left = lefts.get(ply);
     const missed = all.has("missed-punish");
     const giftShown = own(f).some(
       (h) => isAnimal(h) && h.before > 0 && h.before <= SHOWN_WALK,
@@ -1078,6 +1132,7 @@ export const labelGame = (facts: GameFacts): GameLabels => {
       raceGain: gains[ply],
       ...(ownWall ? { ownWall } : {}),
       ...(huh ? { huh } : {}),
+      ...(left ? { left } : {}),
       ...(missed ? { missedPunishShown: giftShown } : {}),
       destroys:
         top.label === "trap-closes" ||

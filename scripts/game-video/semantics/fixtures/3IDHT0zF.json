@@ -1,0 +1,102 @@
+{
+  "note": "Cycle 19 (2026-12-26): the loser gives the game away. Normal Bot (P1) is ahead at ply 24, leaves its mouse 2 steps from the guest's cat (a step or a wall could stop it) and is caught at ply 25. The Director checked this ply by hand (C28). Engine: dw-transformer scan of 2026-12-25.",
+  "game": {
+    "gameId": "3IDHT0zF",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": { "cat": [3, 1], "mouse": [6, 1] },
+        "p2": { "cat": [3, 6], "mouse": [6, 6] }
+      },
+      "walls": [
+        { "cell": [4, 0], "orientation": "vertical" },
+        { "cell": [4, 2], "orientation": "vertical" },
+        { "cell": [4, 4], "orientation": "vertical" },
+        { "cell": [4, 6], "orientation": "vertical" },
+        { "cell": [5, 0], "orientation": "vertical" },
+        { "cell": [5, 6], "orientation": "vertical" },
+        { "cell": [7, 2], "orientation": "horizontal" },
+        { "cell": [7, 5], "orientation": "horizontal" }
+      ]
+    },
+    "moves": [
+      "Cd5",
+      "Cg3",
+      ">c2.>c1",
+      "Ce3",
+      ">c5.>c3",
+      "Ce5",
+      "Cf5",
+      "Cd6",
+      ">c6.^d6",
+      "Ce7",
+      "Cg4",
+      "^f3.^g3",
+      ">d7.^e7",
+      "Cf8",
+      "Cg6",
+      "Cd8",
+      "^d4.^e4",
+      "Cc7",
+      "Ch5",
+      "Cc5",
+      "Ch3",
+      ">g2.^g1",
+      "Ch1",
+      "Cc3",
+      "Cf1",
+      "Cb2"
+    ],
+    "seats": [
+      { "playerOrder": 1, "kind": "official bot", "name": "Normal Bot" },
+      { "playerOrder": 2, "kind": "guest", "name": "Guest Weasel" }
+    ],
+    "result": { "winner": 2, "reason": "capture" }
+  },
+  "engine": {
+    "botId": "dw-transformer",
+    "evaluationsP1": [
+      0.43832334876060486, -0.06363236159086227, 0.5166974663734436,
+      0.5224596261978149, 0.6201772689819336, 0.6714387536048889,
+      0.649603545665741, 0.6510165929794312, 0.6529698371887207,
+      0.6536887884140015, 0.6768084764480591, 0.19277070462703705,
+      -0.33664774894714355, -0.27317291498184204, -0.3538440763950348,
+      -0.6600800156593323, -0.6288072466850281, -0.5999006628990173,
+      -0.4875451922416687, -0.36566972732543945, 0.6133727431297302,
+      -0.4640369117259979, -0.6886725425720215, -0.7731719017028809,
+      0.6270439028739929, -0.9815289378166199, -1
+    ],
+    "bestMoves": [
+      ">f5.^g4",
+      ">d5.^d4",
+      ">c2.>c1",
+      ">d5.^d4",
+      ">c5.>c3",
+      ">d5.^d4",
+      ">c6.Ce5",
+      ">f5.^f4",
+      ">c6.^d6",
+      ">f5.^f4",
+      ">d7.^e7",
+      "^f3.^g3",
+      ">d7.^e7",
+      "Cf8",
+      "Cg5.Ma2",
+      ">f6.^h4",
+      "Mb1.Cf6",
+      ">g6.^g5",
+      ">b7.^c6",
+      ">g2.^g1",
+      ">b5.^c4",
+      ">g2.^g1",
+      "^h3.Mb1",
+      "Cc4.^a2",
+      "^b2.^c2",
+      "Cb2",
+      "Ma2"
+    ],
+    "finalFromResult": false
+  }
+}

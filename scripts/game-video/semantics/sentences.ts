@@ -51,6 +51,7 @@ import {
   raceWords,
   type GameLabels,
   DEEP_WIN_TURNS,
+  type LeftInReach,
   type Link,
   type MissedWin,
   type Pace,
@@ -274,6 +275,14 @@ export const factsOf = (
             : l.huh.kind === "walk-away"
               ? `${who}'s cat was ${steps(l.huh.walk)} from the mouse and steps away from it, with no threat to answer.`
               : `${who}'s cat and ${who}'s mouse stand on the same cell.`,
+    );
+  }
+  if (l.left) {
+    const { hunter, target, before, after, answer } = l.left;
+    const hunted = `${names[target.player]}'s ${target.type}`;
+    add(
+      "left",
+      `Before this move ${names[hunter.player]}'s ${hunter.type} was ${steps(before)} from ${hunted}, close enough to take it on the next turn, and ${answer === "one-action" ? "a step or a wall" : "a full turn"} could keep it out of reach. After this move it is still ${steps(after)} away: the move leaves ${hunted} in reach.`,
     );
   }
   const tagText = l.tags.filter((t) => t !== l.label);
@@ -575,7 +584,7 @@ Wall Game: each player has a cat and a mouse. A cat wins by reaching the other p
 Rules:
 - Use ONLY the facts given for that move. No fact, no claim. Never guess intent or feelings.
 - The sentence says what the move MEANS for the game, in the spirit of its "Label" fact. Do not just list the steps.
-  - blunder/turn: say what went wrong, from the engine's best move (e.g. the wall it skipped) or from the linked move that punishes it (what that move then did).
+  - blunder/turn: say what went wrong, from the engine's best move (e.g. the wall it skipped) or from the linked move that punishes it (what that move then did). With a "left" fact, say first whose pawn stays in reach of whose, in how many steps: that is what a viewer sees.
   - punish/save/escape/threat/detour: say what the move does to the walk (from N to M steps), and to whom.
   - quiet: plain and short.
 - Simple English, present tense, at most 30 words, one sentence. Name who acts. Use digits for numbers.
@@ -1192,6 +1201,52 @@ export const endingWords = (e: Ending): string => {
 };
 
 /**
+ * Cycle 19 (2026-12-26): the loser's last move gave the game away. It was
+ * ahead (a turn), its mouse was in the cat's reach, a turn could answer it,
+ * and it left the mouse there (left-in-reach); the next move is the capture.
+ * The Director looked for this by hand in the engine table (lab-2026-12-22-30
+ * ply 38, 3IDHT0zF ply 24, C28: would a newcomer see why it did that?).
+ */
+export interface GivenAway {
+  ply: number;
+  /** The loser's win chance before and after the move. */
+  before: number;
+  after: number;
+  left: LeftInReach;
+  /** The engine's best move instead, standard notation. */
+  best: string | null;
+}
+
+/**
+ * Null when the loser was not ahead, could not answer, or the last move is
+ * its own (a walk-in). Measured on 861 stored games that end on the board:
+ * the loser's last move is a turn in 48, and this names 43 of them; the other
+ * 5 are 4 Classic games (a home, not an animal) and 1 walk-in (HkpDKagq).
+ */
+export const givenAway = (
+  facts: GameFacts,
+  labels: GameLabels,
+): GivenAway | null => {
+  const last = facts.plies[facts.plies.length - 1];
+  if (!last?.end || facts.winner === null || last.mover !== facts.winner)
+    return null;
+  const l = labels.plies[last.ply - 1];
+  const e = facts.plies[last.ply - 1]?.engine;
+  if (!l?.left || !e || !l.tags.includes("turn")) return null;
+  return {
+    ply: l.ply,
+    before: e.before,
+    after: e.after,
+    left: l.left,
+    best: e.bestMove,
+  };
+};
+
+/** The given-away game in words for the pick marks line. */
+export const givenAwayWords = (g: GivenAway): string =>
+  `the loser was ahead (${pct(g.before)} -> ${pct(g.after)}) and gives the game away at ply ${g.ply} (move ${siteMove(g.ply)}): it leaves its ${g.left.target.type} ${steps(g.left.after)} from the ${g.left.hunter.type}, where ${g.left.answer === "one-action" ? "a step or a wall" : "a full turn"} could stop the catch${g.best ? ` (best ${g.best})` : ""} (C28)`;
+
+/**
  * C84: a twin is a video posted, approved or in review in the last 3 days
  * (C104, Nil 2026-12-19: "3 days"; it was 5). The REPEAT mark compares
  * endings over the same window.
@@ -1289,6 +1344,11 @@ export interface PickMarks {
   repeats: { gameId: string; itemId: string }[] | null;
   /** Cycle 16: the story skeleton of a capture (storySkeleton). INFO. */
   skeleton: StorySkeleton | null;
+  /**
+   * Cycle 19: the loser threw the game away with its last move (givenAway).
+   * INFO, never OUT: Nil approved Z7LqQ38t and lab-2026-12-09-10 with it.
+   */
+  givenAway: GivenAway | null;
 }
 
 export const pickMarks = (
@@ -1350,6 +1410,7 @@ export const pickMarks = (
             )
             .map((r) => ({ gameId: r.gameId, itemId: r.itemId })),
     skeleton: storySkeleton(facts, labels, ending),
+    givenAway: givenAway(facts, labels),
   };
 };
 
@@ -1406,7 +1467,7 @@ export const pickMarkLine = (m: PickMarks): string => {
       : m.puzzles.length === 0
         ? "none passes (C87)"
         : `ply ${m.puzzles.join(", ")} passes (C87)`;
-  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}${repeat}${m.skeleton === null ? "" : skeletonWords(m.skeleton)}; puzzle: ${puzzle}`;
+  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}${repeat}${m.skeleton === null ? "" : skeletonWords(m.skeleton)}${m.givenAway === null ? "" : `; ${givenAwayWords(m.givenAway)}`}; puzzle: ${puzzle}`;
 };
 
 const seenCell = (x: PlySeen | undefined) =>

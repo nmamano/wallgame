@@ -1985,6 +1985,7 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
         loserRaced: true,
         families: ["race"],
       },
+      givenAway: null,
     });
     expect(pickMarkLine(m)).toBe(
       "Pick marks: OUT: the winner's shown huh at 28, near the end (C83); a free win ignored at 28 (C100); two humans: the C83 (1) story test (one simple line, one protagonist); ending: run-trap at h5, photo finish (the loser's walk 2); walls on the caught mouse's cell: the loser's 0, the winner's 1; the loser races at the end (no wall); C84 family: race; puzzle: not searched (--forced)",
@@ -2015,7 +2016,7 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
     expect(marksOf("EDP5pYum").puzzles).toEqual([38]);
     expect(marksOf("KqbeyXIF").puzzles).toEqual([]);
     expect(pickMarkLine(marksOf("EDP5pYum"))).toBe(
-      "Pick marks: no rule fails; ending: start-catch at b3, photo finish (the loser's walk 1); the loser races at the end (no wall); C84 family: race; puzzle: ply 38 passes (C87)",
+      "Pick marks: no rule fails; ending: start-catch at b3, photo finish (the loser's walk 1); the loser races at the end (no wall); C84 family: race; the loser was ahead (98% -> 0%) and gives the game away at ply 38 (move 20.): it leaves its mouse 2 steps from the cat, where a step or a wall could stop the catch (best Mb2.Ch2) (C28); puzzle: ply 38 passes (C87)",
     );
     expect(pickMarkLine(marksOf("KqbeyXIF"))).toBe(
       "Pick marks: no rule fails; ending: run-trap at h3; walls on the caught mouse's cell: the loser's 1, the winner's 0; puzzle: none passes (C87)",
@@ -2546,5 +2547,101 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
       null,
     );
     expect(pickMarks(facts, labelGame(facts)).skeleton).toBeNull();
+  });
+});
+
+describe("cycle 19: a mistake that leaves the mover's mouse in reach (2026-12-26)", () => {
+  /**
+   * P1 brings its cat to 2 from P2's mouse (ply 0); P2 moves its own cat
+   * (ply 1); P1 takes the mouse (ply 2).
+   */
+  const gameWith = (first: Partial<PlySpec>, second: Partial<PlySpec> = {}) =>
+    gameOf(
+      [
+        {
+          w1: [4, 2],
+          w2: [6, 6],
+          wc: [0.1, 0.1],
+          defence: "one-action",
+          ...first,
+        },
+        { w1: [2, 2], w2: [6, 4], wc: [0.9, 0.05], ...second },
+        { w1: [2, 0], w2: [4, 4], wc: [0.95, 1], end: true },
+      ],
+      1,
+    );
+  const left = (g: GameFacts) => labelGame(g).plies[1].left;
+
+  test("the tag needs an answer that existed and a mouse still in reach", () => {
+    expect(left(gameWith({}))).toEqual({
+      hunter: { player: 1, type: "cat" },
+      target: { player: 2, type: "mouse" },
+      before: 2,
+      after: 2,
+      answer: "one-action",
+    });
+    expect(left(gameWith({ defence: "two-actions" }))?.answer).toBe(
+      "two-actions",
+    );
+    // A trap: no turn could answer it, so leaving the mouse is no mistake.
+    expect(left(gameWith({ defence: "no-answer" }))).toBeUndefined();
+    // The mover could capture first.
+    expect(left(gameWith({ defence: "wins-first" }))).toBeUndefined();
+    // The move took the mouse out of reach (a mistake of another kind).
+    expect(left(gameWith({}, { w1: [2, 6] }))).toBeUndefined();
+  });
+
+  test("a side that is lost anyway and races on makes no mistake (lab-2026-12-25-10 ply 33: 1% -> 0%)", () => {
+    const l = labelGame(gameWith({}, { wc: [0.1, 0.02] }));
+    expect(l.plies[1].left).toBeUndefined();
+    expect(l.plies[1].tags).not.toContain("left-in-reach");
+  });
+
+  test("3IDHT0zF 24: the bot leaves its mouse 2 steps from the guest's cat, and the marks say it, never OUT", () => {
+    const { game, engine } = loadFixture("3IDHT0zF");
+    const facts = gameFacts(game, engine, null, null);
+    const l = labelGame(facts);
+    expect(
+      l.plies.filter((p) => p.tags.includes("left-in-reach")).map((p) => p.ply),
+    ).toEqual([24]);
+    const m = pickMarks(facts, l);
+    expect(marksOut(m)).toBe(false);
+    expect(m.givenAway).toMatchObject({ ply: 24, best: "^b2.^c2" });
+    expect(pickMarkLine(m)).toContain(
+      "; the loser was ahead (81% -> 1%) and gives the game away at ply 24 (move 13.): it leaves its mouse 2 steps from the cat, where a step or a wall could stop the catch (best ^b2.^c2) (C28); puzzle:",
+    );
+    // The sentence gets the fact, and the image check its text.
+    expect(factsOf(facts, l, 24).find((f) => f.id === "24.left")?.text).toBe(
+      "Before this move Guest Weasel's cat was 2 steps from Normal Bot's mouse, close enough to take it on the next turn, and a step or a wall could keep it out of reach. After this move it is still 2 steps away: the move leaves Normal Bot's mouse in reach.",
+    );
+    expect(engineOnly(l.plies[24])).toBe(false);
+    expect(
+      claimOf({ facts, labels: l, sentences: null, seen: null }, 24),
+    ).toContain("before the move and still after it, and the move does not");
+  });
+
+  test("the mark needs a loser that was ahead and the capture right after", () => {
+    const marks = (g: GameFacts) => pickMarks(g, labelGame(g)).givenAway;
+    expect(marks(gameWith({}))?.ply).toBe(1);
+    // Behind already (lab-2026-12-20-02: 30% -> 0%): the tag, no mark.
+    const behind = gameWith({}, { wc: [0.3, 0] });
+    expect(left(behind)).toBeDefined();
+    expect(marks(behind)).toBeNull();
+    // The winner misses the gift, so the game goes on: the tag, no mark.
+    const goesOn = gameOf(
+      [
+        {
+          w1: [4, 2],
+          w2: [6, 6],
+          wc: [0.1, 0.1],
+          defence: "one-action",
+        },
+        { w1: [2, 2], w2: [6, 4], wc: [0.9, 0.05] },
+        { w1: [2, 2], w2: [4, 4], wc: [0.95, 0.9] },
+      ],
+      1,
+    );
+    expect(left(goesOn)).toBeDefined();
+    expect(marks(goesOn)).toBeNull();
   });
 });
