@@ -292,8 +292,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * relative.
  */
 /** A list's skins key (edl.mjs skinsKey): only these characters reach the shell. */
-const SKINS_KEY =
-  /^[a-z]+:[a-z]+=[A-Za-z0-9._-]+(,[a-z]+=[A-Za-z0-9._-]+)*(;[a-z]+:[a-z]+=[A-Za-z0-9._-]+(,[a-z]+=[A-Za-z0-9._-]+)*)*$/;
+const SKINS_KEY = /^[a-z0-9:=,;]+$/;
 
 const homeAndCapture = async (ssh, gameId, skins = undefined) => {
   if (gameId !== null && !GAME_ID.test(String(gameId))) {

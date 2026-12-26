@@ -119,6 +119,7 @@ import {
   underButtons,
   parsePlyWindow,
   BUILD_OUT_SECONDS,
+  seatCats,
   skinsKey,
   SKIN_SEATS,
 } from "./edl.mjs";
@@ -1496,6 +1497,13 @@ const SEAT_COLORS = (body) => {
     throw new Error(`game ${GAME_ID}: ${err.message}`);
   }
 };
+/** The game's players by their forced colour: { red, blue }. */
+const SEATS_BY_COLOR = (body) => {
+  const colors = SEAT_COLORS(body);
+  const of = (color) =>
+    body.matchStatus.players.find((p) => colors[p.playerId] === color);
+  return { red: of("red"), blue: of("blue") };
+};
 /** What a forced colour must sample as on the page, to prove the page used it. */
 const COLOR_CHECK = {
   red: ([r, g, b]) => r > g + 40 && r > b + 40,
@@ -1669,6 +1677,7 @@ const openGamePage = async (dpr) => {
     }
     try {
       const colors = SEAT_COLORS(body);
+      const cats = seatCats(SEATS_BY_COLOR(body), EDL);
       for (const p of body.matchStatus?.players ?? []) {
         /*
           Only this one field is touched, and only when it is where the page
@@ -1682,14 +1691,14 @@ const openGamePage = async (dpr) => {
         }
         p.appearance.pawnColor = colors[p.playerId];
         /*
-          The list's cat for this seat (edl.mjs skins; Nil, 2026-12-07, C96),
-          the same way. A seat with the plain cat has no field, so nothing
+          This seat's cat (edl.mjs seatCats; Nil, 2026-12-07, C96), the same
+          way. A seat with the plain cat has no field, so nothing
           here can show that the site moved it: the cats that the board then
           draws are checked instead (after the capture).
         */
-        const cat = EDL.skins?.[colors[p.playerId]]?.cat;
+        const cat = cats[colors[p.playerId]];
         if (cat === "default") delete p.appearance.botCoat;
-        else if (cat) p.appearance.botCoat = cat;
+        else p.appearance.botCoat = cat;
       }
     } catch (err) {
       colorError = err;
@@ -5246,12 +5255,20 @@ const renderStyle = async (styleName) => {
     EDL &&
     [1, 2].every((id) => pawnCell(REPLAYED.states[0].pawns, id, "cat"))
   ) {
-    const colorOf = SEAT_COLORS(replay);
-    const [red, blue] = SKIN_SEATS.map((seat) => {
-      const id = colorOf[1] === seat ? 1 : 2;
-      const own = replay.matchStatus.players.find((p) => p.playerId === id)
-        ?.appearance?.botCoat;
+    const seats = SEATS_BY_COLOR(replay);
+    const cats = seatCats(seats, EDL);
+    for (const seat of SKIN_SEATS) {
+      const id = seats[seat].playerId;
+      const own = seats[seat].appearance?.botCoat;
       const set = EDL.skins?.[seat]?.cat;
+      if (dailyName(id) === "Human" && set && set !== "default") {
+        fault(
+          "skins-human",
+          null,
+          `skins.${seat}.cat is ${set}, but the video calls ${seat} "Human", and a human has the plain cat: drop the pick, or give it to the other seat`,
+          0,
+        );
+      }
       if (!isLabGame(GAME_ID) && set && own && own !== set) {
         fault(
           "skins-own",
@@ -5260,7 +5277,7 @@ const renderStyle = async (styleName) => {
           0,
         );
       }
-      const cat = set ?? own ?? "default";
+      const cat = cats[seat];
       // What the board drew must be that cat: a site change that moved the
       // field (openGamePage) stops here, not in a finished video.
       const drawn = (pawnArt ?? []).find(
@@ -5274,13 +5291,12 @@ const renderStyle = async (styleName) => {
           0,
         );
       }
-      return cat;
-    });
-    if (red === blue) {
+    }
+    if (cats.red === cats.blue) {
       fault(
         "skins-shared",
         null,
-        `both seats show the ${red} cat: set skins.red.cat or skins.blue.cat in the list so they differ (Nil, 2026-12-07, C96)`,
+        `both seats show the ${cats.red} cat: pick another with skins.<seat>.cat in the list, for the bot's seat when the other is a human (Nil, 2026-12-07, C96)`,
         0,
       );
     }

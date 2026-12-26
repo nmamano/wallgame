@@ -71,6 +71,23 @@ describe("cache headers of the built site", () => {
     }
   });
 
+  it("gives a tab from before our own pawns the new drawing of its sticker", async () => {
+    for (const a of [app, appWithShell]) {
+      const to = async (path: string) =>
+        (await a.request(path)).headers.get("Location");
+      expect(await to("/pawns/cat/cat3.svg")).toBe("/pawns/cat-gray.svg");
+      expect(await to("/pawns/animal-cycle/dog.svg")).toBe(
+        "/pawns/dog-gray.svg",
+      );
+      expect(await to("/pawn-backings/mouse/mouse20.png")).toBe(
+        "/pawns/mouse-gray.svg",
+      );
+      // A file that is there, and a name of the new kind that is not.
+      expect(await to("/pawns/x.svg")).toBeNull();
+      expect(await to("/pawns/cat-gray.svg")).toBeNull();
+    }
+  });
+
   it("answers a missing /assets name with a 404 that nobody keeps", async () => {
     for (const a of [app, appWithShell]) {
       const res = await a.request("/assets/index-Gone9999.js");

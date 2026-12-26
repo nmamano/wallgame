@@ -23,13 +23,12 @@ import {
   underButtons,
   validateEdl,
   eventSoundKeys,
-  SKIN_CATS,
+  seatCats,
   skinsKey,
 } from "./edl.mjs";
 import { OVERLAYS } from "./overlays.mjs";
 import { memeFamily } from "./meme-sounds.mjs";
 import { goalSentenceFor } from "../../shared/domain/variant-rules";
-import { BOT_COATS } from "../../shared/domain/pawn-styles";
 import { pawnCell } from "../../shared/domain/pawns";
 import { cellToStandardNotation } from "../../shared/domain/standard-notation";
 import type { CustomSetupStandardInitialState } from "../../shared/domain/game-types";
@@ -885,7 +884,6 @@ describe("the VS and finish sounds", () => {
 
 describe("skins (Nil, 2026-12-07, C96)", () => {
   test("a seat's cat is the plain one or a bot's; nothing else can be picked", () => {
-    expect(SKIN_CATS).toEqual(["default", ...BOT_COATS]);
     const skins = { red: { cat: "easy" }, blue: { cat: "default" } };
     expect(accept({ ...base, skins })).toMatchObject({ skins });
     expect(accept(base)).not.toHaveProperty("skins");
@@ -904,6 +902,43 @@ describe("skins (Nil, 2026-12-07, C96)", () => {
       skinsKey({ skins: { blue: { cat: "default" }, red: { cat: "easy" } } }),
     ).toBe("red:cat=easy;blue:cat=default");
     expect(skinsKey({})).toBeUndefined();
+    // A lab game's capture shows another cat when its human changes seats.
+    expect(skinsKey({ bro: 2, skins: { red: { cat: "easy" } } })).toBe(
+      "bro=2;red:cat=easy",
+    );
+  });
+  test("the seat the video calls Human has the plain cat; a bot has the pick, else its own", () => {
+    const seat = (playerId: number, configType: string, botCoat?: string) => ({
+      playerId,
+      configType,
+      appearance: { pawnColor: "red", ...(botCoat && { botCoat }) },
+    });
+    const lab = {
+      red: seat(1, "bot", "normal"),
+      blue: seat(2, "bot", "superhuman"),
+    };
+    expect(seatCats(lab, { bro: 1 })).toEqual({
+      red: "default",
+      blue: "superhuman",
+    });
+    expect(seatCats(lab, { bro: 2 })).toEqual({
+      red: "normal",
+      blue: "default",
+    });
+    expect(
+      seatCats(lab, {
+        bro: 1,
+        skins: { red: { cat: "easy" }, blue: { cat: "puzzle" } },
+      }),
+    ).toEqual({ red: "default", blue: "puzzle" });
+    const site = { red: seat(1, "human"), blue: seat(2, "bot", "easy") };
+    expect(seatCats(site, {})).toEqual({ red: "default", blue: "easy" });
+    // Two people are "Red" and "Blue", so the list may tell them apart.
+    const people = { red: seat(1, "human"), blue: seat(2, "human") };
+    expect(seatCats(people, { skins: { blue: { cat: "easy" } } })).toEqual({
+      red: "default",
+      blue: "easy",
+    });
   });
 });
 

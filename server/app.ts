@@ -55,6 +55,10 @@ const MONTH_CACHED_MEDIA =
 const isMonthCachedMedia = (path: string): boolean =>
   MONTH_CACHED_MEDIA.test(path);
 
+/** The address of a pawn file from before 2027: /pawns/cat/cat3.svg. */
+const OLD_STICKER =
+  /^\/(?:pawns|pawn-backings|pawn-foreground-fixes)\/(?:animal-cycle\/)?(cat|mouse|dog|elephant|home)(?:\/|\.svg$)/;
+
 /**
  * `htmlShell` is absent in tests and in vite-backed development, where this
  * process never serves HTML. File I/O to obtain it stays in the caller.
@@ -180,6 +184,15 @@ export function createApp({ htmlShell }: { htmlShell?: HtmlShell } = {}) {
       },
     }),
   );
+  // A tab from before our own pawns (task 1593c220) can go on for days with the
+  // code it has, and that code asks for a sticker by its old name, and for the
+  // white layer behind it. Both get the new drawing of the same piece: gray, as
+  // the old code adds the colour. To delete once those tabs are gone (from
+  // March 2027).
+  app.get("*", async (c, next) => {
+    const piece = OLD_STICKER.exec(c.req.path)?.[1];
+    return piece ? c.redirect(`/pawns/${piece}-gray.svg`) : next();
+  });
   // The page itself is checked again on each visit, so a deploy's new
   // index.html (and with it the new asset names) reaches every tab.
   app.get(

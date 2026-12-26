@@ -144,9 +144,12 @@
  *            game takes no puzzle, no cta with a game or puzzle link, and
  *            no word "lab" in its texts.
  *   skins    optional: each seat's cat, by the seat's colour:
- *            { "red": { "cat": "easy" }, "blue": { "cat": "default" } }, each
- *            one of SKIN_CATS: the site's plain cat, or the cat of one of the
- *            official bots. The other pieces have one drawing each. The
+ *            { "blue": { "cat": "superhuman" } }, each one of SKIN_CATS: the
+ *            site's plain cat, or the cat of one of the official bots. The
+ *            seat that the video calls "Human" always has the plain cat
+ *            (seatCats), and the lint stops another pick for it (skins-human).
+ *            With no pick, a bot has its own cat, also in a lab game. The
+ *            other pieces have one drawing each. The
  *            capture sets them in the page's own response, as the seat
  *            colours, so the page draws them (and the capture cache keys on
  *            them: a new pick is a new capture). Nil, 2026-12-07, C96:
@@ -407,6 +410,7 @@
  * Unknown fields are errors, not ignored: a typo in a field name must not
  * turn into a video without the effect the director asked for.
  */
+import { BOT_COATS } from "../../shared/domain/pawn-styles.ts";
 import { MEME_SOUNDS, memeFamily } from "./meme-sounds.mjs";
 import { MUSIC_TRACKS } from "./music-tracks.mjs";
 import {
@@ -714,6 +718,7 @@ export const LINT_KINDS = {
   "walk-number-crowded": "note",
   "ring-on-crack": "stops",
   "skins-shared": "stops",
+  "skins-human": "stops",
   "skins-own": "stops",
   "skins-drawn": "stops",
   // No place at its pawn's cell was free (overlays.mjs placeNear).
@@ -933,36 +938,46 @@ const isPly = (v) => Number.isInteger(v) && v >= 0;
 /** The seats and pieces a list's `skins` may set (C96). */
 export const SKIN_SEATS = ["red", "blue"];
 export const SKIN_PIECES = ["cat"];
-/**
- * The cats it may pick: the plain one, and shared/domain/pawn-styles.ts
- * BOT_COATS (a test holds the two equal: this module also runs under Node,
- * with no shared/domain).
- */
-export const SKIN_CATS = [
-  "default",
-  "easy",
-  "normal",
-  "ruthless",
-  "superhuman",
-  "puzzle",
-];
+/** The cats it may pick: the plain one, and a bot's. */
+export const SKIN_CATS = ["default", ...BOT_COATS];
 
 /**
- * A list's skins in one line, the same for the same picks whatever their
- * order ("red:cat=easy;blue:cat=default"), or undefined for a list with
- * none: the capture cache keys on it (render-game-video.mjs CAPTURE_INPUTS),
- * and the 4090's capture probe looks for it.
- * @param {{ skins?: Record<string, Record<string, string>> }} edl
+ * Each seat's cat in the video. The seat that the video calls "Human" has the
+ * plain cat, whatever the stored game says: a lab game's human is a bot with a
+ * cat of its own (Wall Game Director, 2026-12-25). Any other seat has the
+ * list's pick, else its own cat.
+ * @param {{ red: any, blue: any }} seats the game's players (dailySeatNames)
+ * @param {{ bro?: number | null, skins?: Record<string, { cat?: string }> }} edl
+ * @returns {{ red: string, blue: string }} each one of SKIN_CATS
+ */
+export const seatCats = (seats, edl) => {
+  const names = dailySeatNames(seats, edl.bro ?? null);
+  const cat = (seat) =>
+    names[seat] === "Human"
+      ? "default"
+      : (edl.skins?.[seat]?.cat ??
+        seats[seat].appearance?.botCoat ??
+        "default");
+  return { red: cat("red"), blue: cat("blue") };
+};
+
+/**
+ * What a list says about the cats in one line, the same for the same picks
+ * whatever their order ("red:cat=default;blue:cat=easy"; a lab game's starts
+ * with its human's seat, "bro=1"), or undefined for a list that says nothing:
+ * the capture cache keys on it (render-game-video.mjs CAPTURE_INPUTS), and the
+ * 4090's capture probe looks for it.
+ * @param {{ bro?: number | null, skins?: Record<string, Record<string, string>> }} edl
  */
 export const skinsKey = (edl) => {
-  if (!edl.skins) return undefined;
-  const seats = SKIN_SEATS.filter((seat) => edl.skins[seat]).map(
+  const seats = SKIN_SEATS.filter((seat) => edl.skins?.[seat]).map(
     (seat) =>
       `${seat}:${SKIN_PIECES.filter((p) => edl.skins[seat][p])
         .map((p) => `${p}=${edl.skins[seat][p]}`)
         .join(",")}`,
   );
-  return seats.length > 0 ? seats.join(";") : undefined;
+  const parts = [...(edl.bro ? [`bro=${edl.bro}`] : []), ...seats];
+  return parts.length > 0 ? parts.join(";") : undefined;
 };
 
 /**
@@ -2162,9 +2177,9 @@ const PAWN_LETTERS = { C: "cat", D: "dog", M: "mouse", E: "elephant" };
  * The pawns each ply moves, as { from, to } cells in standard notation, from
  * the start position and the notations alone: the mover alternates from the
  * setup's turn (player 1 when the setup names none, as GameState does), and
- * a pawn term names where that pawn of the mover ends the turn. The app has
- * no shared/domain (it runs plain JavaScript), so this is the one reading of
- * the pawns that the app, the storyboard and the renderer share; edl.test.ts
+ * a pawn term names where that pawn of the mover ends the turn. This is
+ * the one reading of the pawns that the app, the storyboard and the renderer
+ * share, from the notations with no board; edl.test.ts
  * holds it to GameState's replay.
  * @param {{ initialState: { pawns: { p1: object, p2: object },
  *           turn?: { playerId: 1 | 2 } }, notations: string[], rows: number }} game
