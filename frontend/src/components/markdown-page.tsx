@@ -30,7 +30,8 @@ export function MarkdownPage({
           </div>
 
           <Card className="p-8 border-border/50 bg-card/50 backdrop-blur">
-            <div className="space-y-4 text-foreground leading-relaxed prose dark:prose-invert max-w-none prose-headings:font-serif prose-headings:font-bold prose-a:text-primary prose-a:transition-colors prose-a:hover:text-primary/80">
+            {/* scroll-mt: a link to a heading must not put it under the bar. */}
+            <div className="space-y-4 text-foreground leading-relaxed prose dark:prose-invert max-w-none prose-headings:font-serif prose-headings:font-bold prose-headings:scroll-mt-20 prose-a:text-primary prose-a:transition-colors prose-a:hover:text-primary/80">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 rehypePlugins={[rehypeRaw]}
