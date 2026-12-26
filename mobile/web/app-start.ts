@@ -18,7 +18,10 @@ interface Bundle {
   id: string;
   /** Our build id; "builtin" has the app's own version here. */
   version: string;
-  /** "success" after its "ready"; "pending" from its download until then. */
+  /**
+   * "success" after its "ready"; "pending" from its download until then, and
+   * after a return to it; "error" when it did not start.
+   */
   status: string;
 }
 
@@ -60,8 +63,13 @@ declare const Capacitor: {
 /** The server's address, set by mobile/build-app.ts. */
 declare const APP_SERVER: string;
 
-/** The build that did not start: it loads again only when the person asks. */
-const FAILED_BUILD = "wall-game-app-failed-build";
+/**
+ * The build on trial, from just before its start until its "ready". If another
+ * build finds this note, that build did not start, and it loads again only when
+ * the person asks. The note comes before the start, as the phone may need some
+ * seconds to save it, and a person soon closes an app that went back.
+ */
+const BUILD_ON_TRIAL = "wall-game-app-build-on-trial";
 
 /**
  * A phone draws the first screen before the server's answer, and only the answer
@@ -72,9 +80,9 @@ const ANSWER_LIMIT_MS = 3000;
 
 /**
  * How long a new build waits for the "ready" of the running one, which may be
- * broken and never report it.
+ * broken and never report it. The slow start in capacitor.config.ts took 4.9 s.
  */
-const READY_LIMIT_MS = 5000;
+const READY_LIMIT_MS = 15_000;
 
 /** The network, the server or the phone failed, and not this script. */
 class NotNow extends Error {}
@@ -116,32 +124,42 @@ const download = (build: Build) =>
   });
 
 /**
- * Builds that were loaded and never started, as the person closed the app in a
- * game. The updater keeps them for ever, with all their files. This one starts
- * now, and the others go; but not before the running build is trusted, as one
- * of them may be the build to go back to.
+ * When the person closes the app at the wrong moment, the updater keeps builds
+ * for ever, with all their files: one that was loaded in a game and never
+ * started, or one that failed. If the first kind is the wanted build, it starts
+ * now; the others go. But not before the running build is trusted, as one of
+ * them may be the build to go back to.
  */
-const alreadyLoaded = async (build: Build) => {
-  const { bundle: running } = await updater("current", {});
+const alreadyLoaded = async (build: Build, running: Bundle) => {
   const { bundles } = await updater("list", {});
-  const waiting = bundles.filter(
-    ({ id, status }) => status === "pending" && id !== running.id,
+  const loaded = bundles.find(
+    ({ id, version, status }) =>
+      status === "pending" && version === build.id && id !== running.id,
   );
-  const loaded = waiting.find(({ version }) => version === build.id);
   if (running.status === "success")
-    for (const { id } of waiting)
-      if (id !== loaded?.id) await updater("delete", { id });
+    for (const { id, status } of bundles)
+      if (
+        (status === "pending" || status === "error") &&
+        id !== running.id &&
+        id !== loaded?.id
+      )
+        // The updater may refuse. That must not stop the update.
+        await updater("delete", { id }).catch(console.warn);
   return loaded;
 };
 
 const load = async (build: Build, ready: Promise<unknown>) => {
-  const { id } = (await alreadyLoaded(build)) ?? (await download(build));
+  const { bundle: running } = await updater("current", {});
+  const { id } =
+    (await alreadyLoaded(build, running)) ?? (await download(build));
   // The updater goes back to the last build that reported "ready". A build that
   // it went back to must report it again, or the next one goes back to the
   // build from the store.
-  await Promise.race([ready, sleep(READY_LIMIT_MS)]);
+  if (running.status !== "success")
+    await Promise.race([ready, sleep(READY_LIMIT_MS)]);
   // Nobody loses a game to an update, also not a game on this phone.
   await until(() => !isGamePage(location.pathname));
+  localStorage.setItem(BUILD_ON_TRIAL, build.id);
   await updater("set", { id });
 };
 
@@ -161,7 +179,6 @@ const offerAgain = (build: Build, ready: Promise<unknown>) => {
   close.onclick = () => bar.remove();
   again.onclick = () => {
     bar.remove();
-    localStorage.removeItem(FAILED_BUILD);
     load(build, ready).catch(() => document.body.append(bar));
   };
   bar.append("Update failed", again, close);
@@ -179,7 +196,7 @@ const findUpdate = async (own: string) => {
   if (!build?.id || !build.files) return;
   const { id, files } = build;
   if (id === own) return;
-  const failedBefore = id === localStorage.getItem(FAILED_BUILD);
+  const failedBefore = id === localStorage.getItem(BUILD_ON_TRIAL);
   return { build: { id, files }, failedBefore };
 };
 
@@ -192,8 +209,10 @@ const start = async () => {
     bundle.id === "builtin"
       ? ((await (await fetch("/build.json")).json()) as Build).id
       : bundle.version;
+  // The note is lost if the person closes the app at once in the bad build.
   const failed = await updater("getFailedUpdate", {});
-  if (failed?.bundle) localStorage.setItem(FAILED_BUILD, failed.bundle.version);
+  if (failed?.bundle)
+    localStorage.setItem(BUILD_ON_TRIAL, failed.bundle.version);
   let fault: unknown;
   const search = findUpdate(own).catch((error: unknown) => {
     console.warn(error);
@@ -203,7 +222,10 @@ const start = async () => {
   const reportReady = async () => {
     await until(firstScreenIsDrawn);
     await Promise.race([search, sleep(ANSWER_LIMIT_MS)]);
-    if (!fault) await updater("notifyAppReady", {});
+    if (fault) return;
+    await updater("notifyAppReady", {});
+    if (localStorage.getItem(BUILD_ON_TRIAL) === own)
+      localStorage.removeItem(BUILD_ON_TRIAL);
   };
   const ready = reportReady().catch(console.warn);
   const update = await search;
