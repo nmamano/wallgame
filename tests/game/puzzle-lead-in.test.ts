@@ -143,10 +143,13 @@ describe("createBotGameSchema union (no client-authoritative bypass)", () => {
       boardWidth: 8,
       boardHeight: 8,
     },
-    hostDisplayName: "human",
     hostIsPlayer1: true,
   };
   const puzzleRequest = { botId: "client:bot", puzzleId: "abc123" };
+  const positionRequest = {
+    botId: "client:bot",
+    fromGame: { gameId: "abc123", ply: 3 },
+  };
 
   it("accepts both valid variants", () => {
     expect(createBotGameSchema.safeParse(directRequest).success).toBe(true);
@@ -161,6 +164,13 @@ describe("createBotGameSchema union (no client-authoritative bypass)", () => {
   it("rejects puzzleId + hostIsPlayer1 (seat is server-derived)", () => {
     const mixed = { ...puzzleRequest, hostIsPlayer1: false };
     expect(createBotGameSchema.safeParse(mixed).success).toBe(false);
+  });
+
+  it("accepts the name that a page from before the deploy still sends", () => {
+    for (const request of [directRequest, puzzleRequest, positionRequest]) {
+      const old = { ...request, hostDisplayName: "human" };
+      expect(createBotGameSchema.safeParse(old).success).toBe(true);
+    }
   });
 
   it("rejects unknown keys on either variant", () => {

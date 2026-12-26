@@ -55,7 +55,6 @@ beforeAll(async () => {
         boardHeight: 9,
       },
       matchType: "friend",
-      hostDisplayName: "Guest",
       anonymousId: crypto.randomUUID(),
     }),
   });
@@ -68,7 +67,6 @@ beforeAll(async () => {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      displayName: "Guest 2",
       anonymousId: crypto.randomUUID(),
     }),
   });

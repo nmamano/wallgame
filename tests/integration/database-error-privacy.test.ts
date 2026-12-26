@@ -106,13 +106,12 @@ const finishWithBrokenTable = async (
         boardHeight: BOARD,
       },
       matchType: "friend",
-      hostDisplayName: "One",
       hostIsPlayer1: true,
     });
     const joined = await post<JoinGameResponse>(
       `/api/games/${created.gameId}/join`,
       players[1],
-      { displayName: "Two" },
+      {},
     );
     if (joined.role !== "player") throw new Error("expected a seat");
 

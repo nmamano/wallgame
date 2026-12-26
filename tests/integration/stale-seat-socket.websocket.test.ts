@@ -137,7 +137,7 @@ async function startHostGame() {
   const joined = await fetch(`${baseUrl}/api/games/${game.gameId}/join`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ displayName: "Guest" }),
+    body: JSON.stringify({}),
   });
   expect(joined.status).toBe(200);
   const join = (await joined.json()) as JoinGameResponse;

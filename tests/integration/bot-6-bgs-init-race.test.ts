@@ -115,7 +115,6 @@ async function createGameVsBot(
     body: JSON.stringify({
       botId,
       config,
-      hostDisplayName: `Player ${userId}`,
       hostIsPlayer1,
     }),
   });

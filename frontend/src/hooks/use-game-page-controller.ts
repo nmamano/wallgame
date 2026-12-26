@@ -2735,7 +2735,6 @@ export function useGamePageController(gameId: string) {
         return launchPuzzle({
           botId: bot.id,
           ref: puzzleRef,
-          hostDisplayName: settings.displayName,
           hostAppearance: {
             pawnColor: settings.pawnColor,
           },
@@ -2776,7 +2775,6 @@ export function useGamePageController(gameId: string) {
     gameState?.config,
     gameId,
     primaryLocalPlayerId,
-    settings.displayName,
     settings.pawnColor,
     addSystemMessage,
     navigate,

@@ -155,7 +155,6 @@ describe("a gift frame on the game socket", () => {
       body: JSON.stringify({
         config: { ...TIMED, randomStart: false },
         matchType: "friend",
-        hostDisplayName: "Guest",
         anonymousId: crypto.randomUUID(),
       }),
     });

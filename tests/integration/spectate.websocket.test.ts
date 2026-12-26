@@ -88,7 +88,6 @@ async function createFriendGame(
     body: JSON.stringify({
       config,
       matchType: "friend",
-      hostDisplayName: `Player ${userId}`,
       hostAppearance: options?.appearance,
       hostIsPlayer1: options?.hostIsPlayer1,
     }),
@@ -118,7 +117,6 @@ async function createMatchmakingGame(
     body: JSON.stringify({
       config,
       matchType: "matchmaking",
-      hostDisplayName: `Player ${userId}`,
       hostAppearance: options?.appearance,
       hostIsPlayer1: options?.hostIsPlayer1,
     }),
@@ -140,7 +138,6 @@ async function joinFriendGame(
       "x-test-user-id": userId,
     },
     body: JSON.stringify({
-      displayName: `Player ${userId}`,
       appearance,
     }),
   });

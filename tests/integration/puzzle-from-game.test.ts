@@ -97,7 +97,6 @@ const play = (botId: string, gameId: string, ply: number) =>
     body: JSON.stringify({
       botId,
       fromGame: { gameId, ply },
-      hostDisplayName: "Tester",
     }),
   });
 

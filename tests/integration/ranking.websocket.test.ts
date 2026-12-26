@@ -139,7 +139,6 @@ async function createFriendGame(
     body: JSON.stringify({
       config,
       matchType: "friend",
-      hostDisplayName: `Player ${userId}`,
       hostIsPlayer1,
     }),
   });
@@ -158,9 +157,7 @@ async function joinFriendGame(
       "Content-Type": "application/json",
       "x-test-user-id": userId,
     },
-    body: JSON.stringify({
-      displayName: `Player ${userId}`,
-    }),
+    body: JSON.stringify({}),
   });
 
   expect(res.status).toBe(200);

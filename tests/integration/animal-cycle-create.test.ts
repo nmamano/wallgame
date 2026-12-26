@@ -54,7 +54,6 @@ describe("Animal Cycle HTTP creation", () => {
           },
         },
         matchType: "friend",
-        hostDisplayName: "Cat and Elephant",
         hostIsPlayer1: true,
       }),
     });
@@ -74,7 +73,7 @@ describe("Animal Cycle HTTP creation", () => {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ displayName: "Mouse and Dog" }),
+        body: JSON.stringify({}),
       },
     );
     expect(joinResponse.status).toBe(200);

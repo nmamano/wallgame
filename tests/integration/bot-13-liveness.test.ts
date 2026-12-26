@@ -259,7 +259,6 @@ describe("official bots status", () => {
         body: JSON.stringify({
           botId: "official:gone",
           puzzleId: "any",
-          hostDisplayName: "Guest",
         }),
       });
     const early = await launch();

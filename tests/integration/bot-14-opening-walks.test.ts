@@ -172,7 +172,6 @@ const createGame = async (clientId: string, botOpens: boolean) => {
     body: JSON.stringify({
       botId: `${clientId}:b`,
       config: gameConfig,
-      hostDisplayName: "Player",
       hostIsPlayer1: !botOpens,
     }),
   });

@@ -300,14 +300,13 @@ const ratedGame = async (initialSeconds = 600) => {
   const created = await post<GameCreateResponse>("/api/games", users[0], {
     config: config(true, initialSeconds),
     matchType: "friend",
-    hostDisplayName: "One",
     hostIsPlayer1: true,
   });
   const { gameId } = created;
   const joined = await post<JoinGameResponse>(
     `/api/games/${gameId}/join`,
     users[1],
-    { displayName: "Two" },
+    {},
   );
   if (joined.role !== "player") throw new Error("expected a seat");
   const seats = [
@@ -620,7 +619,6 @@ const botGame = async (clientId: string, user: string) => {
       ...config(false, 600),
       variantConfig: buildStandardInitialState(BOARD, BOARD),
     },
-    hostDisplayName: "Player",
     hostIsPlayer1: true,
   });
   const player = await sit(gameId, user, socketToken);

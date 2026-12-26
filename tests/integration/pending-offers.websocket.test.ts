@@ -136,7 +136,6 @@ async function startGame(): Promise<{ gameId: string; p1: Seat; p2: Seat }> {
     body: JSON.stringify({
       config: GAME_CONFIG,
       matchType: "friend",
-      hostDisplayName: "Guest",
       hostIsPlayer1: true,
     }),
   });
@@ -146,7 +145,7 @@ async function startGame(): Promise<{ gameId: string; p1: Seat; p2: Seat }> {
   const joined = await fetch(`${baseUrl}/api/games/${game.gameId}/join`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ displayName: "Guest" }),
+    body: JSON.stringify({}),
   });
   expect(joined.status).toBe(200);
   const join = (await joined.json()) as JoinGameResponse;

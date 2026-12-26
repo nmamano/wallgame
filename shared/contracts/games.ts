@@ -260,8 +260,6 @@ export const appearanceSchema = z
 
 export const matchTypeValues = ["friend", "matchmaking"] as const;
 export const boardSizeValues = ["small", "medium", "large"] as const;
-export const playerConfigTypeValues = ["friend"] as const;
-export type PlayerConfigType = (typeof playerConfigTypeValues)[number];
 
 /**
  * The smallest board side a variant will accept, and the one place that rule
@@ -334,7 +332,6 @@ export const createGameSchema = z.object({
     }
   }),
   matchType: z.enum(matchTypeValues).default("friend"),
-  hostDisplayName: z.string().max(50).optional(),
   hostAppearance: appearanceSchema,
   /**
    * Whether the host becomes Player 1 (who starts first and has left-side pawns).
@@ -344,16 +341,6 @@ export const createGameSchema = z.object({
    * Tests can pass this explicitly for deterministic behavior.
    */
   hostIsPlayer1: z.boolean().optional(),
-  /**
-   * Configuration for the joiner/opponent seat.
-   * If not provided, defaults to "friend" (human opponent joining via link).
-   */
-  joinerConfig: z
-    .object({
-      type: z.enum(playerConfigTypeValues),
-      displayName: z.string().max(50).optional(),
-    })
-    .optional(),
   /**
    * This browser's anonymous id, when it has one. Correlation telemetry only -
    * see shared/domain/anonymous-id.ts. Optional because a browser that cannot
@@ -380,7 +367,6 @@ export interface GameSessionDetails {
 }
 
 export const joinGameSchema = z.object({
-  displayName: z.string().max(50).optional(),
   appearance: appearanceSchema,
   /**
    * This browser's anonymous id, when it has one. Correlation telemetry only -
@@ -642,6 +628,13 @@ export const botsQuerySchema = z.object({
 });
 
 /**
+ * The name that a page from before 2027 still sends when it was open during the
+ * deploy. The server names every seat itself (server/routes/games.ts), so nothing
+ * reads this. Without it, `.strict()` would refuse that page's bot games.
+ */
+const ignoredOldName = z.unknown().optional();
+
+/**
  * Server-authoritative saved-puzzle launch (S-P1): the client names the
  * puzzle; the server derives config, seat, and lead-in from the DB row.
  * `.strict()` so a request carrying a client config can never match this
@@ -652,7 +645,7 @@ export const createBotGameFromPuzzleSchema = z
     /** Composite bot ID: clientId:botId */
     botId: z.string(),
     puzzleId: z.string().min(1),
-    hostDisplayName: z.string().max(50).optional(),
+    hostDisplayName: ignoredOldName,
     hostAppearance: appearanceSchema,
     /**
      * This browser's anonymous id, when it has one. Correlation telemetry only
@@ -679,7 +672,7 @@ export const createBotGameFromGamePositionSchema = z
         ply: z.number().int().min(0),
       })
       .strict(),
-    hostDisplayName: z.string().max(50).optional(),
+    hostDisplayName: ignoredOldName,
     hostAppearance: appearanceSchema,
     /**
      * This browser's anonymous id, when it has one. Correlation telemetry only
@@ -730,7 +723,7 @@ export const createBotGameDirectSchema = z
         variantConfig: config.initialState,
       })),
     ]),
-    hostDisplayName: z.string().max(50).optional(),
+    hostDisplayName: ignoredOldName,
     hostAppearance: appearanceSchema,
     /**
      * Whether the host becomes Player 1 (who starts first).
