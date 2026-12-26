@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,7 @@ import { saveGameHandshake, clearGameHandshake } from "@/lib/game-session";
 import { useStartBotGame } from "@/hooks/use-start-bot-game";
 import { isEmbedded, PORTAL_RATED_UNAVAILABLE } from "@/lib/embedded-mode";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
+import { siteSocketUrl } from "@/lib/site-origin";
 
 export const Route = createFileRoute("/play")({
   component: GameSetup,
@@ -213,13 +214,6 @@ function GameSetup() {
   const lobbySocketRef = useRef<WebSocket | null>(null);
   const [isJoiningGame, setIsJoiningGame] = useState<string | null>(null);
 
-  const buildLobbySocketUrl = useCallback((): string => {
-    const base = new URL(window.location.origin);
-    base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
-    base.pathname = "/ws/lobby";
-    return base.toString();
-  }, []);
-
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -234,7 +228,7 @@ function GameSetup() {
         lobbySocketRef.current = null;
       }
 
-      const url = buildLobbySocketUrl();
+      const url = siteSocketUrl("/ws/lobby");
       console.debug("[game-setup] connecting to lobby websocket", { url });
 
       try {
@@ -309,7 +303,7 @@ function GameSetup() {
         lobbySocketRef.current = null;
       }
     };
-  }, [buildLobbySocketUrl]);
+  }, []);
 
   // Compute match status for human games using effective config
   const filteredAndSortedGames = useMemo(() => {

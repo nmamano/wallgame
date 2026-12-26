@@ -155,7 +155,7 @@ describe("the rated seat of a waiting game", () => {
   test("wallgame.io still offers an account", () => {
     const prompt = ratedSeatPrompt(false, "/game/abc");
     // The sign-up brings the guest back to this game (task B).
-    expect(prompt.action?.href).toBe("/api/register?return=%2Fgame%2Fabc");
+    expect(prompt.action?.href).toEndWith("/api/register?return=%2Fgame%2Fabc");
     expect(prompt.action?.label).toBe("Create an account");
     expect(prompt.waitingMessage).toBe(
       "This game is rated. Rated games are only played between logged-in players.",

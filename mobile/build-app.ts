@@ -1,7 +1,7 @@
 /**
  * Makes the app's web files, mobile/dist, from the site's (frontend/dist): the
- * same files, the app's start script before the site's code, and build.json with
- * the build's id and the hash of every file.
+ * same files, the server's address and the app's start script before the site's
+ * code, and build.json with the build's id and the hash of every file.
  *
  *   bun mobile/build-app.ts
  *
@@ -20,6 +20,7 @@ import { join } from "node:path";
 
 const MOBILE = import.meta.dirname;
 const SITE_CODE = '<script type="module"';
+const SERVER = process.env.APP_TEST_SERVER ?? "https://wallgame.io";
 
 /**
  * Writes `folder`/build.json and returns the build's id, which changes when any
@@ -51,11 +52,7 @@ const buildApp = async () => {
   const script = await Bun.build({
     entrypoints: [join(MOBILE, "web/app-start.ts")],
     minify: true,
-    define: {
-      APP_SERVER: JSON.stringify(
-        process.env.APP_TEST_SERVER ?? "https://wallgame.io",
-      ),
-    },
+    define: { APP_SERVER: JSON.stringify(SERVER) },
   });
   writeFileSync(join(dist, "app-start.js"), await script.outputs[0].text());
   const page = join(dist, "index.html");
@@ -66,7 +63,10 @@ const buildApp = async () => {
     page,
     html.replace(
       SITE_CODE,
-      `<script type="module" src="/app-start.js"></script>\n    ${SITE_CODE}`,
+      // The site's code reads the address in frontend/src/lib/site-origin.ts.
+      `<meta name="wall-game-server" content="${SERVER}">
+    <script type="module" src="/app-start.js"></script>
+    ${SITE_CODE}`,
     ),
   );
   writeBuildFile(dist);

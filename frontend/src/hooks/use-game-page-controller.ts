@@ -119,6 +119,7 @@ import { useBoardInteractions } from "@/hooks/use-board-interactions";
 import { isEmbedded } from "@/lib/embedded-mode";
 import { ratedSeatPrompt } from "@/lib/rated-seat-prompt";
 import { currentSitePath } from "@/lib/auth-links";
+import { siteOrigin } from "@/lib/site-origin";
 
 export interface LocalPreferences {
   pawnColor: PlayerColor;
@@ -1476,10 +1477,7 @@ export function useGamePageController(gameId: string) {
           currentHandshake.shareUrl?.replace(
             currentHandshake.gameId,
             payload.newGameId,
-          ) ??
-          (typeof window !== "undefined"
-            ? `${window.location.origin}/game/${payload.newGameId}`
-            : undefined);
+          ) ?? `${siteOrigin()}/game/${payload.newGameId}`;
         const nextHandshake: StoredGameHandshake = withPuzzleMetadataFrom(
           {
             gameId: payload.newGameId,

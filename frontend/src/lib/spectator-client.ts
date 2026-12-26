@@ -7,6 +7,7 @@ import type {
   ChatChannel,
   ChatErrorCode,
 } from "../../../shared/contracts/websocket-messages";
+import { siteSocketUrl } from "@/lib/site-origin";
 
 export interface SpectatorClientHandlers {
   onState?: (state: SerializedGameState) => void;
@@ -26,13 +27,9 @@ export interface SpectatorClientHandlers {
   onChatError?: (error: { code: ChatErrorCode; message: string }) => void;
 }
 
-const buildSpectatorSocketUrl = (gameId: string): string => {
-  const base = new URL(window.location.origin);
-  base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
-  base.pathname = `/ws/games/${gameId}`;
-  // No token parameter = spectator mode
-  return base.toString();
-};
+// No token parameter = spectator mode
+const buildSpectatorSocketUrl = (gameId: string): string =>
+  siteSocketUrl(`/ws/games/${gameId}`);
 
 /**
  * A read-only WebSocket client for spectators.

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { authHref } from "@/lib/auth-links";
+import { siteOrigin } from "@/lib/site-origin";
 
 export const Route = createFileRoute("/profile")({
   component: Profile,
@@ -185,7 +186,7 @@ function Profile() {
             <CardContent className="flex flex-col items-center gap-4">
               {/* A form, not fetch: the server answers with a redirect to
                   Kinde, and only a navigation can follow it off-site. */}
-              <form method="post" action="/api/logout">
+              <form method="post" action={`${siteOrigin()}/api/logout`}>
                 <Button
                   type="submit"
                   variant="outline"
