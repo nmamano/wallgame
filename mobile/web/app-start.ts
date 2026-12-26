@@ -294,18 +294,20 @@ const start = () => {
   let isRefused = false;
   /** And the person must see what happens. */
   let isWanted = false;
+  /** They tapped "Try again", maybe while an update for the page was running. */
+  let isAskedAgain = false;
   let isUpdating = false;
   let isOffered = false;
   let showWaiting = () => showBar("Getting the new version...");
 
-  const update = async (firstLook: Promise<Look>, isAskedAgain = false) => {
+  const update = async (firstLook: Promise<Look>) => {
     isUpdating = true;
     const failedBar = () =>
       showBar("Update failed", {
         "Try again": () => {
-          isRefused = isWanted = true;
+          isRefused = isWanted = isAskedAgain = true;
           showWaiting();
-          if (!isUpdating) void update(look(), true);
+          if (!isUpdating) void update(look());
         },
         Close: closeBar,
       });
@@ -343,7 +345,7 @@ const start = () => {
       }
     }
     showEnd?.();
-    isUpdating = isRefused = isWanted = false;
+    isUpdating = isRefused = isWanted = isAskedAgain = false;
   };
 
   window.addEventListener(UPDATE_NEEDED_EVENT, (event) => {

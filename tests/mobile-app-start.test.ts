@@ -439,6 +439,18 @@ describe("the server refuses this build", () => {
     expect(phone.calls).toContain("set loaded");
   });
 
+  test("and so does a tap while a look for the page's own request waits", async () => {
+    const phone = await launch({
+      remembers: { [ON_TRIAL]: NEW_BUILD.id },
+      speed: 50,
+    });
+    await Bun.sleep(150);
+    phone.refused(false);
+    phone.tap("Try again")!.onclick!();
+    await Bun.sleep(400);
+    expect(phone.calls).toContain("set loaded");
+  });
+
   test("the person's tap loads a build again that did not start", async () => {
     const phone = await launch({
       remembers: { [ON_TRIAL]: NEW_BUILD.id },
