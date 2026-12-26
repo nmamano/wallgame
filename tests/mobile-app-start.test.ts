@@ -24,6 +24,8 @@ const start = async ({
   server = () => Promise.resolve(Response.json(NEW_BUILD)),
   losesFirstAnswer = false,
   storageFault = false,
+  drawnAfterMs = 50,
+  watchMs = 300,
 }: {
   running?: Bundle;
   others?: Bundle[];
@@ -31,12 +33,13 @@ const start = async ({
   server?: () => Promise<Response>;
   losesFirstAnswer?: boolean;
   storageFault?: boolean;
+  drawnAfterMs?: number;
+  watchMs?: number;
 }) => {
   const calls: string[] = [];
   let count = 0;
-  // The page needs longer for its first screen than the server for its answer.
   const dataset: { firstScreen?: string } = {};
-  setTimeout(() => (dataset.firstScreen = "drawn"), 50);
+  setTimeout(() => (dataset.firstScreen = "drawn"), drawnAfterMs);
   const answers: Record<string, unknown> = {
     current: { bundle: running },
     getFailedUpdate: null,
@@ -70,7 +73,7 @@ const start = async ({
   });
   run += 1;
   await import(`../mobile/web/app-start.ts?run=${run}`);
-  await Bun.sleep(300);
+  await Bun.sleep(watchMs);
   return calls;
 };
 const READY = "notifyAppReady";
@@ -117,13 +120,32 @@ test.each<[string, () => Promise<Response>]>([
   ["a server error", () => Promise.resolve(new Response("", { status: 503 }))],
   ["another page", () => Promise.resolve(new Response("<!doctype html>"))],
   ["other JSON", () => Promise.resolve(Response.json({ hello: 1 }))],
-  ["an answer that never comes", () => never()],
 ])("the running build stays good with %s", async (_, server) => {
   expect(await start({ server })).toEqual(["getFailedUpdate", READY]);
 });
 
+test("the running build stays good when the answer never comes", async () => {
+  const calls = await start({ server: () => never(), watchMs: 3500 });
+  expect(calls).toEqual(["getFailedUpdate", READY]);
+});
+
 test("a build whose checker has a fault never reports ready", async () => {
   expect(await start({ storageFault: true })).not.toContain(READY);
+});
+
+// On 2026-12-25 an emulator drew it some milliseconds before the answer.
+test("nor when the first screen is drawn before the server's answer", async () => {
+  const server = async () => {
+    await Bun.sleep(400);
+    return Response.json(NEW_BUILD);
+  };
+  const calls = await start({
+    storageFault: true,
+    server,
+    drawnAfterMs: 0,
+    watchMs: 1000,
+  });
+  expect(calls).toEqual(["getFailedUpdate"]);
 });
 
 // The last test: its script waits on for the end of the game.

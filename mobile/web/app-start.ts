@@ -9,8 +9,8 @@
  * for ever, so "ready" needs two things: the first screen is drawn, and this
  * script runs without a fault of its own. Only this script reports it, so a
  * build whose checker is broken, and could never load its repair, goes back. It
- * cannot see every fault: with a slow network, "ready" comes before the
- * server's answer. So a change here ships only after the phone tests.
+ * cannot see every fault: "ready" waits only ANSWER_LIMIT_MS for the server's
+ * answer. So a change here ships only after the phone tests.
  */
 import { isGamePage } from "./game-page.ts";
 
@@ -63,6 +63,13 @@ declare const APP_SERVER: string;
 /** The build that did not start: it loads again only when the person asks. */
 const FAILED_BUILD = "wall-game-app-failed-build";
 
+/**
+ * A phone draws the first screen before the server's answer, and only the answer
+ * shows some faults of this script. A longer wait gives the person more time to
+ * close the app before "ready", and then a good build goes back.
+ */
+const ANSWER_LIMIT_MS = 3000;
+
 /** The network, the server or the phone failed, and not this script. */
 class NotNow extends Error {}
 const outside = <T>(work: Promise<T>): Promise<T> =>
@@ -80,8 +87,9 @@ const updater = <M extends keyof Updater>(
     ) as Promise<Updater[M][1]>,
   );
 
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const until = async (isTrue: () => boolean) => {
-  while (!isTrue()) await new Promise((done) => setTimeout(done, 200));
+  while (!isTrue()) await sleep(200);
 };
 
 /** The home page sets the mark (frontend/src/routes/index.tsx). */
@@ -176,12 +184,13 @@ const start = async () => {
   const failed = await updater("getFailedUpdate", {});
   if (failed?.bundle) localStorage.setItem(FAILED_BUILD, failed.bundle.version);
   let fault: unknown;
-  check(own).catch((error: unknown) => {
+  const checked = check(own).catch((error: unknown) => {
     console.warn(error);
     // After a NotNow, the next start tries again.
     if (!(error instanceof NotNow)) fault = error;
   });
   await until(firstScreenIsDrawn);
+  await Promise.race([checked, sleep(ANSWER_LIMIT_MS)]);
   if (!fault) await updater("notifyAppReady", {});
 };
 void start();
