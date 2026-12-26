@@ -1,7 +1,7 @@
 # The files that decide if the app starts with a new web build, finds the next one
-# and restarts at the right moment. When one of them changed since the live
-# commit, the deploy needs a green run of the workflow "Mobile" on both phones for
-# that commit first (ops-private/wallgame-vps-deploy.sh). One path a line, from the
+# and restarts at the right moment. A commit is deployed only when these files are
+# the same in some commit with a green run of the workflow "Mobile" on both phones
+# (ops-private/wallgame-deploy-app-check.sh). One path a line, from the
 # root of the repository; a folder ends with "/". tests/mobile-build.test.ts checks
 # that each one is there.
 mobile/
