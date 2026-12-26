@@ -27,6 +27,9 @@ const RED_TEXT =
 export function DeleteAccount() {
   const deletion = useMutation({
     mutationFn: deleteAccount,
+    // Offline, it fails at once. By default it would wait, and then delete the
+    // account by itself when the network is back.
+    networkMode: "always",
     onSuccess: ({ status }) => {
       forgetAnonymousId();
       // A new page, and not only a new view: this one still holds the name, the

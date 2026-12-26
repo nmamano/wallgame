@@ -155,8 +155,14 @@ export type GameVerdict =
  * classifier, so the two surfaces cannot disagree about what a guest is.
  */
 export const classifySeat = (seat: StoredSeat): SeatVerdict => {
-  const kind = classifyPastGamePlayer(seat.playerConfigType, seat.userId);
+  const kind = classifyPastGamePlayer(
+    seat.playerConfigType,
+    seat.userId,
+    seat.displayName,
+  );
   if (kind === "guest") return { ok: true, kind: "guest" };
+  // Who has left does not appear in a new video.
+  if (kind === "deleted") return { ok: false, reason: "deleted account" };
   if (kind === "member") {
     return { ok: true, kind: seat.userId === NIL_USER_ID ? "nil" : "member" };
   }
