@@ -238,13 +238,21 @@ const ARROW = {
  * cell's middle to the new cell's near side. `head` false: only the way so
  * far, behind a pawn that still glides. `cell`: a cell's width when the arrow
  * must stay out of the new cell (a catch: its two pawns fill the cell).
- * @param {{ points: Point[], color: string, pitch: number, head?: boolean, cell?: number }} arrow
+ * `trim`: it ends so many cells sooner (capture-look.mjs CAPTURE_POUNCE_ARROW).
+ * @param {{ points: Point[], color: string, pitch: number, head?: boolean, cell?: number, trim?: number }} arrow
  */
-export const arrowSvg = ({ points, color, pitch, head = true, cell }) => {
+export const arrowSvg = ({
+  points,
+  color,
+  pitch,
+  head = true,
+  cell,
+  trim = 0,
+}) => {
   const clear =
-    cell === undefined
+    (cell === undefined
       ? ARROW.clear
-      : cell / pitch / 2 + ARROW.edge + ARROW.round / 2;
+      : cell / pitch / 2 + ARROW.edge + ARROW.round / 2) + trim;
   const u = pitch * 1000;
   const p = points.map(({ x, y }) => [x * 1000, y * 1000]);
   const [end, from] = [p[p.length - 1], p[p.length - 2]];
@@ -270,6 +278,31 @@ export const arrowSvg = ({ points, color, pitch, head = true, cell }) => {
     line(ARROW.shaft, color) +
     (head ? point(ARROW.round, color) : "")
   );
+};
+
+/**
+ * The side that a step's last leg comes from, or null when it is from above or
+ * below.
+ * @param {Point[]} points
+ * @returns {"left" | "right" | null}
+ */
+export const comesFrom = (points) => {
+  const [from, to] = points.slice(-2);
+  if (Math.abs(to.x - from.x) <= Math.abs(to.y - from.y)) return null;
+  return from.x < to.x ? "left" : "right";
+};
+
+/**
+ * A way whose first point is `by` further back, away from its second one.
+ * @param {Point[]} points
+ * @param {number} by
+ * @returns {Point[]}
+ */
+export const startBack = ([a, b, ...rest], by) => {
+  const run = Math.hypot(b.x - a.x, b.y - a.y);
+  if (run < 1e-6) return [a, b, ...rest];
+  const back = (v, w) => v - ((w - v) / run) * by;
+  return [{ x: back(a.x, b.x), y: back(a.y, b.y) }, b, ...rest];
 };
 
 /**

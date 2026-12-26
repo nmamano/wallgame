@@ -8,12 +8,14 @@ import {
   catchGlide,
   catchLast,
   cleanPlan,
+  comesFrom,
   everyCell,
   glideSpot,
   grownWall,
   planTurn,
   progressAt,
   ringPoint,
+  startBack,
   stepsAt,
   turnSeconds,
 } from "./turn.mjs";
@@ -226,6 +228,28 @@ describe("the glide and the arrow", () => {
     expect(arrowSvg({ ...arrow, cell: 0.16 })).toContain(
       `${tip.toFixed(1)} 0.0`,
     );
+  });
+
+  test("where the catch's picture stands in its way, it ends sooner and starts further back", () => {
+    const arrow = { points: [way[0], way[1]], color: "#111", pitch: 0.2 };
+    const tip = 1000 * (0.12 - 0.2 * (0.07 + 0.02 + 0.2));
+    expect(arrowSvg({ ...arrow, cell: 0.16, trim: 0.2 })).toContain(
+      `${tip.toFixed(1)} 0.0`,
+    );
+    const [a, b] = startBack([way[0], way[1]], 0.04);
+    close([a.x, a.y, b.x, b.y], [-0.04, 0, way[1].x, way[1].y]);
+    expect(startBack([way[0], way[0]], 0.04)).toEqual([way[0], way[0]]);
+  });
+
+  test("the side a step comes from is its last leg's", () => {
+    const [left, middle] = [
+      { x: 0, y: 0.5 },
+      { x: 0.2, y: 0.5 },
+    ];
+    expect(comesFrom([left, middle])).toBe("left");
+    expect(comesFrom([middle, left])).toBe("right");
+    expect(comesFrom([left, middle, { x: 0.2, y: 0.7 }])).toBe(null);
+    expect(comesFrom([{ x: 0, y: 0.3 }, left, middle])).toBe("left");
   });
 
   test("a wall grows from its middle to its whole line", () => {

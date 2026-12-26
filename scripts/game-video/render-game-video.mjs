@@ -93,6 +93,7 @@ import { seatsByColor } from "./seat-card-color.mjs";
 import {
   CAPTURE_INSIDE,
   CAPTURE_POUNCE,
+  CAPTURE_POUNCE_ARROW,
   CAPTURE_POUNCE_SECONDS,
 } from "./capture-look.mjs";
 import { homedir } from "node:os";
@@ -271,12 +272,14 @@ import {
   catchGlide,
   catchLast,
   cleanPlan,
+  comesFrom,
   everyCell,
   glideSpot,
   grownWall,
   planTurn,
   progressAt,
   ringPoint,
+  startBack,
   stepsAt,
   turnSeconds,
 } from "./turn.mjs";
@@ -3836,15 +3839,131 @@ const pawnsResized = (i) =>
       ? [{ ...p, to }]
       : [];
   });
+
+/**
+ * Where the capture picture of the last board (CAPTURE_INSIDE,
+ * CAPTURE_POUNCE) stands, or null: its two pawns as they stood before the
+ * last move, the capture cell's box, the two boxes, and `side`: "left" or
+ * "right" for a pounce, the side of the caught pawn that the catcher takes.
+ * The arrow of the catching step (stepArrow) keeps clear of it.
+ */
+const CAPTURE_PLACE = (() => {
+  const L = LAST_BOARD;
+  if (!CATCH || L !== history.length) return null;
+  const { cell } = CATCH;
+  const at = cellAt(cell);
+  const near = (p) =>
+    Math.hypot((p.x - at.x) / GRID.pitchX, (p.y - at.y) / GRID.pitchY) < 0.3;
+  const after = pawnSpots.get(L) ?? [];
+  const before = pawnsOn(L - 1);
+  const spot = (ref) => before.find((p) => pawnKey(p) === pawnKey(ref));
+  const [moved, waiting] = [spot(CATCH.moved), spot(CATCH.waiting)];
+  const name = termOfCell(cell);
+  // A third pawn on the cell would go under the picture.
+  const there = before.filter(near).length;
+  if (!moved || !waiting || there !== 1) {
+    log(
+      `capture picture: none, ${there} pawn(s) on ${name} before the catch, and the page shows ${moved ? "the" : "no"} pawn that comes and ${waiting ? "the" : "no"} pawn that waits`,
+    );
+    return null;
+  }
+  const [catcher, caught] =
+    CATCH.moved === CATCH.hunter ? [moved, waiting] : [waiting, moved];
+  const s = GRID.cellX;
+  const cellBox = { x: at.x - s / 2, y: at.y - s / 2, w: s, h: s };
+  // The side the last move came from, the catcher's or the caught's.
+  const fromLeft = moved.x < at.x - GRID.pitchX * 0.3;
+  // A layout in the board image, mirrored on x for a catcher from the left.
+  const layoutOn = (layout, mirrored) =>
+    Object.fromEntries(
+      Object.entries(layout).map(([k, b]) => [
+        k,
+        {
+          x: cellBox.x + (mirrored ? 1 - b.x - b.w : b.x) * s,
+          y: cellBox.y + b.y * s,
+          w: b.w * s,
+          h: b.h * s,
+        },
+      ]),
+    );
+  // What a layout would cover outside the capture cell, by name: the
+  // walls of the last board, the other pawns as the page drew them, and
+  // the board's edge.
+  const blockers = [
+    ...wallBoxes(L),
+    ...after
+      .filter((p) => !near(p))
+      .map((p) => ({
+        x0: p.x - p.w / 2,
+        y0: p.y - p.h / 2,
+        x1: p.x + p.w / 2,
+        y1: p.y + p.h / 2,
+        what: `pawn on ${cellUnder(p.x, p.y)}`,
+      })),
+  ];
+  const refusal = (layout) => {
+    const boxes = Object.values(layout);
+    const x0 = Math.min(...boxes.map((b) => b.x));
+    const y0 = Math.min(...boxes.map((b) => b.y));
+    const x1 = Math.max(...boxes.map((b) => b.x + b.w));
+    const y1 = Math.max(...boxes.map((b) => b.y + b.h));
+    if (
+      x0 < GRID.x(0) ||
+      y0 < GRID.y(0) ||
+      x1 > GRID.x(GRID.cols) ||
+      y1 > GRID.y(GRID.rows)
+    )
+      return "the board's edge";
+    for (const k of blockers) {
+      const depth = Math.max(...boxes.map((b) => depthInto(b, k)));
+      if (depth > TOUCH_CELLS) return `${k.what} (${depth.toFixed(2)} cell)`;
+    }
+    return null;
+  };
+  const sides = [fromLeft, !fromLeft];
+  const tried = sides.map((m) => ({
+    mirrored: m,
+    why: refusal(layoutOn(CAPTURE_POUNCE, m)),
+  }));
+  const pounce = tried.find((t) => t.why === null);
+  const mirrored = pounce ? pounce.mirrored : fromLeft;
+  const side = (m) => (m ? "left" : "right");
+  log(
+    pounce
+      ? `capture picture on ${name}: pounce, to the ${side(mirrored)} (the move came from the ${side(fromLeft)})`
+      : `capture picture on ${name}: inside the cell, the pounce covers ${tried.map((t) => `${t.why} to the ${side(t.mirrored)}`).join(", ")}`,
+  );
+  return {
+    at,
+    s,
+    catcher,
+    caught,
+    cellBox,
+    boxes: layoutOn(pounce ? CAPTURE_POUNCE : CAPTURE_INSIDE, mirrored),
+    side: pounce ? side(mirrored) : null,
+  };
+})();
+
 /** A step's strong arrow (turn.mjs), whole or as far as `way`. */
-const stepArrow = (s, way = null) =>
-  arrowSvg({
-    points: way ?? s.points,
+const stepArrow = (s, way = null) => {
+  const points = way ?? s.points;
+  // The catch's picture stands where the arrow would end.
+  const tight =
+    Boolean(s.waiting && CAPTURE_PLACE?.side) &&
+    CAPTURE_PLACE.side === comesFrom(s.points);
+  const oneCell = s.points.length === 2;
+  return arrowSvg({
+    points:
+      tight && oneCell
+        ? startBack(points, CAPTURE_POUNCE_ARROW.back * GRID.pitchX)
+        : points,
     color: side(s.player).hex,
     pitch: GRID.pitchX,
     head: way === null,
     ...(s.waiting && { cell: GRID.cellX }),
+    ...(tight && { trim: CAPTURE_POUNCE_ARROW.trim }),
   });
+};
 /**
  * The page's own board pictures. What reads a cell's colour or cuts out a
  * pawn reads these: the strong arrow (TURN_LOOK) can fill a cell's edge.
@@ -6742,99 +6861,17 @@ const renderStyle = async (styleName) => {
   };
 
   /**
-   * The capture picture of the last board (CAPTURE_INSIDE, CAPTURE_POUNCE),
-   * or null. The two pawns are CATCH's, as they stood before the last move:
-   * the one that waits on the capture cell and the one that comes onto it.
-   * Each is cut from that board, where it stands alone at full size, with its
-   * own cell's colour made clear (stage.html __pawnSprite). A square of the
-   * capture cell's colour covers the page's two small pawns.
+   * The capture picture of the last board (CAPTURE_PLACE), or null. Its two
+   * pawns are CATCH's, as they stood before the last move: the one that waits
+   * on the capture cell and the one that comes onto it. Each is cut from that
+   * board, where it stands alone at full size, with its own cell's colour made
+   * clear (stage.html __pawnSprite). A square of the capture cell's colour
+   * covers the page's two small pawns.
    */
   const capturePicture = await (async () => {
     const L = LAST_BOARD;
-    if (!wallz || !CATCH || L !== history.length) return null;
-    const { cell } = CATCH;
-    const at = cellAt(cell);
-    const near = (p) =>
-      Math.hypot((p.x - at.x) / GRID.pitchX, (p.y - at.y) / GRID.pitchY) < 0.3;
-    const after = pawnSpots.get(L) ?? [];
-    const before = pawnsOn(L - 1);
-    const spot = (ref) => before.find((p) => pawnKey(p) === pawnKey(ref));
-    const [moved, waiting] = [spot(CATCH.moved), spot(CATCH.waiting)];
-    const name = termOfCell(cell);
-    // A third pawn on the cell would go under the picture.
-    const there = before.filter(near).length;
-    if (!moved || !waiting || there !== 1) {
-      log(
-        `capture picture: none, ${there} pawn(s) on ${name} before the catch, and the page shows ${moved ? "the" : "no"} pawn that comes and ${waiting ? "the" : "no"} pawn that waits`,
-      );
-      return null;
-    }
-    const [catcher, caught] =
-      CATCH.moved === CATCH.hunter ? [moved, waiting] : [waiting, moved];
-    const s = GRID.cellX;
-    const cellBox = { x: at.x - s / 2, y: at.y - s / 2, w: s, h: s };
-    // The side the last move came from, the catcher's or the caught's.
-    const fromLeft = moved.x < at.x - GRID.pitchX * 0.3;
-    // A layout in the board image, mirrored on x for a catcher from the left.
-    const layoutOn = (layout, mirrored) =>
-      Object.fromEntries(
-        Object.entries(layout).map(([k, b]) => [
-          k,
-          {
-            x: cellBox.x + (mirrored ? 1 - b.x - b.w : b.x) * s,
-            y: cellBox.y + b.y * s,
-            w: b.w * s,
-            h: b.h * s,
-          },
-        ]),
-      );
-    // What a layout would cover outside the capture cell, by name: the
-    // walls of the last board, the other pawns as the page drew them, and
-    // the board's edge.
-    const blockers = [
-      ...wallBoxes(L),
-      ...after
-        .filter((p) => !near(p))
-        .map((p) => ({
-          x0: p.x - p.w / 2,
-          y0: p.y - p.h / 2,
-          x1: p.x + p.w / 2,
-          y1: p.y + p.h / 2,
-          what: `pawn on ${cellUnder(p.x, p.y)}`,
-        })),
-    ];
-    const refusal = (layout) => {
-      const boxes = Object.values(layout);
-      const x0 = Math.min(...boxes.map((b) => b.x));
-      const y0 = Math.min(...boxes.map((b) => b.y));
-      const x1 = Math.max(...boxes.map((b) => b.x + b.w));
-      const y1 = Math.max(...boxes.map((b) => b.y + b.h));
-      if (
-        x0 < GRID.x(0) ||
-        y0 < GRID.y(0) ||
-        x1 > GRID.x(GRID.cols) ||
-        y1 > GRID.y(GRID.rows)
-      )
-        return "the board's edge";
-      for (const k of blockers) {
-        const depth = Math.max(...boxes.map((b) => depthInto(b, k)));
-        if (depth > TOUCH_CELLS) return `${k.what} (${depth.toFixed(2)} cell)`;
-      }
-      return null;
-    };
-    const sides = [fromLeft, !fromLeft];
-    const tried = sides.map((m) => ({
-      mirrored: m,
-      why: refusal(layoutOn(CAPTURE_POUNCE, m)),
-    }));
-    const pounce = tried.find((t) => t.why === null);
-    const mirrored = pounce ? pounce.mirrored : fromLeft;
-    const side = (m) => (m ? "left" : "right");
-    log(
-      pounce
-        ? `capture picture on ${name}: pounce, to the ${side(mirrored)} (the move came from the ${side(fromLeft)})`
-        : `capture picture on ${name}: inside the cell, the pounce covers ${tried.map((t) => `${t.why} to the ${side(t.mirrored)}`).join(", ")}`,
-    );
+    if (!wallz || !CAPTURE_PLACE) return null;
+    const { at, s, catcher, caught, cellBox, boxes } = CAPTURE_PLACE;
     const boardUrl = (i) =>
       `data:image/png;base64,${readFileSync(pageFrames[i]).toString("base64")}`;
     const colourAt = (url, x, y) =>
@@ -6890,7 +6927,6 @@ const renderStyle = async (styleName) => {
       writeFileSync(path, Buffer.from(png.split(",")[1], "base64"));
       return { src: fileUrl(path), art };
     };
-    const boxes = layoutOn(pounce ? CAPTURE_POUNCE : CAPTURE_INSIDE, mirrored);
     const mouse = await sprite(caught, "capture-mouse.png");
     const cat = await sprite(catcher, "capture-cat.png");
     await artPage?.close();

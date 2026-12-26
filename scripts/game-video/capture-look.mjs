@@ -31,4 +31,12 @@ export const CAPTURE_POUNCE = {
   mouse: { x: 0, y: 0.1, w: 0.9, h: 0.9 },
   cat: { x: 0.38, y: -0.36, w: 1.15, h: 1.15 },
 };
+/**
+ * The arrow of a step that comes from the side that POUNCE's catcher takes:
+ * the catcher would cover most of its head (Wall Game Director, 2026-12-25:
+ * then a shorter arrow, never a cat moved back). In cells from middle to
+ * middle: how much sooner it ends, and how much further back a step of one
+ * cell starts, inside its old cell, so that a piece of the shaft stays.
+ */
+export const CAPTURE_POUNCE_ARROW = { trim: 0.2, back: 0.2 };
 export const CAPTURE_POUNCE_SECONDS = 0.15;
