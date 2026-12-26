@@ -6,12 +6,11 @@ import { Board } from "@/components/board";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  fetchBots,
   fetchGamePositionPuzzle,
   launchPuzzle,
   userQueryOptions,
 } from "@/lib/api";
-import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
+import { findPuzzleBot } from "@/lib/puzzle-launch";
 import { saveGameHandshake } from "@/lib/game-session";
 import { useSettings } from "@/hooks/use-settings";
 import { buildPositionPreview } from "@/lib/position-preview";
@@ -85,37 +84,16 @@ function GamePositionPuzzlePage() {
     setLaunching(true);
     setLaunchError(null);
     try {
-      const { config } = puzzle.launch;
-      const { bots, officialBots } = await fetchBots({
-        variant: config.variant,
-        randomStart: false,
-        boardWidth: config.boardWidth,
-        boardHeight: config.boardHeight,
-        placement: "puzzle",
-      });
-      // The puzzle bot, not merely one of ours - see use-puzzle-playback.ts.
-      const bot = bots.find(
-        (candidate) =>
-          candidate.isAnalysisBot && candidate.placement === "puzzle",
-      );
-      if (!bot) {
-        setLaunchError(
-          officialBots === "away"
-            ? BOTS_DOWN_MESSAGE
-            : "PuzzleBot is offline right now. Try again in a few minutes.",
-        );
-        setLaunching(false);
-        return;
-      }
       const ref: PuzzleRef = { kind: "game", gameId, ply };
       // No appearance: the server gives both seats the game's own look.
-      const response = await launch("The puzzle", () =>
-        launchPuzzle({
+      const response = await launch("The puzzle", async () => {
+        const bot = await findPuzzleBot(puzzle.launch.config);
+        return launchPuzzle({
           botId: bot.id,
           ref,
           hostDisplayName: settings.displayName,
-        }),
-      );
+        });
+      });
       if (!response) {
         setLaunching(false);
         return;

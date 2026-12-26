@@ -31,6 +31,7 @@ let baseUrl: string;
 
 let createApp: typeof import("../../server/app").createApp;
 let getOfficialBotsStatus: typeof import("../../server/games/custom-bot-store").getOfficialBotsStatus;
+let areOfficialBotsStarting: typeof import("../../server/games/custom-bot-store").areOfficialBotsStarting;
 let OFFICIAL_BOTS_STARTUP_WINDOW_MS: number;
 
 // Read at module initialization, so set before the server modules load.
@@ -138,6 +139,7 @@ beforeAll(async () => {
   const storeModule = await import("../../server/games/custom-bot-store");
   createApp = serverModule.createApp;
   getOfficialBotsStatus = storeModule.getOfficialBotsStatus;
+  areOfficialBotsStarting = storeModule.areOfficialBotsStarting;
   OFFICIAL_BOTS_STARTUP_WINDOW_MS = storeModule.OFFICIAL_BOTS_STARTUP_WINDOW_MS;
 
   const { app, websocket } = createApp();
@@ -239,10 +241,58 @@ describe("official bots status", () => {
       // official client re-attaches within seconds of a deploy.
       expect(getOfficialBotsStatus(Date.now())).toBe("online");
       expect(listing.officialBots).toBe("online");
+      // The custom bot is back; the page must still ask for the official ones.
+      expect(listing.botsAreStarting).toBe(true);
+      expect(areOfficialBotsStarting(afterStartup())).toBe(false);
     } finally {
       clearInterval(pinger);
       custom.drop();
       await custom.closed;
     }
+  });
+
+  it("answers a launch in the startup window with the pause, only until they are back", async () => {
+    const launch = () =>
+      fetch(`${baseUrl}/api/bots/play`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          botId: "official:gone",
+          puzzleId: "any",
+          hostDisplayName: "Guest",
+        }),
+      });
+    const early = await launch();
+    expect(early.status).toBe(503);
+    expect(await early.json()).toMatchObject({ code: "new-games-paused" });
+
+    // A game between two people does not wait for the bots.
+    const friends = await fetch(`${baseUrl}/api/games`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        config: {
+          timeControl: {
+            initialSeconds: 600,
+            incrementSeconds: 0,
+            preset: "rapid",
+          },
+          variant: "standard",
+          randomStart: false,
+          rated: false,
+          boardWidth: 6,
+          boardHeight: 6,
+        },
+        matchType: "friend",
+        hostDisplayName: "Guest",
+      }),
+    });
+    expect(friends.status).toBe(201);
+
+    const official = await attachBot("official", "back", TEST_OFFICIAL_TOKEN);
+    expect((await listBots()).botsAreStarting).toBe(false);
+    expect((await launch()).status).toBe(404);
+    official.drop();
+    await official.closed;
   });
 });

@@ -110,24 +110,24 @@ const registryStartedAt = Date.now();
  */
 export const OFFICIAL_BOTS_STARTUP_WINDOW_MS = 20_000;
 
-/**
- * "away" when no connected client serves an official bot (a client in the
- * disconnect grace is not connected: its bots are already hidden), once the
- * startup window has passed. See OfficialBotsStatus.
- */
+/** A client in the disconnect grace is not connected: its bots are hidden. */
+const isOfficialBotConnected = (): boolean =>
+  [...clients.values()].some(
+    (client) =>
+      client.disconnectedAt === undefined &&
+      [...client.bots.values()].some((bot) => bot.isOfficial),
+  );
+
+/** The server has just started, and its own bots are not back yet. */
+export const areOfficialBotsStarting = (now: number = Date.now()): boolean =>
+  now - registryStartedAt < OFFICIAL_BOTS_STARTUP_WINDOW_MS &&
+  !isOfficialBotConnected();
+
+/** "away" only after the startup window. See OfficialBotsStatus. */
 export const getOfficialBotsStatus = (
   now: number = Date.now(),
-): OfficialBotsStatus => {
-  for (const client of clients.values()) {
-    if (client.disconnectedAt !== undefined) continue;
-    for (const bot of client.bots.values()) {
-      if (bot.isOfficial) return "online";
-    }
-  }
-  return now - registryStartedAt < OFFICIAL_BOTS_STARTUP_WINDOW_MS
-    ? "online"
-    : "away";
-};
+): OfficialBotsStatus =>
+  isOfficialBotConnected() || areOfficialBotsStarting(now) ? "online" : "away";
 
 /**
  * Maximum number of connected clients without an official bot. Such a client

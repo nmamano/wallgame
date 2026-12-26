@@ -75,6 +75,7 @@ import { getDisplayNameForAuthUser } from "../db/user-helpers";
 import { errorTextForClient } from "../db/database-error";
 import {
   getMatchingBots,
+  areOfficialBotsStarting,
   getOfficialBotsStatus,
   getRecommendedBots,
   getBotByCompositeId,
@@ -622,6 +623,7 @@ export const botsRoute = new Hono()
       return c.json<ListBotsResponse>({
         bots,
         officialBots: getOfficialBotsStatus(),
+        botsAreStarting: areOfficialBotsStarting(),
       });
     } catch (error) {
       console.error("Failed to list bots:", error);
@@ -660,6 +662,8 @@ export const botsRoute = new Hono()
 
         // Verify bot exists and is connected
         const bot = getBotByCompositeId(parsed.botId);
+        // For the player this is still the pause of the deploy.
+        if (!bot && areOfficialBotsStarting()) throw new NewGamesPausedError();
         if (!bot) {
           return c.json({ error: "Bot not found or not connected" }, 404);
         }

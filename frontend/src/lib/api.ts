@@ -45,7 +45,7 @@ import type {
   ListRecommendedBotsResponse,
 } from "../../../shared/contracts/custom-bot-protocol";
 import type { BotGameSetup } from "@/lib/bot-offers";
-import { refetchWhileBotsAway } from "@/lib/bots-availability";
+import { refetchPuzzleBot } from "@/lib/bots-availability";
 import type {
   SettingsResponse,
   SuccessResponse,
@@ -403,7 +403,7 @@ export const puzzleBotsQueryOptionsFor = (args: {
   queryFn: () =>
     fetchBots({ ...args, randomStart: false, placement: "puzzle" }),
   staleTime: PUZZLE_LIST_STALE_MS,
-  refetchInterval: refetchWhileBotsAway,
+  refetchInterval: refetchPuzzleBot,
 });
 
 /**

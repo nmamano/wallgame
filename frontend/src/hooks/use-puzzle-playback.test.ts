@@ -163,6 +163,13 @@ describe("resolveShapeBot", () => {
     ).toBe("pending");
   });
 
+  it("waits while the bots of a restarted server are on their way back", () => {
+    const starting = { isPending: false, bots: [], botsAreStarting: true };
+    const found = resolveShapeBot(starting, false, config);
+    // Not "scripted": this puzzle has an authored line too.
+    expect(choosePlayback(puzzle(), found)).toEqual({ kind: "pending" });
+  });
+
   it("gives the settled answer once the refetch finishes", () => {
     expect(
       resolveShapeBot({ isPending: false, bots: [] }, false, config),

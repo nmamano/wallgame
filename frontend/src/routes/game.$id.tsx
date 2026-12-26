@@ -324,6 +324,7 @@ function GamePageContent() {
   // banner entirely). Compact is the mobile styling.
   const renderGameBanners = (compact: boolean) => (
     <>
+      {controller.pauseDialog}
       {/* Puzzles look exactly like an ordinary game, so say what the goal is.
           Without this there is no way to tell a draw you achieved from a win you
           missed. On desktop the banner also carries the "Back to puzzles" link,

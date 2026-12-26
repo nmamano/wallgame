@@ -10,6 +10,19 @@ export const BOTS_DOWN_MESSAGE =
 /** How often a bot list asks again while the official bots are away. */
 export const BOTS_AWAY_REFETCH_MS = 30_000;
 
+/** How often a page asks for the bots of a server that has just started. */
+const BOTS_STARTING_REFETCH_MS = 2_000;
+
+/** `refetchInterval` for the puzzle bot, whom a waiting puzzle needs soon. */
+export const refetchPuzzleBot = (query: {
+  state: {
+    data?: { officialBots: OfficialBotsStatus; botsAreStarting: boolean };
+  };
+}): number | false =>
+  query.state.data?.botsAreStarting
+    ? BOTS_STARTING_REFETCH_MS
+    : refetchWhileBotsAway(query);
+
 /**
  * `refetchInterval` for a bot-list query: ask again every 30 s while the
  * server says the official bots are away, so the message goes away by itself

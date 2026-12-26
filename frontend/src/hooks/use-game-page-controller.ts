@@ -46,10 +46,10 @@ import {
   userQueryOptions,
   fetchGameSession,
   abortGameSession,
-  fetchBots,
   launchPuzzle,
 } from "@/lib/api";
-import { BOTS_DOWN_MESSAGE } from "@/lib/bots-availability";
+import { useLaunchWhenOpen } from "@/components/launch-when-open";
+import { findPuzzleBot } from "@/lib/puzzle-launch";
 import { useSettings } from "@/hooks/use-settings";
 import { invalidatePuzzleProgress } from "@/hooks/use-puzzle-progress";
 import { usePuzzleVote } from "@/hooks/use-puzzle-vote";
@@ -2671,6 +2671,7 @@ export function useGamePageController(gameId: string) {
   // the puzzle. The puzzle comes from the server's snapshot, else from the
   // stored handshake.
   const [isRetryingPuzzle, setIsRetryingPuzzle] = useState(false);
+  const { launch: launchWhenOpen, pauseDialog } = useLaunchWhenOpen();
   const handleRetryPuzzle = useCallback(async () => {
     const config = gameState?.config;
     if (
@@ -2693,33 +2694,18 @@ export function useGamePageController(gameId: string) {
     setIsRetryingPuzzle(true);
     let navigated = false;
     try {
-      const { bots, officialBots } = await fetchBots({
-        variant: config.variant,
-        randomStart: config.randomStart,
-        boardWidth: config.boardWidth,
-        boardHeight: config.boardHeight,
-        placement: "puzzle",
+      const response = await launchWhenOpen("The puzzle", async () => {
+        const bot = await findPuzzleBot(config);
+        return launchPuzzle({
+          botId: bot.id,
+          ref: puzzleRef,
+          hostDisplayName: settings.displayName,
+          hostAppearance: {
+            pawnColor: settings.pawnColor,
+          },
+        });
       });
-      // The puzzle bot, not merely one of ours - see use-puzzle-playback.ts.
-      const officialBot = bots.find(
-        (bot) => bot.isAnalysisBot && bot.placement === "puzzle",
-      );
-      if (!officialBot) {
-        addSystemMessage(
-          officialBots === "away"
-            ? BOTS_DOWN_MESSAGE
-            : "PuzzleBot is offline right now, so the puzzle cannot be retried.",
-        );
-        return;
-      }
-      const response = await launchPuzzle({
-        botId: officialBot.id,
-        ref: puzzleRef,
-        hostDisplayName: settings.displayName,
-        hostAppearance: {
-          pawnColor: settings.pawnColor,
-        },
-      });
+      if (!response) return;
       saveGameHandshake(
         withPuzzleMetadataFrom(
           {
@@ -2758,6 +2744,7 @@ export function useGamePageController(gameId: string) {
     settings.pawnColor,
     addSystemMessage,
     navigate,
+    launchWhenOpen,
   ]);
 
   const navigateToLocalRematch = useCallback(() => {
@@ -4064,6 +4051,8 @@ export function useGamePageController(gameId: string) {
   };
   const controller = {
     accessKind,
+    /** While "Retry puzzle" waits for a pause of new games to end. */
+    pauseDialog,
     isReadOnly: isReadOnlySession,
     isSpectator: isSpectatorSession,
     matching: matchingSection,

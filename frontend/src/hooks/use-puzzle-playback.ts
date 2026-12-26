@@ -74,11 +74,16 @@ export const choosePlayback = (
  * the duration of a deliberate re-ask, and it outranks the cache.
  */
 export const resolveShapeBot = (
-  query: { isPending: boolean; bots: ListedBot[] } | undefined,
+  query:
+    | { isPending: boolean; bots: ListedBot[]; botsAreStarting?: boolean }
+    | undefined,
   isRefetching: boolean,
   config: SavedPuzzle["config"],
 ): ListedBot | undefined | "pending" => {
   if (!query || query.isPending || isRefetching) return "pending";
+  // After a restart of the server its bots need some seconds. No bot is not yet
+  // the answer: a puzzle must not open its authored line for that.
+  if (query.botsAreStarting) return "pending";
   // Only an ANALYSIS bot plays a puzzle. Two conditions used to be one: a
   // puzzle must never be silently handed to somebody's own bot (trust), and it
   // must be played by an engine strong enough to hold the solution line
@@ -166,6 +171,7 @@ export function usePuzzlePlayback(puzzles: SavedPuzzle[]) {
           query && {
             isPending: query.isPending,
             bots: query.data?.bots ?? [],
+            botsAreStarting: query.data?.botsAreStarting,
           },
           refetchingShapes.has(key),
           config,

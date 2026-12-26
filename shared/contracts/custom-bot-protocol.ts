@@ -319,6 +319,8 @@ export type OfficialBotsStatus = z.infer<typeof officialBotsStatusSchema>;
 export interface ListBotsResponse {
   bots: ListedBot[];
   officialBots: OfficialBotsStatus;
+  /** The server restarted some seconds ago: ask again, the bots come back. */
+  botsAreStarting: boolean;
 }
 
 /** GET /api/bots/recommended */
