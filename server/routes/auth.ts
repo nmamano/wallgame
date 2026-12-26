@@ -71,9 +71,6 @@ export const authRoute = new Hono()
         // Log error but don't fail the callback - user can still log in
         // The user will be created automatically when they first access settings
         console.error("Error ensuring user exists in callback:", error);
-        if (error instanceof Error) {
-          console.error("Error details:", error.message);
-        }
       }
     }
 

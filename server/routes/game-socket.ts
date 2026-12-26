@@ -48,6 +48,7 @@ import { persistCompletedGame } from "../games/persistence";
 import { recordBotMoveRefusal } from "../games/bot-move-refusals";
 import { resolveOptionalUser, type Env as KindeEnv } from "../kinde";
 import { getDisplayNameForAuthUser } from "../db/user-helpers";
+import { errorTextForClient, isDatabaseError } from "../db/database-error";
 import { persistThenBroadcastFinish } from "../games/finish-sequence";
 import { addLobbyConnection, removeLobbyConnection } from "./games";
 import type { PlayerId } from "../../shared/domain/game-types";
@@ -2312,8 +2313,7 @@ const sendActionNack = (
       requestId: message.requestId,
       action: message.action,
       code,
-      message:
-        options?.error instanceof Error ? options.error.message : undefined,
+      message: errorTextForClient(options?.error, undefined),
       retryable: options?.retryable ?? false,
       serverTime: Date.now(),
     }),
@@ -2699,13 +2699,18 @@ const handleClientMessage = async (
       try {
         await handleMove(socket, payload);
       } catch (error) {
+        // A refused move is the client's to read. A failed write is ours, and
+        // the client gets no detail of it.
+        if (isDatabaseError(error)) {
+          console.error("[persistence] failed during a move", {
+            error,
+            sessionId: socket.sessionId,
+          });
+        }
         socket.ctx.send(
           JSON.stringify({
             type: "error",
-            message:
-              error instanceof Error
-                ? error.message
-                : "Move could not be applied",
+            message: errorTextForClient(error, "Move could not be applied"),
           }),
         );
       }
@@ -3110,10 +3115,10 @@ export const registerGameSocketRoute = (app: Hono) => {
                       ws.send(
                         JSON.stringify({
                           type: "error",
-                          message:
-                            error instanceof Error
-                              ? error.message
-                              : "Chat message processing failed",
+                          message: errorTextForClient(
+                            error,
+                            "Chat message processing failed",
+                          ),
                         }),
                       );
                     },
@@ -3142,10 +3147,7 @@ export const registerGameSocketRoute = (app: Hono) => {
             ws.send(
               JSON.stringify({
                 type: "error",
-                message:
-                  error instanceof Error
-                    ? error.message
-                    : "Message processing failed",
+                message: errorTextForClient(error, "Message processing failed"),
               }),
             );
           });

@@ -12,16 +12,20 @@ const formatValue = (value: unknown): string =>
     ? value
     : JSON.stringify(value);
 
+/** key=value for each field that is not undefined. */
+export const formatFields = (fields: Record<string, unknown>): string =>
+  Object.entries(fields)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => `${key}=${formatValue(value)}`)
+    .join(" ");
+
 /**
  * One log line: the tag, then key=value for each field that is not undefined.
  * console.info with an object prints one line per field, which is what made a
  * routine event cost five to fifteen lines.
  */
 export const logLine = (tag: string, fields: Record<string, unknown>): void => {
-  const pairs = Object.entries(fields)
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => `${key}=${formatValue(value)}`);
-  console.info([tag, ...pairs].join(" "));
+  console.info([tag, formatFields(fields)].filter(Boolean).join(" "));
 };
 
 /** A detail line: printed only when LOG_MOVE_DETAIL is on. */

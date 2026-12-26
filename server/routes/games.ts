@@ -71,6 +71,7 @@ import {
 } from "../db/game-queries";
 import { getGlobalRatingForAuthUser } from "../db/rating-helpers";
 import { getDisplayNameForAuthUser } from "../db/user-helpers";
+import { errorTextForClient } from "../db/database-error";
 import {
   getMatchingBots,
   getOfficialBotsStatus,
@@ -576,10 +577,7 @@ export const gamesRoute = new Hono()
         });
       } catch (error) {
         console.error("Failed to join game:", error);
-        return c.json(
-          { error: (error as Error).message ?? "Join failed" },
-          400,
-        );
+        return c.json({ error: errorTextForClient(error, "Join failed") }, 400);
       }
     },
   )
