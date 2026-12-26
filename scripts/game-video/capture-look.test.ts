@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CAPTURE_INSIDE, CAPTURE_POUNCE } from "./capture-look.mjs";
+import {
+  CAPTURE_INSIDE,
+  CAPTURE_POUNCE,
+  catcherSides,
+} from "./capture-look.mjs";
 
 // Nil, 2026-12-07 (C96): at the capture the cat and mouse do not get
 // small, and the cat is drawn on top of the mouse. The page draws two
@@ -24,6 +28,33 @@ describe("the capture look (Nil, 2026-12-07, C96: keep it)", () => {
     const cat = fx.indexOf('id="capCat"');
     expect(mouse).toBeGreaterThan(0);
     expect(cat).toBeGreaterThan(mouse);
+  });
+  test("a catcher lands on the side it comes from, else on the other one", () => {
+    const sides = (from: "left" | "right" | null) =>
+      catcherSides({ from, walkIn: false });
+    expect(sides("left")).toEqual(["left", "right"]);
+    expect(sides("right")).toEqual(["right", "left"]);
+    expect(sides(null)).toEqual(["right", "left"]);
+  });
+  test("a pawn that walks into the catcher stops on the side it comes from", () => {
+    // The catcher on the far side only: lab-2026-12-19-41's mouse came from
+    // the right and ended at the cat's left.
+    for (const [from, far] of [
+      ["right", "left"],
+      ["left", "right"],
+    ] as const) {
+      expect(catcherSides({ from, walkIn: true })).toEqual([far]);
+    }
+    expect(catcherSides({ from: null, walkIn: true })).toEqual([
+      "right",
+      "left",
+    ]);
+    // On the far side, the mouse's middle is on the near side of the cat's.
+    for (const look of [CAPTURE_INSIDE, CAPTURE_POUNCE]) {
+      expect(look.mouse.x + look.mouse.w / 2).toBeLessThan(
+        look.cat.x + look.cat.w / 2,
+      );
+    }
   });
   test("a dissolve from the position before the catch lies over it", () => {
     const stage = readFileSync(join(import.meta.dir, "stage.html"), "utf8");

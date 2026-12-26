@@ -5,8 +5,8 @@
  * pawn's cell. INSIDE stays in the cell, so it covers no wall: at the
  * capture the walls are the story. POUNCE leaves the cell, so it is used
  * only where it covers no wall, no other pawn and no edge. Both are drawn
- * for a catcher from the right; one from the left mirrors them. In the daily
- * look the last step glides into this picture (turn.mjs catchGlide, C111).
+ * for a catcher on the right; one on the left mirrors them (catcherSides).
+ * In the daily look the last step glides into this picture (turn.mjs catchGlide, C111).
  * The boxes mirror, the drawings do not: a cat has its tail on its right, so
  * from the left the tail lies towards the mouse. POUNCE's cat stands far
  * enough out that an eye, an ear and the mouth of the mouse stay free on
@@ -40,3 +40,19 @@ export const CAPTURE_POUNCE = {
  */
 export const CAPTURE_POUNCE_ARROW = { trim: 0.2, back: 0.2 };
 export const CAPTURE_POUNCE_SECONDS = 0.15;
+/**
+ * The sides of the caught pawn that the catcher may take, the best first.
+ * `from`: the side the last move came from, or null (from above or below).
+ * A catcher that moves lands on the side it comes from, or on the other one
+ * where POUNCE covers something there. Where the caught pawn walks in, the
+ * catcher takes the far side only: the pawn stops on the side it comes from.
+ * It used to go behind the cat and come out beyond it, as if it got through
+ * (Wall Game Director, 2026-12-26, lab-2026-12-19-41: "the exit was the
+ * cat").
+ * @param {{ from: "left" | "right" | null, walkIn: boolean }} move
+ * @returns {("left" | "right")[]}
+ */
+export const catcherSides = ({ from, walkIn }) => {
+  if (walkIn && from) return [from === "left" ? "right" : "left"];
+  return from === "left" ? ["left", "right"] : ["right", "left"];
+};

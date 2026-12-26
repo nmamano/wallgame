@@ -95,6 +95,7 @@ import {
   CAPTURE_POUNCE,
   CAPTURE_POUNCE_ARROW,
   CAPTURE_POUNCE_SECONDS,
+  catcherSides,
 } from "./capture-look.mjs";
 import { homedir } from "node:os";
 import {
@@ -3900,8 +3901,13 @@ const CAPTURE_PLACE = (() => {
   const s = GRID.cellX;
   const cellBox = { x: at.x - s / 2, y: at.y - s / 2, w: s, h: s };
   // The side the last move came from, the catcher's or the caught's.
-  const fromLeft = moved.x < at.x - GRID.pitchX * 0.3;
-  // A layout in the board image, mirrored on x for a catcher from the left.
+  const from =
+    moved.x < at.x - GRID.pitchX * 0.3
+      ? "left"
+      : moved.x > at.x + GRID.pitchX * 0.3
+        ? "right"
+        : null;
+  // A layout in the board image, mirrored on x for a catcher on the left.
   const layoutOn = (layout, mirrored) =>
     Object.fromEntries(
       Object.entries(layout).map(([k, b]) => [
@@ -3948,26 +3954,25 @@ const CAPTURE_PLACE = (() => {
     }
     return null;
   };
-  const sides = [fromLeft, !fromLeft];
-  const tried = sides.map((m) => ({
-    mirrored: m,
-    why: refusal(layoutOn(CAPTURE_POUNCE, m)),
+  const sides = catcherSides({ from, walkIn: CATCH.moved !== CATCH.hunter });
+  const tried = sides.map((side) => ({
+    side,
+    why: refusal(layoutOn(CAPTURE_POUNCE, side === "left")),
   }));
   const pounce = tried.find((t) => t.why === null);
-  const mirrored = pounce ? pounce.mirrored : fromLeft;
-  const side = (m) => (m ? "left" : "right");
+  const side = pounce ? pounce.side : sides[0];
   log(
     pounce
-      ? `capture picture on ${name}: pounce, to the ${side(mirrored)} (the move came from the ${side(fromLeft)})`
-      : `capture picture on ${name}: inside the cell, the pounce covers ${tried.map((t) => `${t.why} to the ${side(t.mirrored)}`).join(", ")}`,
+      ? `capture picture on ${name}: pounce, to the ${side} (the move came from ${from ? `the ${from}` : "above or below"})`
+      : `capture picture on ${name}: inside the cell, to the ${side}, the pounce covers ${tried.map((t) => `${t.why} to the ${t.side}`).join(", ")}`,
   );
   return {
     at,
     s,
     catcher,
     caught,
-    boxes: layoutOn(pounce ? CAPTURE_POUNCE : CAPTURE_INSIDE, mirrored),
-    side: pounce ? side(mirrored) : null,
+    boxes: layoutOn(pounce ? CAPTURE_POUNCE : CAPTURE_INSIDE, side === "left"),
+    side: pounce ? side : null,
   };
 })();
 
