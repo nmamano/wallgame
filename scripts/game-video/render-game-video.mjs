@@ -69,7 +69,7 @@ import {
   linkSync,
   rmSync,
 } from "node:fs";
-import { join, resolve, dirname } from "node:path";
+import { basename, join, resolve, dirname } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -1447,6 +1447,22 @@ const bodyOnsetSeconds = (file) => {
 
 const log = (...m) => console.log("[video]", ...m);
 
+/**
+ * `act`, and once more after a timeout: the 4090 pauses this whole job while
+ * other work has priority, and a browser step's clock runs on in the pause
+ * (2026-12-26: paused for 8 minutes, a page load failed 4 s after it went on;
+ * a screenshot the same way).
+ */
+const onceMore = async (what, act) => {
+  try {
+    return await act();
+  } catch (err) {
+    if (err.name !== "TimeoutError") throw err;
+    log(`${what} took too long, once more`);
+    return act();
+  }
+};
+
 log(`game ${GAME_ID} from ${ORIGIN}`);
 log(`board theme: ${BOARD_THEME}`);
 log(
@@ -1726,20 +1742,8 @@ const openGamePage = async (dpr) => {
     await fulfil(body);
   });
 
-  /*
-    Once more after a timeout: the 4090 pauses this whole job while other work
-    has priority, and a load's clock runs on in the pause (2026-12-26: paused
-    for 8 minutes, then failed 4 s after it went on).
-  */
-  const open = async (url, waitUntil) => {
-    try {
-      await page.goto(url, { waitUntil, timeout: 90000 });
-    } catch (err) {
-      if (err.name !== "TimeoutError") throw err;
-      log(`${url} did not load in time, once more`);
-      await page.goto(url, { waitUntil, timeout: 90000 });
-    }
-  };
+  const open = (url, waitUntil) =>
+    onceMore(url, () => page.goto(url, { waitUntil, timeout: 90000 }));
   await open(ORIGIN, "domcontentloaded");
   await page.evaluate((theme) => {
     localStorage.setItem("wall-game-board-theme", JSON.stringify(theme));
@@ -2054,7 +2058,9 @@ const accents = {};
 
 /** Compose the pawn at `src` into a PORTRAIT_PX PNG at `file`, on `page`. */
 const composePawn = (page, src, file) =>
-  composePawnAt(page, src, file, { origin: ORIGIN, size: PORTRAIT_PX });
+  onceMore(`the pawn picture ${basename(file)}`, () =>
+    composePawnAt(page, src, file, { origin: ORIGIN, size: PORTRAIT_PX }),
+  );
 const portraitPageOptions = {
   viewport: { width: PORTRAIT_PX, height: PORTRAIT_PX },
   deviceScaleFactor: 2,
@@ -2585,7 +2591,9 @@ const captureResult = cached
           WORK,
           `board-${String(expectedPly + 1).padStart(4, "0")}.png`,
         );
-        await game.screenshot({ path: file, clip });
+        await onceMore(basename(file), () =>
+          game.screenshot({ path: file, clip }),
+        );
         if (expectedPly === -1) {
           const srcs = await game.evaluate((c) => {
             const found = [];
@@ -5171,7 +5179,9 @@ const writeContactSheet = async (stills, out) => {
   await page.evaluate(() =>
     Promise.all([...document.images].map((i) => i.decode())),
   );
-  await page.screenshot({ path: png, fullPage: true });
+  await onceMore(basename(png), () =>
+    page.screenshot({ path: png, fullPage: true }),
+  );
   await page.close();
   return {
     png,
@@ -5635,7 +5645,7 @@ const renderStyle = async (styleName) => {
       const r = document.getElementById("boardWrap").getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     });
-    await stage.screenshot({ path: file });
+    await onceMore(basename(file), () => stage.screenshot({ path: file }));
     return { rect };
   };
 
