@@ -41,6 +41,8 @@ import type { Env as UserEnv } from "../server/who-is";
 // The test-user seam is gated on NODE_ENV, and the Kinde client is built at
 // import time from these, so both are set before the dynamic import below.
 process.env.NODE_ENV = "test";
+// The app's sessions load the database module. Never a real address: "=".
+process.env.DATABASE_URL = "postgres://inert:inert@127.0.0.1:1/inert";
 process.env.KINDE_DOMAIN ??= "https://example.kinde.com";
 process.env.KINDE_CLIENT_ID ??= "test-client-id";
 process.env.KINDE_REDIRECT_URI ??= "http://localhost:5173/api/callback";
