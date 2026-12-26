@@ -7,14 +7,27 @@
  * A new build must report "ready" in time, or the phone goes back to the build
  * before (capacitor.config.ts, appReadyTimeout). The updater then trusts a build
  * for ever, so "ready" needs two things: the first screen is drawn, and this
- * script runs. Only this script reports it, so a build with a broken checker,
- * which could never load its repair, always goes back.
+ * script runs without a fault of its own. Only this script reports it, so a
+ * build whose checker is broken, and could never load its repair, goes back. It
+ * cannot see every fault: with a slow network, "ready" comes before the
+ * server's answer. So a change here ships only after the phone tests.
  */
+import { isGamePage } from "./game-page.ts";
+
+interface Bundle {
+  id: string;
+  /** Our build id; "builtin" has the app's own version here. */
+  version: string;
+  /** "success" after its "ready"; "pending" from its download until then. */
+  status: string;
+}
 
 /** What we use of @capgo/capacitor-updater, over the app's own bridge. */
 interface Updater {
-  /** `version` is our build id; the build from the store is "builtin". */
-  current: [NoOptions, { bundle: { id: string; version: string } }];
+  /** The build from the store has the id "builtin". */
+  current: [NoOptions, { bundle: Bundle }];
+  list: [NoOptions, { bundles: Bundle[] }];
+  delete: [{ id: string }, unknown];
   /** The build that went back since the last call, once. */
   getFailedUpdate: [NoOptions, { bundle?: { version: string } } | null];
   notifyAppReady: [NoOptions, unknown];
@@ -49,16 +62,23 @@ declare const APP_SERVER: string;
 
 /** The build that did not start: it loads again only when the person asks. */
 const FAILED_BUILD = "wall-game-app-failed-build";
-/** Nobody loses a game to an update, also not a game on this phone. */
-const GAME_PAGE = /^\/(game|puzzle|puzzles|solo-campaign|study-board)\//;
+
+/** The network, the server or the phone failed, and not this script. */
+class NotNow extends Error {}
+const outside = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((cause: unknown) => {
+    throw new NotNow("no update now", { cause });
+  });
 
 const updater = <M extends keyof Updater>(
   method: M,
   options: Updater[M][0],
 ): Promise<Updater[M][1]> =>
-  Promise.resolve(
-    Capacitor.nativePromise("CapacitorUpdater", method, options),
-  ) as Promise<Updater[M][1]>;
+  outside(
+    Promise.resolve(
+      Capacitor.nativePromise("CapacitorUpdater", method, options),
+    ) as Promise<Updater[M][1]>,
+  );
 
 const until = async (isTrue: () => boolean) => {
   while (!isTrue()) await new Promise((done) => setTimeout(done, 200));
@@ -70,8 +90,8 @@ const firstScreenIsDrawn = () =>
   Boolean(document.getElementById("root")?.innerText.trim());
 
 /** The updater copies the files that the phone has and loads only the others. */
-const load = async (build: Build) => {
-  const { id } = await updater("download", {
+const download = (build: Build) =>
+  updater("download", {
     url: `${APP_SERVER}/app/build.json`,
     version: build.id,
     manifest: build.files.map(({ name, hash }) => ({
@@ -80,7 +100,30 @@ const load = async (build: Build) => {
       download_url: `${APP_SERVER}/app/files/${encodeURI(name)}`,
     })),
   });
-  await until(() => !GAME_PAGE.test(location.pathname));
+
+/**
+ * Builds that were loaded and never started, as the person closed the app in a
+ * game. The updater keeps them for ever, with all their files. This one starts
+ * now, and the others go; but not before the running build is trusted, as one
+ * of them may be the build to go back to.
+ */
+const alreadyLoaded = async (build: Build) => {
+  const { bundle: running } = await updater("current", {});
+  const { bundles } = await updater("list", {});
+  const waiting = bundles.filter(
+    ({ id, status }) => status === "pending" && id !== running.id,
+  );
+  const loaded = waiting.find(({ version }) => version === build.id);
+  if (running.status === "success")
+    for (const { id } of waiting)
+      if (id !== loaded?.id) await updater("delete", { id });
+  return loaded;
+};
+
+const load = async (build: Build) => {
+  const { id } = (await alreadyLoaded(build)) ?? (await download(build));
+  // Nobody loses a game to an update, also not a game on this phone.
+  await until(() => !isGamePage(location.pathname));
   await updater("set", { id });
 };
 
@@ -93,24 +136,32 @@ const offerAgain = (build: Build) => {
   again.textContent = "Try again";
   again.style.cssText =
     "padding:10px 16px;border-radius:8px;background:#f97316;color:#000;font-weight:700";
+  // The bar covers the buttons of a game.
+  const close = document.createElement("button");
+  close.textContent = "Close";
+  close.style.cssText = "padding:10px 16px";
+  close.onclick = () => bar.remove();
   again.onclick = () => {
     bar.remove();
     localStorage.removeItem(FAILED_BUILD);
     load(build).catch(() => document.body.append(bar));
   };
-  bar.append("Update failed", again);
+  bar.append("Update failed", again, close);
   document.body.append(bar);
 };
 
 const check = async (own: string) => {
-  const answer = await fetch(`${APP_SERVER}/app/build.json?from=${own}`, {
-    cache: "no-store",
-  });
+  const answer = await outside(
+    fetch(`${APP_SERVER}/app/build.json?from=${own}`, { cache: "no-store" }),
+  );
   if (!answer.ok) return;
-  const build = (await answer.json()) as Build;
-  if (build.id === own) return;
-  if (build.id === localStorage.getItem(FAILED_BUILD)) offerAgain(build);
-  else await load(build);
+  const build = await outside(answer.json() as Promise<Partial<Build> | null>);
+  // Not our server's answer, for example the login page of a hotel's network.
+  if (!build?.id || !build.files) return;
+  const { id, files } = build;
+  if (id === own) return;
+  if (id === localStorage.getItem(FAILED_BUILD)) offerAgain({ id, files });
+  else await load({ id, files });
 };
 
 const start = async () => {
@@ -124,9 +175,13 @@ const start = async () => {
       : bundle.version;
   const failed = await updater("getFailedUpdate", {});
   if (failed?.bundle) localStorage.setItem(FAILED_BUILD, failed.bundle.version);
-  // No network, or a download that stopped: the next start tries again.
-  check(own).catch((error) => console.warn("no update:", error));
+  let fault: unknown;
+  check(own).catch((error: unknown) => {
+    console.warn(error);
+    // After a NotNow, the next start tries again.
+    if (!(error instanceof NotNow)) fault = error;
+  });
   await until(firstScreenIsDrawn);
-  await updater("notifyAppReady", {});
+  if (!fault) await updater("notifyAppReady", {});
 };
 void start();

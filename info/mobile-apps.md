@@ -127,7 +127,9 @@ A site visitor sees only 5 and 6.
 4. "Who is this" in one function; app sessions, tickets, CORS, app origins.
 5. Account deletion, with its text on the privacy page.
 6. Reports; block and terms too if the app has chat.
-7. App bundle per deploy, the exact-build check, "please update".
+7. App bundle per deploy, the exact-build check, "please update". A deploy that
+   changes `mobile/web/` needs a green run of the workflow "Mobile" first: a
+   fault in the update check could keep phones on a build for ever.
 8. Sign-in on both phones, against a test server; guest games move to a new
    account, as on the site; no kept login after log-out.
 9. Offline start, haptics, share sheet, back button, safe areas, page policy.

@@ -50,9 +50,19 @@ const BUILDS_BY_NAME: Record<string, (folder: string) => void> = {
   "white-page": (at) => writeFileSync(join(at, siteCode), ""),
   "broken-checker": (at) =>
     prepend(at, "app-start.js", 'throw new Error("bad checker");'),
+  // The page is fine, but the checker stops at the server's answer.
+  "checker-fault": (at) => {
+    const path = join(at, "app-start.js");
+    const code = readFileSync(path, "utf8");
+    const broken = code.replace(".ok)return", ".ok.no.such)return");
+    if (broken === code) throw new Error("app-start.js has another form now");
+    writeFileSync(path, broken);
+  },
   killed: (at) => prepend(at, siteCode, 'throw new Error("killed build");'),
   "wrong-hash": (at) => prepend(at, homePage, "/* sent */"),
   slow: (at) => prepend(at, homePage, "/* for the slow phone */"),
+  waits: (at) => prepend(at, homePage, "/* loaded during a game */"),
+  "never-started": (at) => prepend(at, homePage, "/* loaded, then old */"),
   repair: (at) => prepend(at, homePage, "/* the repair */"),
 };
 

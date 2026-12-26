@@ -1,7 +1,8 @@
 import XCTest
 
 /// The updater's proof on the iPhone: the same steps as test/updates.ts, which
-/// says why, without the slow phone (a simulator's processor has no brake).
+/// says why, without the slow phone (a simulator's processor has no brake), and
+/// without the steps that need a look inside the page.
 final class UpdatesTest: AppTest {
   private let server = "http://localhost:4174"
   /// Longer than appReadyTimeout, after which the phone goes back.
@@ -16,7 +17,7 @@ final class UpdatesTest: AppTest {
     until("the store's build runs") { self.starts().last == "store" }
     installs("good")
 
-    goesBack("code-error", reports: true)
+    goesBack("code-error", reports: true, closesBar: true)
     goesBack("missing-file", reports: true)
     goesBack("white-page", reports: true)
     // The person's tap tries once more.
@@ -61,7 +62,7 @@ final class UpdatesTest: AppTest {
   }
 
   /// `reports`: the bad build's own checker still runs and asks the server.
-  private func goesBack(_ name: String, reports: Bool) {
+  private func goesBack(_ name: String, reports: Bool, closesBar: Bool = false) {
     use(name)
     restart()
     if reports { until("\(name) starts") { self.starts().contains(name) } }
@@ -75,7 +76,15 @@ final class UpdatesTest: AppTest {
     XCTAssertFalse(starts().contains(name))
     XCTAssertEqual(filesSent(), [])
     print("PROOF \(name): the phone went back to good and does not try again")
-    plays(name)
+    if closesBar {
+      // The bar must not stay over the buttons of a game.
+      app.webViews.buttons["Close"].firstMatch.tap()
+      XCTAssertTrue(text("Update failed").waitForNonExistence(timeout: 10))
+      playLocalGame(screenshots: false)
+      print("PROOF \(name): the bar closes, and then a whole game")
+    } else {
+      plays(name)
+    }
     use(name)
     restart()
     XCTAssertTrue(text("Update failed").waitForExistence(timeout: 60))

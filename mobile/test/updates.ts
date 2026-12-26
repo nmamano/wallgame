@@ -2,7 +2,8 @@
  * The updater's proof on the connected Android phone or emulator: good builds
  * install, with only their changed files, and after each kind of bad build the
  * app is back on the build before and plays without a server. The iPhone test
- * (ios-ui-test/UpdatesTest.swift) does the same steps, without the slow phone.
+ * (ios-ui-test/UpdatesTest.swift) does the same steps, without the slow phone,
+ * the fault in the checker and the builds that wait on the phone.
  *
  *   node mobile/test/updates.ts <folder for the screenshots>
  *
@@ -69,6 +70,54 @@ const plays = async (name: string) => {
   say(`${name}: a whole game without a server`);
 };
 
+/** The bar must not stay over the buttons of a game. */
+const playsWithBarClosed = async (name: string) => {
+  const bar = app.page.getByText("Update failed");
+  await app.page
+    .locator("button", { hasText: /^Close$/ })
+    .last()
+    .click();
+  await bar.waitFor({ state: "detached" });
+  await playLocalGame(app.page, app.touch, () => Promise.resolve());
+  await app.screenshot(`${name}-played`);
+  say(`${name}: the bar closes, and then a whole game`);
+};
+
+/** The builds in the phone's storage, but for the one inside the app. */
+const stored = () =>
+  app.page.evaluate(async () => {
+    const { Capacitor } = window as unknown as {
+      Capacitor: {
+        nativePromise(
+          plugin: string,
+          method: string,
+          options: object,
+        ): Promise<{ bundles: { id: string; version: string }[] }>;
+      };
+    };
+    const list = await Capacitor.nativePromise("CapacitorUpdater", "list", {});
+    return list.bundles
+      .filter(({ id }) => id !== "builtin")
+      .map(({ version }) => version);
+  });
+
+/**
+ * A build that is loaded while the study board is open waits, and the person
+ * closes the app there.
+ */
+const loadsDuringAGame = async (name: string) => {
+  await ask("/test/use/none");
+  await restart();
+  await ask(`/test/use/${name}`);
+  await app.page.goto("https://localhost/study-board");
+  await until(`${name} is loaded`, async () =>
+    (await stored()).includes(ids[name]),
+  );
+  await sleep(5000);
+  if ((await starts()).includes(name))
+    throw new Error(`${name} started on a page that holds a board`);
+};
+
 /** A good build installs from the running one, and stays after a new start. */
 const installs = async (name: string, files: number) => {
   await ask(`/test/use/${name}`);
@@ -110,7 +159,7 @@ try {
   await installs("good", 1);
 
   await goesBack("code-error", true, "good");
-  await plays("code-error");
+  await playsWithBarClosed("code-error");
   await goesBack("missing-file", true, "good");
   await plays("missing-file");
   await goesBack("white-page", true, "good");
@@ -131,6 +180,7 @@ try {
   await plays("white-page");
   await goesBack("broken-checker", false, "good");
   await plays("broken-checker");
+  await goesBack("checker-fault", true, "good");
 
   // Killed during the first start of a bad build, before the phone goes back.
   await ask("/test/use/killed");
@@ -179,7 +229,18 @@ try {
     throw new Error("the slow phone went back");
   say(`slow: stays; first screen ${seconds} s after the start script`);
 
+  await loadsDuringAGame("waits");
+  await restart();
+  await until("waits runs", async () => (await lastStart()) === "waits");
+  if ((await filesSent()).length !== 1)
+    throw new Error("the build that waited was loaded again");
+  say("waits: not started on the study board, then started without a download");
+
+  await loadsDuringAGame("never-started");
   await installs("repair", 1);
+  const kept = (await stored()).map(nameOf);
+  if (kept.join() !== "repair") throw new Error(`stored: ${kept.join(" ")}`);
+  say("never-started: deleted; the phone keeps only the repair");
   await plays("repair");
   say("all right");
 } catch (error) {
