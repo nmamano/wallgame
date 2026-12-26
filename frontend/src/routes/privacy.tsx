@@ -85,6 +85,7 @@ Sign in, open your [profile page](/profile), and choose "Delete account". It wor
 
 - **What we delete:** your account and your login, your display name, your settings, your ratings, your puzzle and campaign progress, and your puzzle votes.
 - **What stays:** your past games, because they are also the games of your opponents. In them, your name becomes "Deleted player", and the account and the random browser id are removed.
+- **What we keep for a while:** an internal number and the date of the deletion, for 100 days, so that a restored backup cannot bring your account back. The id of your login goes 7 days after the login is deleted.
 - **Copies:** our backups lose your data within 90 days, and our server logs within about 2 months.
 - **Videos:** a video that we posted before November 2026 can show an in-game name. If it is yours, contact us.
 

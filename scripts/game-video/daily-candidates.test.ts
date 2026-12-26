@@ -107,6 +107,9 @@ describe("seat eligibility", () => {
   test("another signed-in member is in (2026-11-01); a non-official bot is refused", () => {
     expect(classifySeat(member)).toEqual({ ok: true, kind: "member" });
     expect(classifySeat(customBot).ok).toBe(false);
+    expect(
+      classifySeat(seat({ userId: null, displayName: "Deleted player" })),
+    ).toEqual({ ok: false, reason: "deleted account" });
   });
 
   test("a member seat is in, from either seat, against a bot or a human", () => {
