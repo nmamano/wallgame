@@ -1707,14 +1707,25 @@ const openGamePage = async (dpr) => {
     await fulfil(body);
   });
 
-  await page.goto(ORIGIN, { waitUntil: "domcontentloaded", timeout: 90000 });
+  /*
+    Once more after a timeout: the 4090 pauses this whole job while other work
+    has priority, and a load's clock runs on in the pause (2026-12-26: paused
+    for 8 minutes, then failed 4 s after it went on).
+  */
+  const open = async (url, waitUntil) => {
+    try {
+      await page.goto(url, { waitUntil, timeout: 90000 });
+    } catch (err) {
+      if (err.name !== "TimeoutError") throw err;
+      log(`${url} did not load in time, once more`);
+      await page.goto(url, { waitUntil, timeout: 90000 });
+    }
+  };
+  await open(ORIGIN, "domcontentloaded");
   await page.evaluate((theme) => {
     localStorage.setItem("wall-game-board-theme", JSON.stringify(theme));
   }, BOARD_THEME);
-  await page.goto(`${ORIGIN}/game/${GAME_ID}`, {
-    waitUntil: "networkidle",
-    timeout: 90000,
-  });
+  await open(`${ORIGIN}/game/${GAME_ID}`, "networkidle");
   await page.waitForTimeout(2500);
 
   const stored = await page.evaluate(() =>
