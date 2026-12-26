@@ -21,7 +21,10 @@ import { join } from "node:path";
 const MOBILE = import.meta.dirname;
 const SITE_CODE = '<script type="module"';
 
-/** Writes `folder`/build.json. Its id changes when any file of the build does. */
+/**
+ * Writes `folder`/build.json and returns the build's id, which changes when any
+ * file of the build does.
+ */
 export const writeBuildFile = (folder: string) => {
   const files = readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name !== "build.json")
@@ -33,11 +36,12 @@ export const writeBuildFile = (folder: string) => {
         .update(readFileSync(join(folder, name)))
         .digest("hex"),
     }));
-  const id = createHash("sha256").update(JSON.stringify(files)).digest("hex");
-  writeFileSync(
-    join(folder, "build.json"),
-    JSON.stringify({ id: id.slice(0, 16), files }),
-  );
+  const id = createHash("sha256")
+    .update(JSON.stringify(files))
+    .digest("hex")
+    .slice(0, 16);
+  writeFileSync(join(folder, "build.json"), JSON.stringify({ id, files }));
+  return id;
 };
 
 const buildApp = async () => {

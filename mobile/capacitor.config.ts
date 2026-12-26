@@ -14,6 +14,9 @@ const config: CapacitorConfig = {
       statsUrl: "",
       channelUrl: "",
       updateUrl: "",
+      // Our build ids are hashes. The plugin would read "0b8d..." as version 0
+      // and refuse that build, as it is below the app's version 1.0.
+      builtinMinimum: false,
       // How long a new build may take to report "ready" before the phone goes
       // back to the build before. A bad build costs one wait of this length; a
       // good build that goes back on a slow phone costs that person all online

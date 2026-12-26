@@ -37,7 +37,12 @@ const prepend = (folder: string, file: string, code: string) => {
 
 /** Each build, as its difference from a good one. */
 const BUILDS_BY_NAME: Record<string, (folder: string) => void> = {
-  good: (at) => prepend(at, homePage, "/* a new build */"),
+  // Its id starts with 0: read as a version, it is below the app's own (see
+  // builtinMinimum in capacitor.config.ts).
+  good: (at) => {
+    do prepend(at, homePage, "/* a new build */");
+    while (!/^0[a-f]/.test(writeBuildFile(at)));
+  },
   "code-error": (at) => prepend(at, siteCode, 'throw new Error("bad build");'),
   "missing-file": (at) => rmSync(join(at, homePage)),
   "white-page": (at) => writeFileSync(join(at, siteCode), ""),
