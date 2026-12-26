@@ -284,7 +284,12 @@ import {
   stepsAt,
   turnSeconds,
 } from "./turn.mjs";
-import { boardSteps, loadPictures, paintBoard } from "./turn-boards.mjs";
+import {
+  LABEL_CORNER,
+  boardSteps,
+  loadPictures,
+  paintBoard,
+} from "./turn-boards.mjs";
 import {
   allocateFrameRanges,
   captionShowsAt,
@@ -4041,6 +4046,10 @@ const TURN_LOOK = await (async () => {
           at: cellAt,
           cell: { x: GRID.cellX, y: GRID.cellX },
           pitch: { x: GRID.pitchX, y: GRID.pitchY },
+          label: {
+            x: LABEL_CORNER.x / clip.width,
+            y: LABEL_CORNER.y / clip.height,
+          },
           ...what,
         }),
       });

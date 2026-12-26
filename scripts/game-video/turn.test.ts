@@ -19,7 +19,7 @@ import {
   stepsAt,
   turnSeconds,
 } from "./turn.mjs";
-import { boardSteps } from "./turn-boards.mjs";
+import { LABEL_CORNER, boardSteps } from "./turn-boards.mjs";
 
 const close = (a: number[], b: number[]) =>
   a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 9));
@@ -295,8 +295,22 @@ describe("the clean board pictures", () => {
       at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
       cell: { x: 0.8, y: 0.8 },
       pitch: { x: 1, y: 1 },
+      label: { x: 0.02, y: 0.03 },
     });
-    expect(step).toMatchObject({ do: "cell", from: null, corners: 1 });
+    expect(step).toMatchObject({
+      do: "cell",
+      from: null,
+      corners: 1,
+      label: [0.02, 0.03],
+    });
+  });
+
+  test("the corner kept for a cell's label holds the tallest letter, and no small pawn", () => {
+    // Measured on the page (LABEL_CORNER): "f" is 12 px high with its margin,
+    // "g" 9 px wide, and a pair's pawns start 14.5 px from the edge.
+    expect(LABEL_CORNER.x).toBeGreaterThan(9);
+    expect(LABEL_CORNER.y).toBeGreaterThan(12);
+    expect(LABEL_CORNER.y).toBeLessThan(14.5);
   });
 
   test("a board's steps: its cells, its gaps from the start board, the arrow, then the pawns", () => {
@@ -313,6 +327,7 @@ describe("the clean board pictures", () => {
       at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
       cell: { x: 0.8, y: 0.8 },
       pitch: { x: 1, y: 1 },
+      label: { x: 0.02, y: 0.03 },
     });
     // The mouse stands on no cell that is painted, so it stays the page's.
     expect(steps.map((s) => s.do)).toEqual([

@@ -15,15 +15,25 @@
 const GAP_WIDTH = 0.5;
 
 /**
+ * The corner of a cell that holds its label ("f", "6"), in the page's CSS
+ * pixels: the label has one size on every board. Measured on 41 captures
+ * (2026-12-26): a letter takes 9.0 x 12.0 of it, and the small pawns of a
+ * shared 48 px cell start 14.5 from its top and bottom.
+ */
+export const LABEL_CORNER = { x: 10, y: 13 };
+
+/**
  * The drawing steps of one board's picture, in shares of the picture.
  * `at` places a cell's middle, `cell` is a cell's size, `pitch` the way to
- * the next one. `pawns`: [{ cell, src, x, y, w, h }] what stands on `cells`.
+ * the next one, `label` the corner that holds a label (LABEL_CORNER).
+ * `pawns`: [{ cell, src, x, y, w, h }] what stands on `cells`.
  * @param {{
  *   clean: ReturnType<typeof import("./turn.mjs").cleanPlan>,
  *   cells: number[][], gaps: number[][][], arrows: string[],
  *   pawns: { cell: number[], src: string, x: number, y: number, w: number, h: number }[],
  *   at: (cell: number[]) => { x: number, y: number },
  *   cell: { x: number, y: number }, pitch: { x: number, y: number },
+ *   label: { x: number, y: number },
  * }} board
  */
 export const boardSteps = ({
@@ -35,6 +45,7 @@ export const boardSteps = ({
   at,
   cell,
   pitch,
+  label,
 }) => {
   const box = (p, w, h) => [p.x - w / 2, p.y - h / 2, w, h];
   const on = new Set(cells.map((c) => c.join()));
@@ -43,6 +54,7 @@ export const boardSteps = ({
       do: "cell",
       from: clean.from(c),
       corners: clean.corners(c) ?? 0,
+      label: [label.x, label.y],
       box: box(at(c), cell.x, cell.y),
     })),
     ...gaps.map(([a, b]) => {
@@ -134,7 +146,7 @@ export const paintBoard = async ({ board, steps }) => {
     ).data;
     g.fillStyle = `rgb(${probe[0]},${probe[1]},${probe[2]})`;
     const pad = 2;
-    const [cw, ch] = [Math.round(w * 0.2), Math.round(h * 0.22)];
+    const [cw, ch] = [Math.round(s.label[0] * W), Math.round(s.label[1] * H)];
     g.fillRect(x0 + pad, y0 + pad, x1 - x0 - 2 * pad, y1 - y0 - 2 * pad);
     // The cell's edge is the page's, but for the arrow in its middle: each
     // side is one pixel of it, from beside the corner, drawn along the side.
