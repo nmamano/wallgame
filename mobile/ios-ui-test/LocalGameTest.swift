@@ -2,8 +2,16 @@ import XCTest
 
 /// One whole two-player game in the installed app, by touch, from the home
 /// page to the winner: the same steps as test/local-game.ts, which says why.
-final class LocalGameTest: XCTestCase {
-  private let app = XCUIApplication(bundleIdentifier: "io.wallgame.app")
+final class LocalGameTest: AppTest {
+  func testLocalGame() {
+    app.launch()
+    playLocalGame(screenshots: true)
+  }
+}
+
+/// The app and its page, for both tests.
+class AppTest: XCTestCase {
+  let app = XCUIApplication(bundleIdentifier: "io.wallgame.app")
   private let player1Cat = ["a8", "b7", "c6", "d5", "e4", "f3", "g2", "h1"]
   private let player2Cat = ["h8", "h6", "h8", "h6", "h8", "h6", "h8"]
 
@@ -11,8 +19,10 @@ final class LocalGameTest: XCTestCase {
     continueAfterFailure = false
   }
 
-  func testLocalGame() {
-    app.launch()
+  func playLocalGame(screenshots: Bool) {
+    func screenshot(_ name: String) {
+      if screenshots { self.screenshot(name) }
+    }
     XCTAssertTrue(app.webViews.staticTexts["Play vs AI"].waitForExistence(timeout: 90))
     waitUntilStill(text("Find Others"))
     screenshot("1-home")
@@ -38,7 +48,7 @@ final class LocalGameTest: XCTestCase {
     screenshot("4-end")
   }
 
-  private func text(_ text: String) -> XCUIElement {
+  func text(_ text: String) -> XCUIElement {
     app.webViews.descendants(matching: .any)[text].firstMatch
   }
 
@@ -83,7 +93,7 @@ final class LocalGameTest: XCTestCase {
     origin.withOffset(CGVector(dx: x - from.x, dy: y - from.y)).tap()
   }
 
-  private func screenshot(_ name: String) {
+  func screenshot(_ name: String) {
     let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     attachment.name = "ios-\(name)"
     attachment.lifetime = .keepAlways

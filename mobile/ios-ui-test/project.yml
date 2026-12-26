@@ -8,9 +8,13 @@ targets:
   LocalGame:
     type: bundle.ui-testing
     platform: iOS
-    sources: [LocalGameTest.swift]
+    sources: [LocalGameTest.swift, UpdatesTest.swift]
+    info:
+      path: Info.plist
+      properties:
+        # The update test asks its server on this computer, without https.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
     settings:
-      GENERATE_INFOPLIST_FILE: YES
       PRODUCT_BUNDLE_IDENTIFIER: io.wallgame.app.uitest
       SWIFT_VERSION: "5.0"
 schemes:

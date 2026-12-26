@@ -1,0 +1,29 @@
+import type { CapacitorConfig } from "@capacitor/cli";
+
+const config: CapacitorConfig = {
+  appId: "io.wallgame.app",
+  appName: "Wall Game",
+  // The site's files with the app's start script: mobile/build-app.ts.
+  webDir: "dist",
+  backgroundColor: "#030819",
+  plugins: {
+    CapacitorUpdater: {
+      // web/app-start.ts checks, loads and changes builds, not the plugin.
+      autoUpdate: "off",
+      // By default the plugin reports each phone to its maker's server.
+      statsUrl: "",
+      channelUrl: "",
+      updateUrl: "",
+      // How long a new build may take to report "ready" before the phone goes
+      // back to the build before. A bad build costs one wait of this length; a
+      // good build that goes back on a slow phone costs that person all online
+      // play. So the limit is far above a slow start and not close to it: the
+      // start with the processor slowed down 20 times took ___ s in the test
+      // (mobile/test/updates.ts, 2026-12-25).
+      appReadyTimeout: 60_000,
+      // Only the test's own server has no https.
+      httpsOnly: !process.env.APP_TEST_SERVER,
+    },
+  },
+};
+export default config;

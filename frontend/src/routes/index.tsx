@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { OfficialBotCards } from "@/components/bot-cards";
@@ -32,6 +33,13 @@ function Index() {
     settings,
     !userPending && !settings.isLoadingSettings,
   );
+
+  // The phone app starts here, and its start script trusts a new build only
+  // when it finds this mark (mobile/web/app-start.ts). It must come from this
+  // page's own code: the router hides a page file that is missing.
+  useEffect(() => {
+    document.documentElement.dataset.firstScreen = "drawn";
+  }, []);
 
   return (
     <div className="bg-background">

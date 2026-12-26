@@ -22,6 +22,9 @@ export default tseslint.config(
       "dist",
       "node_modules",
       "ignore",
+      // Made by the phone apps' tools, with copies of the built site.
+      "mobile/{android,ios,dist,test-builds}/**",
+      "mobile/capacitor.config.ts",
       "frontend/src/components/unused-components/**",
       "frontend/src/components/ui/**",
       "**/.tanstack/tmp/**",
@@ -123,7 +126,13 @@ export default tseslint.config(
       ...tseslint.configs.recommendedTypeChecked,
       ...tseslint.configs.stylisticTypeChecked,
     ],
-    files: ["scripts/**/*.{ts,mts}", "mobile/test/**/*.ts"],
+    files: [
+      "scripts/**/*.{ts,mts}",
+      // Not mobile/capacitor.config.ts: its types are in mobile/node_modules,
+      // which this check does not install.
+      "mobile/build-app.ts",
+      "mobile/{test,web}/**/*.ts",
+    ],
     languageOptions: {
       // "latest", not 2020: several harnesses use top-level await, which the
       // 2020 parser rejects outright as a syntax error.

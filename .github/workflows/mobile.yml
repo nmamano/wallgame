@@ -20,10 +20,14 @@ concurrency:
   group: mobile-${{ github.ref }}
   cancel-in-progress: true
 
+# The app under test takes its updates from mobile/test/update-server.ts.
+env:
+  APP_TEST_SERVER: http://localhost:4174
+
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -52,7 +56,7 @@ jobs:
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
-          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -tcpdump "$PWD/net.pcap" > emulator.log 2>&1 &
           emulator=$!
           for _ in $(seq 1 120); do
             kill -0 "$emulator" 2>/dev/null || { cat emulator.log; exit 1; }
@@ -66,6 +70,19 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" install mobile/android/app/build/outputs/apk/debug/app-debug.apk
           mkdir -p screenshots
           node mobile/test/android.ts screenshots
+      - name: Updates, good and bad
+        run: |
+          bun mobile/test/make-builds.ts
+          bun mobile/test/update-server.ts 4174 > update-server.log &
+          "$ANDROID_HOME/platform-tools/adb" reverse tcp:4174 tcp:4174
+          sleep 2
+          node mobile/test/updates.ts screenshots
+      - name: The app asks for no address but ours
+        run: |
+          "$ANDROID_HOME/platform-tools/adb" emu kill
+          sleep 5
+          sudo apt-get install -y tcpdump > /dev/null
+          sh mobile/test/names-asked.sh net.pcap
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -73,12 +90,13 @@ jobs:
           path: |
             screenshots
             emulator.log
+            update-server.log
 
   ios:
     # Intel: on 2026-12-25 GitHub twice had no Apple-chip Mac for us and gave the
     # job up after 15 minutes. Both kinds are free.
     runs-on: macos-26-intel
-    timeout-minutes: 50
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -98,6 +116,12 @@ jobs:
           curl -sSfL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
           unzip -q xcodegen.zip
+          # The update test's server on this computer has no https.
+          plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' \
+            build-ios/Build/Products/Debug-iphonesimulator/App.app/Info.plist
+          bun mobile/test/make-builds.ts
+          bun mobile/test/update-server.ts 4174 > update-server.log &
+          sudo tcpdump -i any -w net.pcap port 53 2> /dev/null &
           xcodegen/bin/xcodegen --spec mobile/ios-ui-test/project.yml
           phone=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
@@ -105,6 +129,10 @@ jobs:
           xcrun simctl install "$phone" build-ios/Build/Products/Debug-iphonesimulator/App.app
           xcodebuild test -project mobile/ios-ui-test/LocalGame.xcodeproj -scheme LocalGame \
             -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO
+          sudo pkill tcpdump
+          sleep 2
+          sudo chmod a+r net.pcap
+          sh mobile/test/names-asked.sh net.pcap
       - name: Take the screenshots out of the test result
         if: always()
         run: |
@@ -119,4 +147,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios
-          path: screenshots
+          path: |
+            screenshots
+            update-server.log

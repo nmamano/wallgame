@@ -16,5 +16,10 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.harness.tsbuildinfo",
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["scripts/browser-harness/**/*.ts", "mobile/test/**/*.ts"]
+  "include": [
+    "scripts/browser-harness/**/*.ts",
+    "mobile/build-app.ts",
+    "mobile/test/**/*.ts",
+    "mobile/web/**/*.ts"
+  ]
 }

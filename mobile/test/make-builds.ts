@@ -1,0 +1,61 @@
+/**
+ * Makes the builds of the updater's proof (updates.ts) from mobile/dist, each in
+ * its own folder of mobile/test-builds:
+ *
+ *   bun mobile/test/make-builds.ts
+ */
+import {
+  cpSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { writeBuildFile } from "../build-app.ts";
+
+const DIST = join(import.meta.dirname, "../dist");
+const BUILDS = join(import.meta.dirname, "../test-builds");
+
+const siteCode =
+  /<script type="module" crossorigin src="\/(assets\/[^"]+)"/.exec(
+    readFileSync(join(DIST, "index.html"), "utf8"),
+  )?.[1];
+if (!siteCode) throw new Error("index.html names no script of the site");
+const homePage = readdirSync(join(DIST, "assets"))
+  .map((name) => `assets/${name}`)
+  .find((name) => {
+    const code = name.endsWith(".js") && readFileSync(join(DIST, name), "utf8");
+    return code && name !== siteCode && code.includes("Find Others");
+  });
+if (!homePage) throw new Error("no page file of the home page");
+
+const prepend = (folder: string, file: string, code: string) => {
+  const path = join(folder, file);
+  writeFileSync(path, code + readFileSync(path, "utf8"));
+};
+
+/** Each build, as its difference from a good one. */
+const BUILDS_BY_NAME: Record<string, (folder: string) => void> = {
+  good: (at) => prepend(at, homePage, "/* a new build */"),
+  "code-error": (at) => prepend(at, siteCode, 'throw new Error("bad build");'),
+  "missing-file": (at) => rmSync(join(at, homePage)),
+  "white-page": (at) => writeFileSync(join(at, siteCode), ""),
+  "broken-checker": (at) =>
+    prepend(at, "app-start.js", 'throw new Error("bad checker");'),
+  killed: (at) => prepend(at, siteCode, 'throw new Error("killed build");'),
+  "wrong-hash": (at) => prepend(at, homePage, "/* sent */"),
+  slow: (at) => prepend(at, homePage, "/* for the slow phone */"),
+  repair: (at) => prepend(at, homePage, "/* the repair */"),
+};
+
+rmSync(BUILDS, { recursive: true, force: true });
+for (const [name, change] of Object.entries(BUILDS_BY_NAME)) {
+  const folder = join(BUILDS, name);
+  cpSync(DIST, folder, { recursive: true });
+  change(folder);
+  writeBuildFile(folder);
+  // The server then sends other bytes than build.json says.
+  if (name === "wrong-hash") prepend(folder, homePage, "/* changed */");
+}
+console.log(`the home page is ${homePage}, the site's code is ${siteCode}`);
