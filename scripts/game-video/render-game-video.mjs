@@ -7209,7 +7209,8 @@ const renderStyle = async (styleName) => {
           gain: SITE_VOLUMES.pawn * MOVE_GAIN,
         },
         "tick",
-        { at: from + (k / steps) * walkDrawSeconds(points) },
+        // A catch leaves its hunter a walk of no steps.
+        { at: from + (k / Math.max(steps, 1)) * walkDrawSeconds(points) },
       );
     }
   };
