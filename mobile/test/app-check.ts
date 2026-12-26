@@ -80,6 +80,7 @@ const openApp = async (browser: Browser, server: Server) => {
   page.setDefaultTimeout(STEP_MS);
   const faults: string[] = [];
   const songs = { count: 0 };
+  const sockets: string[] = [];
   page.on("pageerror", (error) => faults.push(String(error)));
   await page.addInitScript(phone, { id: own.id });
   await page.route("**/*", async (route) => {
@@ -131,6 +132,7 @@ const openApp = async (browser: Browser, server: Server) => {
   await page.routeWebSocket(/.*/, async (socket) => {
     if (!socket.url().includes(`build=${own.id}`))
       faults.push(`${socket.url()} does not name the build`);
+    sockets.push(new URL(socket.url()).pathname);
     if (server.isNew) await socket.close({ code: UPDATE_NEEDED_CLOSE_CODE });
   });
 
@@ -141,6 +143,7 @@ const openApp = async (browser: Browser, server: Server) => {
   return {
     page,
     songs,
+    sockets,
     /** Waits for the call. A fault of the page in that time is a bad build. */
     called: async (method: string) => {
       const end = Date.now() + STEP_MS;
@@ -179,6 +182,13 @@ type App = Awaited<ReturnType<typeof openApp>>;
 const board = (page: Page) =>
   page.locator("[data-board-coordinate], [data-cell], [role=grid]").first();
 const waiting = (page: Page) => page.getByText("Getting the new version...");
+/** The page works by now, so a bar that does not come is the build's fault. */
+const mustShowBar = (page: Page) =>
+  waiting(page)
+    .waitFor()
+    .catch(() => {
+      throw new BadBuild("the player does not see that an update comes");
+    });
 
 /** Opens a page with a board in use; the server's new build is not known yet. */
 const holds = (open: (page: Page) => Promise<unknown>, hasPuzzles = false) => {
@@ -201,17 +211,22 @@ const holds = (open: (page: Page) => Promise<unknown>, hasPuzzles = false) => {
   };
 };
 
+/** Longer than the lobby waits before it connects again (2 s). */
+const RECONNECT_MS = 3000;
+
 /** Opens a page that the server refuses. It must restart by itself. */
-const isRefused = (path: string) => ({
+const isRefused = (path: string, socket?: string) => ({
   server: { isNew: true, hasPuzzles: false, answers: Promise.resolve() },
   run: async (app: App) => {
     await app.page.goto(APP + path);
     await app.called("set");
     // Such a page would wait for its restart for ever, without the bar.
-    await app.page.waitForTimeout(WATCH_MS);
+    await mustShowBar(app.page);
+    await app.page.waitForTimeout(RECONNECT_MS);
+    if (app.sockets.join() !== (socket ?? ""))
+      throw new BadBuild(`sockets after the refusal: ${app.sockets.join()}`);
     if (await app.page.locator("html[data-app-hold]").count())
       throw new BadBuild("a refused page says that it holds a game");
-    await waiting(app.page).waitFor();
     // The page of a refused game has an empty board.
     if (await app.page.getByAltText("pawn").count())
       throw new BadBuild("a refused game became a local game");
@@ -255,7 +270,11 @@ const CASES: Record<
   "the study board": holds(boardAt("/study-board")),
   "an invite to a game": isRefused("/game/abc"),
   "a link to a puzzle": isRefused("/puzzles/3"),
-  "the live games, which have only a socket": isRefused("/live-games"),
+  "the live games, which have only a socket": isRefused(
+    "/live-games",
+    "/ws/live-games",
+  ),
+  "the page to find others, with the lobby": isRefused("/play", "/ws/lobby"),
   "Play on a puzzle": {
     server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
     run: async (app, server) => {
@@ -264,7 +283,7 @@ const CASES: Record<
       await play.waitFor();
       server.isNew = true;
       await play.click();
-      await waiting(app.page).waitFor();
+      await mustShowBar(app.page);
       await app.called("set");
     },
   },

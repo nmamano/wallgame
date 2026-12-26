@@ -172,6 +172,7 @@ const isOlder = (version: string, other: string) => {
   return false;
 };
 
+/** Empty when the updater did not tell it. */
 let appVersion = "";
 let lastLook = -Infinity;
 
@@ -191,14 +192,17 @@ const look = async () => {
     app: appVersion,
     ...(failed && { failed }),
   });
-  const answer = await outside(
-    Promise.race([
-      fetch(`${SERVER}/app/build.json?${question}`, { cache: "no-store" }),
-      sleep(NO_ANSWER_MS).then(() => Promise.reject(new Error("no answer"))),
-    ]),
+  // One limit for the whole answer: it can start and then never end.
+  const noAnswer = sleep(NO_ANSWER_MS).then(() =>
+    Promise.reject(new Error("no answer")),
+  );
+  const inTime = <T>(work: Promise<T>) =>
+    outside(Promise.race([work, noAnswer]));
+  const answer = await inTime(
+    fetch(`${SERVER}/app/build.json?${question}`, { cache: "no-store" }),
   );
   if (!answer.ok) throw new NotNow(`build.json: status ${answer.status}`);
-  const build = await outside(
+  const build = await inTime(
     answer.json() as Promise<Partial<AppBuild> | null>,
   );
   if (!build?.id || !build.files || !build.apps)
@@ -212,7 +216,7 @@ const look = async () => {
     isOwn: id === OWN_BUILD,
     failedBefore: id === onTrial,
     /** Where to get a newer app, when this one is too old for the build. */
-    store: isOlder(appVersion, oldest) ? store : undefined,
+    store: appVersion && isOlder(appVersion, oldest) ? store : undefined,
   };
 };
 type Look = Awaited<ReturnType<typeof look>>;
@@ -369,7 +373,7 @@ const start = () => {
     localStorage.removeItem(RETURN_TO);
     // Capacitor can send the answer to a page's first call to the page before it
     // (ionic-team/capacitor#8616). So nobody waits for the first one.
-    void updater("current", {});
+    updater("current", {}).catch(() => undefined);
     appVersion = (await updater("current", {})).native;
     // The note is lost if the person closes the app at once in the bad build.
     const failed = await updater("getFailedUpdate", {});
