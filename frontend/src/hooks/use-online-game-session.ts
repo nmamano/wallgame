@@ -4,6 +4,7 @@ import {
   joinGameSession,
   type JoinGameSessionResult,
 } from "@/lib/api";
+import { UpdateNeededError } from "@/lib/app-update";
 import {
   getGameHandshake,
   saveGameHandshake,
@@ -42,6 +43,8 @@ export function useOnlineGameSession({
   const [isMultiplayerMatch, setIsMultiplayerMatch] = useState(false);
   const [isResolvingAccess, setIsResolvingAccess] = useState(false);
   const [isClaimingSeat, setIsClaimingSeat] = useState(false);
+  /** The server refused the phone app's build, and said nothing of the game. */
+  const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
   const [access, setAccess] = useState<ResolveGameAccessResponse | null>(null);
   const [resolveTick, setResolveTick] = useState(0);
 
@@ -153,6 +156,7 @@ export function useOnlineGameSession({
         if (cancelled) return;
 
         setAccess(response);
+        setIsUpdateNeeded(false);
         debugMatch?.("Resolved game access result", {
           id: gameId,
           kind: response.kind,
@@ -246,6 +250,7 @@ export function useOnlineGameSession({
               : { message: "unknown error" },
         });
         setAccess(null);
+        setIsUpdateNeeded(error instanceof UpdateNeededError);
         setIsMultiplayerMatch(false);
         setMatchError(
           error instanceof Error
@@ -360,6 +365,7 @@ export function useOnlineGameSession({
     matchShareUrl,
     isMultiplayerMatch,
     isResolvingAccess,
+    isUpdateNeeded,
     isClaimingSeat,
     matchError,
     setMatchError,

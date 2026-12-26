@@ -1,0 +1,323 @@
+/**
+ * Does the app start with these web files, and does it restart at the right
+ * moment? In headless Chrome, with a stand-in for the phone's updater and made-up
+ * server answers. The deploy runs it before each release, as the server gives
+ * its files to every phone (info/mobile-apps.md, part 2):
+ *
+ *   bun mobile/test/app-check.ts [folder for screenshots]
+ *
+ * It reads mobile/dist. Its exit code: 0 good; 1 the build is bad; 3 no verdict,
+ * so run it again. A step that takes too long is no verdict: this computer may be
+ * busy. If it gives none again and again, look at the screenshots.
+ *
+ * It knows only Chrome. Real phones: updates.ts and ios-ui-test.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import {
+  UPDATE_NEEDED,
+  UPDATE_NEEDED_CLOSE_CODE,
+  UPDATE_NEEDED_EVENT,
+  type AppBuild,
+} from "../../shared/contracts/app-build.ts";
+import { madeUpAnswer } from "./made-up-api.ts";
+
+const DIST = join(import.meta.dirname, "../dist");
+const pictures = process.argv[2];
+const own = JSON.parse(
+  readFileSync(join(DIST, "build.json"), "utf8"),
+) as AppBuild;
+/** The page of an Android app. */
+const APP = "https://localhost";
+const SERVER = "https://wallgame.io";
+const STEP_MS = 30_000;
+/** How long a wrong restart gets to show itself. */
+const WATCH_MS = 1500;
+
+class BadBuild extends Error {}
+
+/** The updater of the phone. It notes its calls and changes nothing. */
+const phone = (running: { id: string }) => {
+  const calls: string[] = [];
+  const answers: Record<string, unknown> = {
+    current: {
+      bundle: { id: "running", version: running.id, status: "success" },
+      native: "1.0",
+    },
+    getFailedUpdate: null,
+    list: { bundles: [] },
+    download: { id: "loaded" },
+  };
+  Object.assign(window, {
+    updaterCalls: calls,
+    Capacitor: {
+      getPlatform: () => "android",
+      nativePromise: (_: string, method: string) => {
+        calls.push(method);
+        return Promise.resolve(answers[method]);
+      },
+    },
+  });
+};
+
+interface Server {
+  /** After a deploy the server has another build and refuses this one. */
+  isNew: boolean;
+  /** Before that: it has the puzzles, or there is no server. */
+  hasPuzzles: boolean;
+  /** build.json gives its answer only when the test says so. */
+  answers: Promise<void>;
+}
+
+const openApp = async (browser: Browser, server: Server) => {
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 780 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(STEP_MS);
+  const faults: string[] = [];
+  const songs = { count: 0 };
+  page.on("pageerror", (error) => faults.push(String(error)));
+  await page.addInitScript(phone, { id: own.id });
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    const name = decodeURIComponent(url.pathname.slice(1));
+    if (url.origin === APP) {
+      if (name.startsWith("audio/songs/")) songs.count += 1;
+      const isPage = !/\.\w+$/.test(name);
+      const file = own.files.find(
+        (one) => one.name === (isPage ? "index.html" : name),
+      );
+      if (!file) {
+        if (/^assets\/|^app-start/.test(name))
+          faults.push(`a missing file: ${name}`);
+        return route.fulfill({ status: 404, body: "" });
+      }
+      return route.fulfill({ path: join(DIST, file.name) });
+    }
+    if (url.origin !== SERVER) {
+      faults.push(`a request to ${url.origin}`);
+      return route.abort();
+    }
+    const json = (status: number, body: unknown) =>
+      route.fulfill({
+        status,
+        headers: {
+          "access-control-allow-origin": APP,
+          "access-control-allow-headers": "*",
+        },
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
+    if (name === "app/build.json") {
+      await server.answers;
+      return json(200, server.isNew ? { ...own, id: "new" } : own);
+    }
+    if (route.request().method() === "OPTIONS") return json(204, "");
+    if (name === "api/me") return json(200, madeUpAnswer("/api/me"));
+    if (route.request().headers()["x-app-build"] !== own.id)
+      faults.push(`/${name} was asked without the build's id`);
+    if (server.isNew)
+      return json(409, {
+        code: UPDATE_NEEDED,
+        error: "This needs the new version of the app.",
+      });
+    const answer = server.hasPuzzles && madeUpAnswer(`/${name}`);
+    return answer ? json(200, answer) : json(503, {});
+  });
+  await page.routeWebSocket(/.*/, async (socket) => {
+    if (!socket.url().includes(`build=${own.id}`))
+      faults.push(`${socket.url()} does not name the build`);
+    if (server.isNew) await socket.close({ code: UPDATE_NEEDED_CLOSE_CODE });
+  });
+
+  const calls = () =>
+    page.evaluate(
+      () => (window as unknown as { updaterCalls: string[] }).updaterCalls,
+    );
+  return {
+    page,
+    songs,
+    /** Waits for the call. A fault of the page in that time is a bad build. */
+    called: async (method: string) => {
+      const end = Date.now() + STEP_MS;
+      while (!(await calls()).includes(method)) {
+        if (faults.length > 0) throw new BadBuild(faults.join("; "));
+        if (Date.now() > end) throw new Error(`no call of ${method}`);
+        await page.waitForTimeout(100);
+      }
+    },
+    mustNotCall: async (method: string) => {
+      await page.waitForTimeout(WATCH_MS);
+      if ((await calls()).includes(method))
+        throw new BadBuild(`${method} was called`);
+    },
+    /** What a refused request sends, while the board needs no server. */
+    refuse: () =>
+      page.evaluate(
+        (type) =>
+          window.dispatchEvent(
+            new CustomEvent(type, { detail: { wanted: true } }),
+          ),
+        UPDATE_NEEDED_EVENT,
+      ),
+    picture: async (name: string) => {
+      if (pictures)
+        await page.screenshot({ path: join(pictures, `${name}.png`) });
+    },
+    check: () => {
+      if (faults.length > 0) throw new BadBuild(faults.join("; "));
+    },
+    close: () => context.close(),
+  };
+};
+type App = Awaited<ReturnType<typeof openApp>>;
+
+const board = (page: Page) =>
+  page.locator("[data-board-coordinate], [data-cell], [role=grid]").first();
+const waiting = (page: Page) => page.getByText("Getting the new version...");
+
+/** Opens a page with a board in use; the server's new build is not known yet. */
+const holds = (open: (page: Page) => Promise<unknown>, hasPuzzles = false) => {
+  const answers = Promise.withResolvers<void>();
+  return {
+    server: { isNew: false, hasPuzzles, answers: answers.promise },
+    run: async (app: App, server: Server) => {
+      await open(app.page);
+      server.isNew = true;
+      answers.resolve();
+      await app.refuse();
+      await app.called("download");
+      await app.mustNotCall("set");
+      if (await waiting(app.page).isVisible())
+        throw new BadBuild("the bar covers a board in use");
+      // The router listens to this: the player goes to another page of the app.
+      await app.page.evaluate(() => history.pushState({}, "", "/about"));
+      await app.called("set");
+    },
+  };
+};
+
+/** Opens a page that the server refuses. It must restart by itself. */
+const isRefused = (path: string) => ({
+  server: { isNew: true, hasPuzzles: false, answers: Promise.resolve() },
+  run: async (app: App) => {
+    await app.page.goto(APP + path);
+    await app.called("set");
+    // Such a page would wait for its restart for ever, without the bar.
+    await app.page.waitForTimeout(WATCH_MS);
+    if (await app.page.locator("html[data-app-hold]").count())
+      throw new BadBuild("a refused page says that it holds a game");
+    await waiting(app.page).waitFor();
+    if (await app.page.getByText("start a local game").isVisible())
+      throw new BadBuild("a refused game became a local game");
+    const note = await app.page.evaluate(() =>
+      localStorage.getItem("wall-game-app-return-to"),
+    );
+    if (!note?.includes(`"page":"${path}"`))
+      throw new BadBuild(`the page to return to is ${note}`);
+  },
+});
+
+const boardAt = (path: string) => async (page: Page) => {
+  await page.goto(APP + path);
+  await board(page).waitFor();
+};
+
+const CASES: Record<
+  string,
+  { server: Server; run: (app: App, server: Server) => Promise<void> }
+> = {
+  "the app starts and says ready": {
+    server: { isNew: false, hasPuzzles: false, answers: Promise.resolve() },
+    run: async (app) => {
+      await app.page.goto(`${APP}/`);
+      await app.called("notifyAppReady");
+      await app.mustNotCall("download");
+    },
+  },
+  "a local game": holds(async (page) => {
+    await page.goto(`${APP}/`);
+    await page.getByText("Find Others").click();
+    await page.getByText("Play Locally").click();
+    await page.getByText("Start game").click();
+    await board(page).waitFor();
+  }),
+  "the authored line of a puzzle": holds(
+    boardAt("/puzzles/1?play=authored"),
+    true,
+  ),
+  "a campaign level": holds(boardAt("/solo-campaign/1")),
+  "the study board": holds(boardAt("/study-board")),
+  "an invite to a game": isRefused("/game/abc"),
+  "a link to a puzzle": isRefused("/puzzles/3"),
+  "the live games, which have only a socket": isRefused("/live-games"),
+  "Play on a puzzle": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app, server) => {
+      await app.page.goto(`${APP}/puzzles/1`);
+      const play = app.page.getByRole("button", { name: "Play", exact: true });
+      await play.waitFor();
+      server.isNew = true;
+      await play.click();
+      await waiting(app.page).waitFor();
+      await app.called("set");
+    },
+  },
+};
+
+const runCase = async (browser: Browser, name: string) => {
+  const { server, run } = CASES[name];
+  const app = await openApp(browser, server);
+  try {
+    await run(app, server);
+    app.check();
+    if (name === "a local game" && app.songs.count > 8)
+      throw new BadBuild(`${app.songs.count} requests for songs`);
+    await app.picture(name);
+    return { name, verdict: "good" };
+  } catch (error) {
+    await app.picture(`${name} FAILED`).catch(() => undefined);
+    // Any other error is the check's own, or a time-out.
+    let verdict = error instanceof BadBuild ? "bad" : "no verdict";
+    let reason = String(error);
+    // A page with a fault is bad, also when the fault showed as a time-out.
+    try {
+      app.check();
+    } catch (fault) {
+      [verdict, reason] = ["bad", String(fault)];
+    }
+    return { name, verdict, reason };
+  } finally {
+    await app.close();
+  }
+};
+
+const main = async () => {
+  const browser = await chromium
+    .launch({ channel: "chrome" })
+    .catch((error: unknown) => {
+      console.log(`NO VERDICT: Chrome did not start: ${String(error)}`);
+      process.exit(3);
+    });
+  const results = await Promise.all(
+    Object.keys(CASES).map((name) => runCase(browser, name)),
+  );
+  await browser.close();
+  for (const { name, verdict, reason } of results)
+    console.log(`${verdict}: ${name}${reason ? `: ${reason}` : ""}`);
+  const verdicts = results.map(({ verdict }) => verdict);
+  if (verdicts.includes("bad")) {
+    console.log(`BAD BUILD ${own.id}`);
+    process.exit(1);
+  }
+  if (verdicts.includes("no verdict")) {
+    console.log("NO VERDICT: a step took too long. Run it again.");
+    process.exit(3);
+  }
+  console.log(`GOOD ${own.id}`);
+};
+await main();

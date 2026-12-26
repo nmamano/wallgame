@@ -12,6 +12,11 @@ import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { logger } from "hono/logger";
 import { bodyLimit } from "hono/body-limit";
+import {
+  registerAppBuildRoutes,
+  requireAppBuild,
+  type AppBundle,
+} from "./app-build";
 import { appCors } from "./app-origins";
 import { printRequestLine } from "./log-line";
 import { puzzlesRoute } from "./routes/puzzles";
@@ -64,14 +69,20 @@ const OLD_STICKER =
 /**
  * `htmlShell` is absent in tests and in vite-backed development, where this
  * process never serves HTML. File I/O to obtain it stays in the caller.
+ * `appBundle` is the same for the phone app's files: without it, the app's build
+ * is not checked.
  */
-export function createApp({ htmlShell }: { htmlShell?: HtmlShell } = {}) {
+export function createApp({
+  htmlShell,
+  appBundle,
+}: { htmlShell?: HtmlShell; appBundle?: AppBundle } = {}) {
   const app = new Hono();
   app.use(logger(printRequestLine));
 
   // Ahead of whatever can refuse a request, so that the phone app can read the
   // refusal too.
   app.use("/api/*", appCors);
+  app.use("/app/*", appCors);
 
   // Every body is a small JSON object. The largest real one is a game to
   // create with all 760 wall slots of a 20x20 board filled, about 32 KB
@@ -82,6 +93,12 @@ export function createApp({ htmlShell }: { htmlShell?: HtmlShell } = {}) {
   // the logger, which claims nothing, so a 301 is still logged like any other
   // request.
   registerCanonicalHostRedirect(app);
+
+  // Ahead of every route that asks who the player is.
+  if (appBundle) {
+    app.use("/api/*", requireAppBuild(appBundle));
+    app.use("/ws/*", requireAppBuild(appBundle));
+  }
 
   // Every HTML response carries the page policy (task 3c8fd31c): the shell
   // and the static index.html alike. Without a shell this process serves no
@@ -119,6 +136,8 @@ export function createApp({ htmlShell }: { htmlShell?: HtmlShell } = {}) {
   // Must precede the catch-alls at the bottom, which would otherwise answer
   // both of these with the SPA shell and a 200.
   registerSeoRoutes(app);
+
+  registerAppBuildRoutes(app, appBundle);
 
   const apiRoutes = app
     .basePath("/api")
