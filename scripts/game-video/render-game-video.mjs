@@ -11048,7 +11048,8 @@ const renderStyle = async (styleName) => {
       ...lastTurn,
       ...planTurn({
         steps: TURN_STEPS[lastTurn.ply].length,
-        walls: lastTurn.walls.length,
+        // Not lastTurn.walls: it is empty when a hand brings them.
+        walls: wallsOf(lastTurn.ply).length,
         landed: lastTurn.landed,
         room: lastTurn.landed - lastTurn.start,
       }),
