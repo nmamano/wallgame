@@ -52,6 +52,7 @@ import type {
   VariantParameters,
 } from "../../../shared/contracts/settings";
 import type { MeResponse } from "../../../shared/contracts/user";
+import type { DeleteAccountResponse } from "../../../shared/contracts/account";
 
 import { apiErrorFrom } from "@/lib/api-error";
 import { browserSendEvent } from "@/lib/analytics";
@@ -98,6 +99,9 @@ async function getCurrentUser() {
   const data = await handleResponse<MeResponse>(api.me.$get());
   return data;
 }
+
+export const deleteAccount = () =>
+  handleResponse<DeleteAccountResponse>(api.account.delete.$post());
 
 // Shared query key constant to prevent coupling issues
 export const SETTINGS_QUERY_KEY = ["settings"] as const;

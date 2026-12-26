@@ -568,7 +568,7 @@ export const pastGamesActivityQuerySchema = pastGamesFilterSchema.extend({
     .refine(isValidTimeZone, "Unknown time zone"),
 });
 
-export type PastGamePlayerKind = "guest" | "bot" | "member";
+export type PastGamePlayerKind = "guest" | "bot" | "member" | "deleted";
 
 export interface PastGamePlayerSummary {
   playerOrder: PlayerId;

@@ -9,6 +9,7 @@ describe("PastGamePlayerToken", () => {
     ["guest", "Guest", "text-slate-700"],
     ["bot", "Bot", "text-violet-700"],
     ["member", "Member", "text-sky-700"],
+    ["deleted", "Account deleted", "text-slate-500"],
   ] as const satisfies readonly (readonly [
     PastGamePlayerKind,
     string,

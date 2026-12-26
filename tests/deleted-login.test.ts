@@ -118,7 +118,7 @@ describe("a sign-in while Kinde still has the login", () => {
   test("gets no account and no cookies, and the deletion goes on", async () => {
     const response = await signIn();
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("/profile?deleted=1");
+    expect(response.headers.get("location")).toBe("/profile?deleted=wait");
     // The last word on each cookie is that it goes.
     const last = cookiesOf(response).findLast((line) =>
       line.startsWith("access_token="),
