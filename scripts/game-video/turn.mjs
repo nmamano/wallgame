@@ -63,6 +63,19 @@ export const planTurn = ({ steps, walls, landed, room }) => {
   return { start: Math.min(landed, ...pieces.map((p) => p.start)), pieces };
 };
 
+/**
+ * A turn's steps in the order they land: the page's order, but the step that
+ * catches (it has the pawn that waits) is the last one, so that the picture of
+ * the catch, the bite and the counter's 0 come together at the turn's end.
+ * @template {{ waiting?: unknown }} S
+ * @param {S[]} steps
+ * @returns {S[]}
+ */
+export const catchLast = (steps) => [
+  ...steps.filter((s) => !s.waiting),
+  ...steps.filter((s) => s.waiting),
+];
+
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const easeInOut = (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
 const easeOut = (x) => 1 - (1 - x) ** 2;

@@ -648,7 +648,12 @@
       */
       #credit {
         position: absolute;
-        left: calc(var(--board) * 0.025);
+        /* In the corner, but never left of where text may start (edl.mjs
+           TEXT_AREA): the board, in the frame's middle, is wider. */
+        left: max(
+          var(--board) * 0.025,
+          var(--look-text, 0px) - (100vw - var(--board)) / 2
+        );
         bottom: calc(var(--board) * 0.012);
         max-width: calc(var(--board) * 0.7);
         z-index: 5;

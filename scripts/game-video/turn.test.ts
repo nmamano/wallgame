@@ -6,6 +6,7 @@ import {
   alongWay,
   arrowSvg,
   catchGlide,
+  catchLast,
   cleanPlan,
   everyCell,
   glideSpot,
@@ -73,6 +74,15 @@ describe("a turn lands piece by piece (C111)", () => {
     expect(progressAt(step, step.start)).toBe(0);
     expect(progressAt(step, 2 - GLIDE_SECONDS / 2)).toBeCloseTo(0.5, 9);
     expect(progressAt(step, 2)).toBe(1);
+  });
+
+  test("the step that catches is the last one; the others keep their order", () => {
+    const mouse = { type: "mouse" };
+    const cat = { type: "cat", waiting: { type: "mouse" } };
+    expect(catchLast([cat, mouse])).toEqual([mouse, cat]);
+    expect(catchLast([mouse, cat])).toEqual([mouse, cat]);
+    const [a, b] = [{ type: "cat" }, { type: "mouse", waiting: undefined }];
+    expect(catchLast([a, b])).toEqual([a, b]);
   });
 });
 

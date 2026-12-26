@@ -269,6 +269,7 @@ import {
   TURN_GAP,
   arrowSvg,
   catchGlide,
+  catchLast,
   cleanPlan,
   everyCell,
   glideSpot,
@@ -3786,7 +3787,7 @@ const pawnKey = (p) => `p${p.player}-${p.type}`;
 const TURN_STEPS = REPLAYED
   ? REPLAYED.movers.map((_, k) => {
       const [before, after] = [pawnsOn(k), pawnsOn(k + 1)];
-      return pageArrows(
+      const steps = pageArrows(
         REPLAYED.states[k],
         REPLAYED.states[k + 1],
         replay.state.config.variant,
@@ -3808,6 +3809,7 @@ const TURN_STEPS = REPLAYED
           waiting,
         };
       });
+      return catchLast(steps);
     })
   : [];
 /**
@@ -4945,6 +4947,7 @@ const WALLZ_LAYOUT = {
     "--shake-room": `${SHAKE_ROOM}px`,
     "--look-top": `${LOOK.top}px`,
     "--look-side": `${LOOK.side}px`,
+    "--look-text": `${TEXT_AREA.x}px`,
     "--look-floor": `${LOOK.floor}px`,
     "--text-w": `${TEXT_AREA.w}px`,
     "--strip-w": `${STRIP_AREA.w}px`,
@@ -10118,8 +10121,12 @@ const renderStyle = async (styleName) => {
       })),
     });
     // The move's click goes to its first piece, a tap to the other one; of a
-    // step and a wall, the wall has the click, as on the site.
-    const main = plan.pieces.find((p) => p.kind === "wall") ?? plan.pieces[0];
+    // step and a wall, the wall has the click, as on the site; of two steps,
+    // the one that catches.
+    const main =
+      plan.pieces.find((p) => p.kind === "wall") ??
+      plan.pieces.find((p) => steps[p.index].waiting) ??
+      plan.pieces[0];
     const click = landCues.get(ply);
     if (main && click) {
       const early = landed - main.land;
