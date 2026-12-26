@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { getUserMiddleware } from "../kinde";
+import { getUserMiddleware } from "../who-is";
 import { db } from "../db/index";
 import {
   userSettingsTable,

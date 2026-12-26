@@ -1,12 +1,9 @@
 import { z } from "zod";
 import { ANONYMOUS_ID_PATTERN } from "../domain/anonymous-id";
 
+/** Who is signed in. The id is the login's at Kinde, not our user id. */
 export interface User {
   id: string;
-  email?: string | null;
-  given_name?: string | null;
-  family_name?: string | null;
-  picture?: string | null;
 }
 
 export interface MeResponse {

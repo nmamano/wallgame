@@ -4,7 +4,7 @@ import { zValidator } from "@hono/zod-validator";
 
 import { db } from "../db";
 import { savedPuzzlesTable } from "../db/schema/saved-puzzles";
-import { getUserMiddleware, getOptionalUserMiddleware } from "../kinde";
+import { getUserMiddleware, getOptionalUserMiddleware } from "../who-is";
 import { getUserIdFromKinde } from "../db/user-helpers";
 import {
   hasVerifiedSavedPuzzleSolve,

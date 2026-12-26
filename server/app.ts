@@ -12,6 +12,7 @@ import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { logger } from "hono/logger";
 import { bodyLimit } from "hono/body-limit";
+import { appCors } from "./app-origins";
 import { printRequestLine } from "./log-line";
 import { puzzlesRoute } from "./routes/puzzles";
 import { authRoute } from "./routes/auth";
@@ -66,6 +67,10 @@ const OLD_STICKER =
 export function createApp({ htmlShell }: { htmlShell?: HtmlShell } = {}) {
   const app = new Hono();
   app.use(logger(printRequestLine));
+
+  // Ahead of whatever can refuse a request, so that the phone app can read the
+  // refusal too.
+  app.use("/api/*", appCors);
 
   // Every body is a small JSON object. The largest real one is a game to
   // create with all 760 wall slots of a 20x20 board filled, about 32 KB

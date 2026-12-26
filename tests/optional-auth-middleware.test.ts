@@ -36,7 +36,7 @@
 import { describe, expect, it, beforeAll, spyOn } from "bun:test";
 import { Hono } from "hono";
 import type { Context, MiddlewareHandler, Next } from "hono";
-import type { Env as KindeEnv } from "../server/kinde";
+import type { Env as UserEnv } from "../server/who-is";
 
 // The test-user seam is gated on NODE_ENV, and the Kinde client is built at
 // import time from these, so both are set before the dynamic import below.
@@ -45,11 +45,10 @@ process.env.KINDE_DOMAIN ??= "https://example.kinde.com";
 process.env.KINDE_CLIENT_ID ??= "test-client-id";
 process.env.KINDE_REDIRECT_URI ??= "http://localhost:5173/api/callback";
 
-let getOptionalUserMiddleware: MiddlewareHandler<KindeEnv>;
+let getOptionalUserMiddleware: MiddlewareHandler<UserEnv>;
 
 beforeAll(async () => {
-  const kinde = await import("../server/kinde");
-  getOptionalUserMiddleware = kinde.getOptionalUserMiddleware;
+  ({ getOptionalUserMiddleware } = await import("../server/who-is"));
 });
 
 /** Awaits a promise expected to reject and returns the message it rejected with. */
@@ -70,8 +69,8 @@ const rejectionMessage = async (promise: Promise<unknown>): Promise<string> => {
  * to miss would make these tests pass for the wrong reason.
  */
 const borrowContext = async (headers?: Record<string, string>) => {
-  let captured: Context<KindeEnv, string> | undefined;
-  const app = new Hono<KindeEnv>();
+  let captured: Context<UserEnv, string> | undefined;
+  const app = new Hono<UserEnv>();
   app.get("/borrow", (c) => {
     captured = c;
     return c.text("ok");
@@ -168,7 +167,7 @@ describe("the middleware calls next() exactly once", () => {
  */
 describe("the middleware still resolves identity", () => {
   const appThatReports = () => {
-    const app = new Hono<KindeEnv>();
+    const app = new Hono<UserEnv>();
     app.get("/who", getOptionalUserMiddleware, (c) => {
       const user = c.get("user") as { id?: string } | undefined;
       return c.json({ id: user?.id ?? null });
@@ -263,7 +262,7 @@ describe("the middleware still resolves identity", () => {
 describe("through a Hono app, a downstream throw never reaches the catch", () => {
   it("runs a throwing handler once - true before and after the fix", async () => {
     let runs = 0;
-    const app = new Hono<KindeEnv>();
+    const app = new Hono<UserEnv>();
     app.get("/boom", getOptionalUserMiddleware, () => {
       runs += 1;
       throw new Error("downstream failure");
