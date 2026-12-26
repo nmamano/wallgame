@@ -44,6 +44,7 @@ export const createAppSession = async (userId: number): Promise<string> => {
 };
 
 export const endAppSession = async (token: string): Promise<void> => {
+  if (!SECRET.test(token)) return;
   await db
     .delete(appSessionsTable)
     .where(eq(appSessionsTable.tokenHash, hashOf(token)));

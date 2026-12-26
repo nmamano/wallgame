@@ -29,6 +29,7 @@ let store: typeof import("../../server/games/store");
 let db: typeof import("../../server/db").db;
 let table: typeof import("../../server/db/schema/app-sessions").appSessionsTable;
 let users: typeof import("../../server/db/schema/users").usersTable;
+let logins: typeof import("../../server/db/schema/users").userAuthTable;
 let ensureUserExists: typeof import("../../server/db/user-helpers").ensureUserExists;
 
 let count = 0;
@@ -43,7 +44,8 @@ beforeAll(async () => {
   ({ db } = await import("../../server/db"));
   ({ appSessionsTable: table } =
     await import("../../server/db/schema/app-sessions"));
-  ({ usersTable: users } = await import("../../server/db/schema/users"));
+  ({ usersTable: users, userAuthTable: logins } =
+    await import("../../server/db/schema/users"));
   ({ ensureUserExists } = await import("../../server/db/user-helpers"));
   const { app, websocket } = (await import("../../server/app")).createApp();
   server = Bun.serve({ port: 0, fetch: app.fetch, websocket });
@@ -187,6 +189,17 @@ describe("a session", () => {
     expect((await ask("/api/puzzles", token)).status).toBe(401);
   });
 
+  test("is the login at Kinde, also with a second one beside it", async () => {
+    await db.insert(logins).values({
+      userId,
+      authProvider: "a-other",
+      authUserId: `other-${authId}`,
+    });
+    expect(await sessions.userOfToken(token)).toEqual({ id: authId });
+    await db.delete(logins).where(eq(logins.authUserId, authId));
+    expect(await sessions.userOfToken(token)).toBeNull();
+  });
+
   test("a new session clears the expired ones away", async () => {
     setSystemTime(Date.now() + 100 * DAY_MS);
     await sessions.createAppSession(userId);
@@ -256,6 +269,13 @@ describe("a ticket", () => {
     for (let n = 0; n < 6; n++) tickets.push(await ticketFor(token));
     expect(await use(tickets[0])).toBe(401);
     for (const ticket of tickets.slice(1)) expect(await use(ticket)).toBe(404);
+  });
+
+  test("the limit is for each session: others lose none", async () => {
+    const mine = await ticketFor(token);
+    const other = await sessions.createAppSession(userId);
+    for (let n = 0; n < 6; n++) await ticketFor(other);
+    expect(await use(mine)).toBe(404);
   });
 
   test("a stranger's page does not use it up", async () => {
