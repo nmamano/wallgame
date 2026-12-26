@@ -124,6 +124,7 @@ import {
   skinsKey,
   SKIN_SEATS,
   REWIND_SOUND,
+  insideFrame,
 } from "./edl.mjs";
 import {
   catchOf,
@@ -5562,6 +5563,11 @@ const renderStyle = async (styleName) => {
   };
   /** For RESULT.timeline: the second each move lands, and each event's span. */
   const moveTimes = [];
+  /**
+   * Seconds between a turn's two landings when a lead zoom's push goes
+   * between them, by ply (playLeadZoom); PIECE_GAP for any other turn.
+   */
+  const zoomGaps = new Map();
   /** Each move's click, which goes to its first piece's landing (turn.mjs). */
   const landCues = new Map();
   const eventSpans = [];
@@ -8970,6 +8976,19 @@ const renderStyle = async (styleName) => {
     spanOf(ev, start);
   };
 
+  /**
+   * The steps of a lead zoom's move that its frame does not hold: on a last
+   * move that catches, the other pawn's (edl.mjs checkEdlAgainstGame). They
+   * walk first, on the whole board; then the camera pushes in, and the catch
+   * lands inside the zoom.
+   */
+  const stepsOutsideZoom = (plyIndex, ev) =>
+    (TURN_STEPS[plyIndex] ?? []).filter((s) =>
+      [s.way[0], s.way[s.way.length - 1]].some(
+        (c) => !insideFrame(termOfCell(c), ev.frame),
+      ),
+    ).length;
+
   const playLeadZoom = async (ply, plyIndex, ev, { pullOut = true } = {}) => {
     const start = elapsed;
     // The push shows the board before the move, the hold the board after.
@@ -8982,19 +9001,42 @@ const renderStyle = async (styleName) => {
     // The position before the move can close a fastForward range; the zoom
     // is a slow moment all the same, so it shows no speed tag. The camera
     // settles before the move lands (camera-beats.mjs, C101).
-    for (const f of leadPushCamera({
+    const outside = stepsOutsideZoom(plyIndex, ev);
+    const camera = leadPushCamera({
       scale: z.scale,
       push: LEAD_PUSH,
       fps: FPS,
-      settle: Math.max(CAMERA_SETTLE_SECONDS, leadSeconds(plyIndex)),
-    })) {
+      settle: Math.max(
+        CAMERA_SETTLE_SECONDS,
+        outside > 0
+          ? turnSeconds(stepsOf(plyIndex) - outside, wallsOf(plyIndex).length)
+          : leadSeconds(plyIndex),
+      ),
+    });
+    if (outside > 0) {
+      // The first step lands, and the camera waits as after any landing. One
+      // frame more: planTurn keeps one of the position before.
+      const rest = Math.round(CAMERA_SETTLE_SECONDS * FPS);
+      const walk = Math.ceil(turnSeconds(outside, 0) * FPS - 1e-6) + 1;
+      await emit(
+        playState(ply - 1, { fastForward: null }),
+        (walk + rest) / FPS,
+        { kind: "hand", ply: plyIndex, hand: true },
+      );
+      zoomGaps.set(plyIndex, (rest + camera.length) / FPS);
+    }
+    for (const f of camera) {
       await emit(
         playState(ply - 1, {
           zoom: { ...z, scale: f.scale },
           fastForward: null,
         }),
         1 / FPS,
-        { kind: "lead-zoom", ply: plyIndex, hand: f.phase === "settle" },
+        {
+          kind: "lead-zoom",
+          ply: plyIndex,
+          hand: f.phase === "settle" || outside > 0,
+        },
       );
     }
     land(plyIndex);
@@ -10308,6 +10350,7 @@ const renderStyle = async (styleName) => {
       landed,
       // One frame of the position before stays.
       room: Math.max(0, landed - starts[open] - 1 / FPS),
+      gap: zoomGaps.get(ply),
     });
     if (last && !speeds) {
       const gap = plan.pieces[0] ? plan.pieces[0].land - last.at : TURN_GAP;

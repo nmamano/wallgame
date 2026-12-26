@@ -71,6 +71,22 @@ describe("a turn lands piece by piece (C111)", () => {
     expect(none.pieces.map((p) => progressAt(p, 1))).toEqual([1, 1]);
   });
 
+  test("a camera move can go between the two landings of a turn", () => {
+    const turn = { steps: 2, walls: 0, landed: 5, gap: 1 };
+    const whole = turnSeconds(2, 0, 1);
+    expect(whole).toBeCloseTo(1 + GLIDE_SECONDS, 9);
+    const { start, pieces } = planTurn({ ...turn, room: whole });
+    expect(start).toBeCloseTo(5 - whole, 9);
+    close(
+      pieces.map((p) => p.land),
+      [4, 5],
+    );
+    // The second step does not start before the camera is there.
+    expect(pieces[1].start).toBeCloseTo(5 - GLIDE_SECONDS, 9);
+    expect(progressAt(pieces[0], 4.5)).toBe(1);
+    expect(progressAt(pieces[1], 4.5)).toBe(0);
+  });
+
   test("a piece goes from 0 at its start to 1 at its landing", () => {
     const [step] = planTurn({ steps: 1, walls: 0, landed: 2, room: 1 }).pieces;
     expect(progressAt(step, step.start)).toBe(0);

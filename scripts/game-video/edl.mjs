@@ -233,8 +233,11 @@
  *             the zoom with the zoom's sound, then the hold and the let-go
  *             (Nil, 2026-10-26: "the bye right as it moves would be the
  *             best narrative"). `frame` must hold the start and end cell
- *             of every pawn the move moves. At most one lead zoom or
- *             freeze per ply.
+ *             of every pawn the move moves; on a last move that catches,
+ *             only those of the step that catches: the other pawn then
+ *             walks first, with the whole board in view (Wall Game
+ *             Director, 2026-12-26). At most one lead zoom or freeze per
+ *             ply.
  *     scared  the mouse on `cell` trembles and sweats, a "!" over it.
  *     laugh   the pawn on `cell` laughs, a 😂 over it: a mouse a wall
  *             saved, or a cat that walked away from a free catch (C90).
@@ -2222,13 +2225,15 @@ const PAWN_LETTERS = { C: "cat", D: "dog", M: "mouse", E: "elephant" };
  * The pawns each ply moves, as { from, to } cells in standard notation, from
  * the start position and the notations alone: the mover alternates from the
  * setup's turn (player 1 when the setup names none, as GameState does), and
- * a pawn term names where that pawn of the mover ends the turn. This is
+ * a pawn term names where that pawn of the mover ends the turn. `meets`: it
+ * ends on a pawn of another kind of the other side, which is a catch when it
+ * ends the game. This is
  * the one reading of the pawns that the app, the storyboard and the renderer
  * share, from the notations with no board; edl.test.ts
  * holds it to GameState's replay.
  * @param {{ initialState: { pawns: { p1: object, p2: object },
  *           turn?: { playerId: 1 | 2 } }, notations: string[], rows: number }} game
- * @returns {{ from: string | null, to: string }[][]}
+ * @returns {{ from: string | null, to: string, meets?: true }[][]}
  */
 export const pawnMovesOf = ({ initialState, notations, rows }) => {
   const cell = ([row, col]) => `${String.fromCharCode(97 + col)}${rows - row}`;
@@ -2241,14 +2246,22 @@ export const pawnMovesOf = ({ initialState, notations, rows }) => {
   let mover = initialState.turn?.playerId ?? 1;
   return notations.map((notation) => {
     const moves = [];
+    const other = mover === 1 ? 2 : 1;
     for (const term of String(notation).split(".")) {
       const type = PAWN_LETTERS[term[0]];
       if (!type) continue;
       const to = term.slice(1);
-      moves.push({ from: at[mover][type] ?? null, to });
+      const meets = Object.entries(at[other]).some(
+        ([kind, cell]) => kind !== type && cell === to,
+      );
+      moves.push({
+        from: at[mover][type] ?? null,
+        to,
+        ...(meets && { meets }),
+      });
       at[mover][type] = to;
     }
-    mover = mover === 1 ? 2 : 1;
+    mover = other;
     return moves;
   });
 };
@@ -2257,7 +2270,7 @@ export const pawnMovesOf = ({ initialState, notations, rows }) => {
  * Whether `cell` lies inside the box of a zoom frame's terms, in cells: a
  * wall counts as the cell it names.
  */
-const insideFrame = (cell, frame) => {
+export const insideFrame = (cell, frame) => {
   const xy = (t) => {
     const m = t.match(/([a-z])(\d+)$/);
     return [m[1].charCodeAt(0), Number(m[2])];
@@ -2278,7 +2291,8 @@ const insideFrame = (cell, frame) => {
  * board, every wall a zoom frames or a trap lights is on the board by that
  * ply (a start wall of the setup is there from ply 0: Kw8fr9S6's ^g4, one
  * of its ply-26 trap's three walls), and a lead zoom's frame holds both
- * cells of every pawn its move moves.
+ * cells of every pawn its move moves (on a last move that catches: of the
+ * step that catches).
  *
  * `notations` is the game's move list (one notation per ply, e.g.
  * "^a4.^h4"); `cols` and `rows` are the board size; `initialState` is the
@@ -2408,7 +2422,9 @@ export const checkEdlAgainstGame = (
           `events[${i}]: a lead zoom plays a pawn's move, and ply ${ev.ply} (${notations[ev.ply]}) moves no pawn`,
         );
       }
-      for (const { from, to } of moves) {
+      const catching =
+        ev.ply === notations.length - 1 ? moves.filter((m) => m.meets) : [];
+      for (const { from, to } of catching.length > 0 ? catching : moves) {
         const out = [from, to].filter((c) => c && !insideFrame(c, ev.frame));
         if (out.length > 0) {
           errors.push(

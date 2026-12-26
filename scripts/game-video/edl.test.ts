@@ -1391,6 +1391,60 @@ describe("lead zoom", () => {
     ]);
   });
 
+  test("on a last move that catches, the frame needs only the catching step", () => {
+    // P1: the cat goes a4 -> b4, then the mouse d1 -> d2; P2's cat waits on
+    // d2 (lab-2026-12-19-41's end: the mouse walks into the cat).
+    const walkIn = {
+      cols: 4,
+      rows: 4,
+      initialState: {
+        ...start,
+        pawns: {
+          p1: start.pawns.p1,
+          p2: { cat: [2, 3], mouse: [0, 3] },
+        },
+      } satisfies CustomSetupStandardInitialState,
+    };
+    const last = { ...walkIn, notations: ["Cb4.Md2"] };
+    expect(pawnMovesOf(last)).toEqual([
+      [
+        { from: "a4", to: "b4" },
+        { from: "d1", to: "d2", meets: true },
+      ],
+    ]);
+    expect(checkEdlAgainstGame(lead(0, ["d1", "d2"]), last)).toEqual([]);
+    expect(checkEdlAgainstGame(lead(0, ["a4", "b4"]), last)).toEqual([
+      "events[0]: the lead zoom's frame must hold the move d1 -> d2 of ply 0; add d1 and d2 to frame",
+    ]);
+    // Not the last move, or no catch: both steps, as before.
+    const both = [
+      "events[0]: the lead zoom's frame must hold the move a4 -> b4 of ply 0; add a4 and b4 to frame",
+    ];
+    expect(
+      checkEdlAgainstGame(lead(0, ["d1", "d2"]), {
+        ...walkIn,
+        notations: ["Cb4.Md2", "Ca1"],
+      }),
+    ).toEqual(both);
+    expect(
+      checkEdlAgainstGame(lead(0, ["d1", "d2"]), {
+        ...game,
+        notations: ["Cb4.Md2"],
+      }),
+    ).toEqual(both);
+  });
+
+  test("a pawn that joins its own kind of the other side catches nothing", () => {
+    const beside = { ...start.pawns, p2: { cat: [0, 1], mouse: [0, 3] } };
+    expect(
+      pawnMovesOf({
+        initialState: { ...start, pawns: beside },
+        notations: ["Cb4"],
+        rows: 4,
+      }),
+    ).toEqual([[{ from: "a4", to: "b4" }]]);
+  });
+
   test("an older report with no start position refuses a lead zoom", () => {
     const noStart = { ...game, initialState: null };
     expect(checkEdlAgainstGame(lead(2, ["c4", "c3"]), noStart)).toEqual([

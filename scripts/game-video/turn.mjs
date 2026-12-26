@@ -33,26 +33,27 @@ const takes = (steps, walls) => [
   ...Array(walls).fill(GROW_SECONDS),
 ];
 /** How long before the last landing each piece starts. */
-const starts = (seconds) =>
-  seconds.map((s, i) => s + PIECE_GAP * (seconds.length - 1 - i));
+const starts = (seconds, gap) =>
+  seconds.map((s, i) => s + gap * (seconds.length - 1 - i));
 
 /** The seconds a turn of `steps` steps and `walls` walls takes to land. */
-export const turnSeconds = (steps, walls) =>
-  Math.max(0, ...starts(takes(steps, walls)));
+export const turnSeconds = (steps, walls, gap = PIECE_GAP) =>
+  Math.max(0, ...starts(takes(steps, walls), gap));
 
 /**
  * When each piece of a turn starts and lands: the steps, then the walls, the
  * last at `landed`. With less `room` than it takes (a fast-forward), all of
- * it is shorter by the same share.
- * @param {{ steps: number, walls: number, landed: number, room: number }} turn
+ * it is shorter by the same share. `gap`: the seconds between two landings,
+ * when a camera move goes between them (a lead zoom, render-game-video.mjs).
+ * @param {{ steps: number, walls: number, landed: number, room: number, gap?: number }} turn
  * @returns {{ start: number, pieces: { kind: "step" | "wall", index: number, start: number, land: number }[] }}
  */
-export const planTurn = ({ steps, walls, landed, room }) => {
+export const planTurn = ({ steps, walls, landed, room, gap = PIECE_GAP }) => {
   const seconds = takes(steps, walls);
-  const whole = turnSeconds(steps, walls);
+  const whole = turnSeconds(steps, walls, gap);
   const k = whole > 0 ? Math.max(0, Math.min(1, room / whole)) : 0;
   const pieces = seconds.map((s, i) => {
-    const land = landed - PIECE_GAP * k * (seconds.length - 1 - i);
+    const land = landed - gap * k * (seconds.length - 1 - i);
     return {
       kind: /** @type {"step" | "wall"} */ (i < steps ? "step" : "wall"),
       index: i < steps ? i : i - steps,
