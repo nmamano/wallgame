@@ -48,7 +48,11 @@ class AppTest: XCTestCase {
     let won = app.webViews.staticTexts.matching(
       NSPredicate(format: "label CONTAINS 'won' OR label CONTAINS 'wins'")
     ).firstMatch
-    XCTAssertTrue(won.waitForExistence(timeout: 15))
+    if !won.waitForExistence(timeout: 15) {
+      // The board shows which tap got lost.
+      self.screenshot("failed")
+      return XCTFail("no winner after the last move")
+    }
     screenshot("4-end")
   }
 
