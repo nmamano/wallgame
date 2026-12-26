@@ -1176,7 +1176,8 @@ const FLASHBACK_FORWARD_SECONDS = 0.7;
  */
 const PUZZLE_HOLD_SECONDS = 3.0;
 const PUZZLE_MIN_STEPS = 2;
-const PUZZLE_REWIND_SOUND = "rewind-1";
+/** As the board plays back: a puzzle's rewind, the start of a replay ending. */
+const REWIND_SOUND = "rewind-1";
 /**
  * The evaluation strip (edl.mjs evalStrip), over the call to action: it
  * moves to a move's value over
@@ -3949,7 +3950,6 @@ const CAPTURE_PLACE = (() => {
     s,
     catcher,
     caught,
-    cellBox,
     boxes: layoutOn(pounce ? CAPTURE_POUNCE : CAPTURE_INSIDE, mirrored),
     side: pounce ? side(mirrored) : null,
   };
@@ -4065,10 +4065,18 @@ const TURN_LOOK = await (async () => {
           arrows: [],
           pawns: drawn(pawns[i]),
         });
+        // The capture picture stands for the two pawns of its cell: the last
+        // board has none there, and shows the cell as the page draws it, its
+        // label too (vet of v-2026-12-25-1, 2026-12-26: a patch of the cell's
+        // colour hid the "f" of f1).
+        const caught = i === last && CAPTURE_PLACE ? CATCH.cell.join() : null;
+        const on = pawns[i].filter((p) => p.cell.join() !== caught);
+        const cells = caught ? [...ways.cells, CATCH.cell] : ways.cells;
         arrow[i] = await paint("arrow", i, {
-          ...ways,
+          cells: [...new Map(cells.map((c) => [c.join(), c])).values()],
+          gaps: ways.gaps,
           arrows: TURN_STEPS[i - 1].map((s) => stepArrow(s)),
-          pawns: drawn(pawns[i]),
+          pawns: drawn(on),
         });
       }
       const next = TURN_STEPS[i] ?? [];
@@ -6878,13 +6886,13 @@ const renderStyle = async (styleName) => {
    * pawns are CATCH's, as they stood before the last move: the one that waits
    * on the capture cell and the one that comes onto it. Each is cut from that
    * board, where it stands alone at full size, with its own cell's colour made
-   * clear (stage.html __pawnSprite). A square of the capture cell's colour
-   * covers the page's two small pawns.
+   * clear (stage.html __pawnSprite). The last board has no pawn on that cell
+   * (TURN_LOOK).
    */
   const capturePicture = await (async () => {
     const L = LAST_BOARD;
     if (!wallz || !CAPTURE_PLACE) return null;
-    const { at, s, catcher, caught, cellBox, boxes } = CAPTURE_PLACE;
+    const { s, catcher, caught, boxes } = CAPTURE_PLACE;
     const boardUrl = (i) =>
       `data:image/png;base64,${readFileSync(pageFrames[i]).toString("base64")}`;
     const colourAt = (url, x, y) =>
@@ -6952,8 +6960,6 @@ const renderStyle = async (styleName) => {
       y1: b.y + a.y1 * b.h,
     });
     return {
-      cell: cellBox,
-      under: await colourAt(boardUrl(L), at.x, at.y),
       ...boxes,
       mouseSrc: mouse.src,
       catSrc: cat.src,
@@ -8686,7 +8692,7 @@ const renderStyle = async (styleName) => {
     // once: Nil, 2026-12-05, C92; Wall Game Director, 2026-12-05, 3itY: a
     // caption that came back for 1 s after the bar).
     const caption = wallz && !barAt(plyIndex) ? captionAt(ply) : "";
-    cue(meme(PUZZLE_REWIND_SOUND), "puzzle", { at: elapsed });
+    cue(meme(REWIND_SOUND), "puzzle", { at: elapsed });
     const back = frames(FLASHBACK_REWIND_SECONDS);
     for (let i = 0; i < back; i += 1) {
       const f = (i + 1) / back;
@@ -8694,7 +8700,7 @@ const renderStyle = async (styleName) => {
         stillNext = {
           ply: plyIndex,
           kind: "puzzle-rewind",
-          sound: PUZZLE_REWIND_SOUND,
+          sound: REWIND_SOUND,
         };
       }
       const b = Math.round(ply - (ply - PUZZLE.board) * easeInOut(f));
@@ -9738,10 +9744,28 @@ const renderStyle = async (styleName) => {
               ? cardFrame - 1
               : i - cardWait) / FPS;
         const endingFrames = Math.round(timing.seconds * FPS) + cardWait;
+        /*
+          A replay starts with the rewind's sound, and its move lands with its
+          own click: from the catch to the impact there were 2.3 s of silence
+          (Wall Game Director, 2026-12-26: 1.5 s at most).
+        */
+        if (replayed) {
+          cue(meme(REWIND_SOUND), "replay", { at: elapsed });
+          cue(moveClick(plyIndex), "replay", { at: elapsed + timing.impact });
+        }
         for (let i = 0; i < endingFrames; i += 1) {
           if (bar && i === impactFrame) openOverlay(bar);
           await emit(
             playState(ply, {
+              // A replay counts with its board: the numbers from before the
+              // move until it lands again (Wall Game Director, 2026-12-26:
+              // "a newcomer must not read 0 beside a cat that has not moved").
+              ...(replayed && {
+                race:
+                  i < impactFrame
+                    ? raceHud(ply - 1)
+                    : raceHud(ply, (i - impactFrame) / FPS),
+              }),
               ending: ending(endingClock(i)),
               credit: creditAt(endingClock(i)),
               ...(i >= impactFrame && barRing((i - impactFrame) / FPS)),

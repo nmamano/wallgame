@@ -1482,7 +1482,6 @@
               <img id="eraseCap1" />
             </div>
             <div id="captureFx" class="hidden">
-              <div id="capUnder"></div>
               <img id="capMouse" />
               <img id="capCat" />
             </div>
@@ -2274,8 +2273,8 @@
 
       /**
        * The capture picture (render-game-video.mjs CAPTURE_INSIDE,
-       * CAPTURE_POUNCE): c = { cell, mouse, cat: boxes {x, y, w, h} in the
-       * board image (0..1); under: the capture cell's colour; mouseSrc,
+       * CAPTURE_POUNCE): c = { mouse, cat: boxes {x, y, w, h} in the
+       * board image (0..1); mouseSrc,
        * catSrc: the two pawns' pictures (mouseSrc null when a ko ending
        * has thrown the caught pawn off); pounce: 0..1, how far the catcher
        * has landed }.
@@ -2291,8 +2290,6 @@
           el.style.width = b.w * W + "px";
           el.style.height = b.h * W + "px";
         };
-        place($("capUnder"), c.cell);
-        $("capUnder").style.background = c.under;
         // A ko ending throws the caught pawn off the board: it is not here.
         show($("capMouse"), !!c.mouseSrc);
         if (c.mouseSrc) {
