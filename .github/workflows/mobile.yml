@@ -29,14 +29,15 @@ jobs:
     # An Apple chip: about 30 minutes; the free Intel Mac needs more than 70. On
     # 2026-12-25 GitHub twice had no such Mac for us and gave the job up after 15
     # minutes. Then start the job again, or use macos-26-intel for that run.
-    # PROBE (2af295d3): the same local game many times, on three Macs.
+    # PROBE (2af295d3): the first tap after a fresh install, many times, with the
+    # app's link previews on and off in turn.
     strategy:
       fail-fast: false
       matrix:
         mac: [1, 2, 3]
     runs-on: macos-26
     # This Mac's speed changes.
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -64,25 +65,45 @@ jobs:
           xcodegen/bin/xcodegen --spec mobile/ios-ui-test/project.yml
           phone=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
-          xcrun simctl bootstatus "$phone" -b
-          xcrun simctl install "$phone" build-ios/Build/Products/Debug-iphonesimulator/App.app
-          xcodebuild test -project mobile/ios-ui-test/LocalGame.xcodeproj -scheme LocalGame \
-            -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO \
-            -only-testing:LocalGame/LocalGameTest/testLocalGame -test-iterations 35
+          app=build-ios/Build/Products/Debug-iphonesimulator/App.app
+          for previews in true false; do
+            mkdir "previews-$previews"
+            cp -R "$app" "previews-$previews/App.app"
+            jq ".ios.allowsLinkPreview = $previews" "$app/capacitor.config.json" \
+              > "previews-$previews/App.app/capacitor.config.json"
+          done
+          grep -o '"allowsLinkPreview": [a-z]*' previews-*/App.app/capacitor.config.json
+          xcodebuild build-for-testing -project mobile/ios-ui-test/LocalGame.xcodeproj -scheme LocalGame \
+            -destination "id=$phone" -derivedDataPath build-test CODE_SIGNING_ALLOWED=NO -quiet
+          end=$(($(date +%s) + 65 * 60))
+          round=${{ matrix.mac }}
+          while [ "$(date +%s)" -lt "$end" ]; do
+            round=$((round + 1))
+            if [ $((round % 2)) = 0 ]; then previews=true; else previews=false; fi
+            xcrun simctl shutdown "$phone" || true
+            xcrun simctl erase "$phone"
+            xcrun simctl bootstatus "$phone" -b > /dev/null
+            xcrun simctl install "$phone" "previews-$previews/App.app"
+            curl -s "http://localhost:4174/touch?ROUND%20$round%20previews%20$previews"
+            xcodebuild test-without-building -project mobile/ios-ui-test/LocalGame.xcodeproj -scheme LocalGame \
+              -destination "id=$phone" -derivedDataPath build-test -resultBundlePath "result-$round.xcresult" \
+              -only-testing:LocalGame/LocalGameTest/testFirstTap > "round-$round.log" 2>&1 || true
+            echo "ROUND $round previews $previews: $(grep -m1 '^PROBE' "round-$round.log" || echo 'PROBE no result')" | tee -a rounds.txt
+          done
       - name: Take the screenshots out of the test result
         if: always()
         run: |
           mkdir -p screenshots
-          [ -d test.xcresult ] || exit 0
-          xcrun xcresulttool export attachments --path test.xcresult --output-path attachments
-          jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' attachments/manifest.json |
-            while IFS="$(printf '\t')" read -r file name; do
-              case "$name" in ios-*) cp "attachments/$file" "screenshots/$name" ;; esac
-            done
+          for round in $(sed -n 's/^ROUND \([0-9]*\) .*LOST.*/\1/p' rounds.txt); do
+            xcrun xcresulttool export attachments --path "result-$round.xcresult" --output-path "attachments-$round"
+            cp "attachments-$round"/*.png screenshots/ || true
+            cp "round-$round.log" screenshots/
+          done
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-${{ matrix.mac }}
           path: |
             screenshots
+            rounds.txt
             update-server.log

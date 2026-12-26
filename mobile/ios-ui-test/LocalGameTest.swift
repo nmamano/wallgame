@@ -7,6 +7,12 @@ final class LocalGameTest: AppTest {
     app.launch()
     playLocalGame(screenshots: true)
   }
+
+  /// PROBE (2af295d3): only the first tap after a fresh install. It never fails.
+  func testFirstTap() {
+    app.launch()
+    probeFirstTap()
+  }
 }
 
 /// The app and its page, for both tests.
@@ -17,6 +23,21 @@ class AppTest: XCTestCase {
 
   override func setUp() {
     continueAfterFailure = false
+  }
+
+  func probeFirstTap() {
+    guard app.webViews.staticTexts["Play vs AI"].waitForExistence(timeout: 120) else {
+      return print("PROBE the page did not come")
+    }
+    waitUntilStill(text("Find Others"))
+    text("Find Others").tap()
+    if text("Play Locally").waitForExistence(timeout: 10) {
+      return print("PROBE first tap ok")
+    }
+    text("Find Others").tap()
+    let second = text("Play Locally").waitForExistence(timeout: 10)
+    print("PROBE first tap LOST, second tap \(second ? "ok" : "LOST")")
+    screenshot("second")
   }
 
   func playLocalGame(screenshots: Bool) {

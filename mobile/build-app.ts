@@ -63,7 +63,7 @@ const buildApp = async () => {
 for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "click"])
   addEventListener(type, (event) => {
     const at = event.changedTouches?.[0] ?? event;
-    const words = [++n, type, Math.round(at.clientX), Math.round(at.clientY), event.target?.tagName, (event.target?.textContent ?? "").slice(0, 12)];
+    const words = [++n, type, Math.round(at.clientX), Math.round(at.clientY), event.target?.tagName, (event.target?.textContent ?? "").slice(0, 12), "late", Math.round(performance.now() - event.timeStamp)];
     fetch("${SERVER}/touch?" + encodeURIComponent(words.join(" ")), { keepalive: true }).catch(() => {});
   }, { capture: true, passive: true });
 fetch("${SERVER}/touch?" + encodeURIComponent("page starts")).catch(() => {});
