@@ -212,7 +212,8 @@ const isRefused = (path: string) => ({
     if (await app.page.locator("html[data-app-hold]").count())
       throw new BadBuild("a refused page says that it holds a game");
     await waiting(app.page).waitFor();
-    if (await app.page.getByText("start a local game").isVisible())
+    // The page of a refused game has an empty board.
+    if (await app.page.getByAltText("pawn").count())
       throw new BadBuild("a refused game became a local game");
     const note = await app.page.evaluate(() =>
       localStorage.getItem("wall-game-app-return-to"),
