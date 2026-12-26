@@ -210,6 +210,38 @@ export async function setupBlankEphemeralDb(): Promise<TestDbHandle> {
   return { container, connectionUrl: url };
 }
 
+const POSTGRES_PORT = 5432;
+
+/**
+ * A Postgres container whose host port Docker chooses.
+ *
+ * The library asks for host port "0". With Docker Desktop, as on the machine of
+ * the full check, the engine in the inner machine then counts up through 32768
+ * to 60999. The Linux around it takes the ports of its own outgoing connections
+ * from that same range. When an old connection still holds the number
+ * (TIME-WAIT), the port can stay shut for ever, with no error from Docker.
+ * With an empty port the number came from outside that range each time.
+ *
+ * Measured there on 2026-12-26 (task 3b603504): with "0", 9 of 79 ports never
+ * opened, and all 9 had such a connection; with an empty port, 0 of 80. That
+ * Docker Desktop fails at the bind fits these numbers, but no log showed it.
+ * So this asks with an empty one, as `docker run -p 5432` does. To wait for the
+ * port would not help.
+ */
+export class PostgresTestContainer extends GenericContainer {
+  constructor() {
+    super("postgres:16-alpine");
+    this.withExposedPorts(POSTGRES_PORT);
+  }
+
+  protected override beforeContainerCreated(): Promise<void> {
+    this.hostConfig.PortBindings = {
+      [`${String(POSTGRES_PORT)}/tcp`]: [{ HostPort: "" }],
+    };
+    return Promise.resolve();
+  }
+}
+
 /**
  * The one way a Postgres test container is started. The per-file paths above
  * and the suite-owned container in scripts/run-tests.ts both come through
@@ -219,13 +251,12 @@ export async function setupBlankEphemeralDb(): Promise<TestDbHandle> {
 export async function startPostgresContainer(): Promise<StartedTestContainer> {
   // Use GenericContainer instead of PostgreSqlContainer for better Bun compatibility
   return startContainerWithRetry(() =>
-    new GenericContainer("postgres:16-alpine")
+    new PostgresTestContainer()
       .withEnvironment({
         POSTGRES_DB: DB_NAME,
         POSTGRES_USER: DB_USER,
         POSTGRES_PASSWORD: DB_PASSWORD,
       })
-      .withExposedPorts(5432)
       .withWaitStrategy(
         Wait.forLogMessage(/database system is ready to accept connections/, 2),
       )
@@ -242,7 +273,7 @@ export function containerConnectionUrl(
   dbName: string = DB_NAME,
 ): string {
   const host = container.getHost();
-  const port = container.getMappedPort(5432);
+  const port = container.getMappedPort(POSTGRES_PORT);
   return `postgres://${DB_USER}:${DB_PASSWORD}@${host}:${port}/${dbName}`;
 }
 

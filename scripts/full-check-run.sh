@@ -153,6 +153,10 @@ fact "seconds=$SECONDS"
 fact "test_files=${found:-0}"
 fact "test_files_passed=${passed:-0}"
 fact "skipped_tests=$(sed -n 's/^Skipped tests: //p' "$tests" | grep . || echo 0)"
+# scripts/run-tests.ts prints this line before anything of the commit has run.
+# It holds also when another check failed: that one is in the log.
+no_database="No test file ran: the test database did not start"
+! grep -qxF "$no_database" "$tests" || no_verdict "${no_database,}"
 # The runner's summary: what it skipped, its time and its slowest files.
 sed -n '/^Results:/,$p' "$tests"
 if [[ $failed == 0 && -n $found && $found == "$passed" ]]; then

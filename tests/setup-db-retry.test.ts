@@ -11,7 +11,7 @@
 
 import { describe, it, expect } from "bun:test";
 import type { StartedTestContainer } from "testcontainers";
-import { startContainerWithRetry } from "./setup-db";
+import { PostgresTestContainer, startContainerWithRetry } from "./setup-db";
 
 /**
  * The helper only ever calls .stop() on a container it is disposing, so a fake
@@ -51,6 +51,21 @@ async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
   }
   throw new Error("expected this to reject, but it resolved");
 }
+
+describe("PostgresTestContainer", () => {
+  // The library's own "0" gives a port that Docker Desktop may never open.
+  it("lets Docker choose the host port, with an empty one and not 0", async () => {
+    class Seen extends PostgresTestContainer {
+      async portBindings(): Promise<unknown> {
+        await this.beforeContainerCreated();
+        return this.hostConfig.PortBindings;
+      }
+    }
+    expect(await new Seen().portBindings()).toEqual({
+      "5432/tcp": [{ HostPort: "" }],
+    });
+  });
+});
 
 describe("startContainerWithRetry", () => {
   it("retries a transient failure and returns the container that starts", async () => {

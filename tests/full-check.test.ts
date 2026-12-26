@@ -43,7 +43,7 @@ const RED: Job = { exit: 1, verdict: "red", log: "❌ Tests failed" };
 /** `jobs` in the order they start; `here` is the verdict of a run here. */
 const setUp = (
   jobs: Job[],
-  here: "green" | "red" = "green",
+  here: "green" | "red" | "none" = "green",
   jobsGoOn = false,
 ) => {
   const root = mkdtempSync(join(tmpdir(), "full-check-"));
@@ -105,7 +105,7 @@ echo "folder: ~/jobs/$n (log, cmd, meta)"`,
   const ranHere = join(root, "here.txt");
   writeFileSync(
     join(repo, "scripts/full-check-run.sh"),
-    `echo "$1" >> '${ranHere}'\necho verdict=${here} > "$3"\nexit ${here === "green" ? "0" : "1"}\n`,
+    `echo "$1" >> '${ranHere}'\necho verdict=${here} > "$3"\nexit ${{ green: "0", red: "1", none: "3" }[here]}\n`,
   );
   const env = {
     PATH: `${bin}:${process.env.PATH ?? ""}`,
@@ -275,6 +275,15 @@ describe("full check: when a run counts", () => {
     expect(second.status).toBe(0);
     expect(second.out).toContain("gives no verdict: no ffmpeg here");
     expect(second.jobs).toHaveLength(1);
+
+    // No verdict on both machines: it stops, and the push hook gets no record.
+    const nowhere = setUp([{ exit: 3, log: "✗ No verdict: no room" }], "none");
+    const third = nowhere.run();
+    expect(third.status).toBe(3);
+    expect(third.out).toContain("has no verdict");
+    expect(third.jobs).toHaveLength(1);
+    expect(third.here).toEqual([nowhere.sha]);
+    expect(nowhere.recorded(nowhere.sha)).toBe(false);
 
     const noConfig = setUp([GREEN]);
     noConfig.git("config", "--unset", "wallgame.fullCheckHost");

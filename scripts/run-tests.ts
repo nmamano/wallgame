@@ -108,6 +108,38 @@ function skippedTests(output: string): string[] {
 }
 
 /**
+ * scripts/full-check-run.sh reads this line: no test ran, so the run says
+ * nothing about the commit.
+ */
+const NO_DATABASE = "No test file ran: the test database did not start";
+
+/**
+ * The server with an empty template database. A fault up to here is the
+ * machine's: nothing of the commit has run yet. A migration that fails comes
+ * later, and is the commit's.
+ */
+async function startDatabaseServer(): Promise<{
+  container: StartedTestContainer;
+  adminUrl: string;
+}> {
+  try {
+    const container = await startPostgresContainer();
+    const adminUrl = containerConnectionUrl(container);
+    const admin = postgres(adminUrl, { max: 1 });
+    try {
+      await admin.unsafe(`CREATE DATABASE "${TEMPLATE_DB_NAME}"`);
+    } finally {
+      await admin.end();
+    }
+    return { container, adminUrl };
+  } catch (error) {
+    console.error(error);
+    console.log(NO_DATABASE);
+    process.exit(1);
+  }
+}
+
+/**
  * One Postgres container for the whole run, owned by this runner.
  *
  * Before this existed, every integration file started its own container and
@@ -128,15 +160,7 @@ async function startSharedPostgres(): Promise<{
   setupMs: number;
 }> {
   const startedAt = performance.now();
-  const container = await startPostgresContainer();
-  const adminUrl = containerConnectionUrl(container);
-
-  const admin = postgres(adminUrl, { max: 1 });
-  try {
-    await admin.unsafe(`CREATE DATABASE "${TEMPLATE_DB_NAME}"`);
-  } finally {
-    await admin.end();
-  }
+  const { container, adminUrl } = await startDatabaseServer();
 
   // Migrated here, once, and never touched again: CREATE DATABASE ... TEMPLATE
   // requires that nothing is connected to the template when a file clones it.

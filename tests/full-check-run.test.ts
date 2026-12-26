@@ -37,6 +37,8 @@ afterAll(() => {
 interface Options {
   /** What `bun run test` prints as its last summary line. */
   results?: string;
+  /** `bun run test` ends with this code. */
+  testExit?: number;
   /** ESLint hangs until it is stopped. */
   hang?: boolean;
   withPinnedBun?: boolean;
@@ -44,6 +46,7 @@ interface Options {
 
 const setUp = ({
   results = "Results: 2 passed, 0 failed",
+  testExit = 0,
   hang = false,
   withPinnedBun = true,
 }: Options = {}) => {
@@ -65,7 +68,8 @@ const setUp = ({
 --version) echo 9.9.9 ;;
 "run lint:check") env | grep '^GIT_' >> '${seen}'; echo "$PWD" >> '${seen}'
   ${hang ? `ps -o pgid= -p $$ > '${hanging}'; sleep 60` : ":"} ;;
-"run test") echo "Found 2 test files, running 4 at a time"; echo "${results}" ;;
+"run test") echo "Found 2 test files, running 4 at a time"; echo "${results}"
+  exit ${testExit} ;;
 esac`,
   );
   for (const name of ["ffmpeg", "cmake", "g++", "node", "docker"]) {
@@ -172,6 +176,24 @@ describe("one run of the full check", () => {
       expect(status).toBe(1);
       expect(facts.at(-1)).toBe("verdict=red");
     }
+  });
+
+  it("has no verdict when the test database did not start", () => {
+    // The line as scripts/run-tests.ts has it: the two must stay the same.
+    const line = /const NO_DATABASE = "(.+)";/.exec(
+      readFileSync(join(scripts, "run-tests.ts"), "utf8"),
+    )?.[1];
+    if (!line) throw new Error("run-tests.ts has no NO_DATABASE line");
+    const box = setUp({ results: line, testExit: 1 });
+    const { status, out, facts } = box.run();
+    expect(status).toBe(3);
+    expect(out).toContain("✗ No verdict: no test file ran");
+    expect(facts.join()).not.toContain("verdict=");
+    expect(box.left()).toEqual([]);
+
+    // A migration that fails also runs no file, and is the commit's fault.
+    const migration = setUp({ results: "error: bad column", testExit: 1 });
+    expect(migration.run().facts.at(-1)).toBe("verdict=red");
   });
 
   it("does not touch the repository that GIT_DIR names", () => {
