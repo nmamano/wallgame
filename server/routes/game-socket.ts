@@ -47,7 +47,7 @@ import { canSendMessage, clearRateLimitEntry } from "../chat/rate-limiter";
 import { persistCompletedGame } from "../games/persistence";
 import { recordBotMoveRefusal } from "../games/bot-move-refusals";
 import { isAppOrigin } from "../app-origins";
-import { whoIsOrGuest, type Env as UserEnv } from "../who-is";
+import { whoIsOnSocket, type Env as UserEnv } from "../who-is";
 import { getDisplayNameForAuthUser } from "../db/user-helpers";
 import { persistThenBroadcastFinish } from "../games/finish-sequence";
 import { addLobbyConnection, removeLobbyConnection } from "./games";
@@ -2806,6 +2806,25 @@ const originCheckMiddleware: MiddlewareHandler = async (c, next) => {
   await next();
 };
 
+const roleOf = (c: Context) => (c.req.query("token") ? "player" : "spectator");
+
+/**
+ * Ahead of the account lookup, so that a refused origin asks nobody and uses up
+ * no ticket. The record names the game: until it did, a 403 could not be tied to
+ * any game at all, which is half of why the 2026-08-03 dead-board reports were
+ * undiagnosable.
+ */
+const gameOriginCheck: MiddlewareHandler = async (c, next) => {
+  if (!checkOrigin(c)) {
+    recordSocketConnect(c.req.param("id") ?? "", {
+      role: roleOf(c),
+      outcome: "rejected-origin",
+    });
+    return c.text("Unauthorized origin", 403);
+  }
+  await next();
+};
+
 /**
  * Optional account lookup for every game upgrade.
  *
@@ -2814,8 +2833,14 @@ const originCheckMiddleware: MiddlewareHandler = async (c, next) => {
  * later database or socket failure cannot retry the handshake.
  */
 const gameOptionalAuth: MiddlewareHandler<GameSocketEnv> = async (c, next) => {
-  const who = await whoIsOrGuest(c);
-  if (who.kind === "rejected") return c.text("Unauthorized", 401);
+  const who = await whoIsOnSocket(c);
+  if (who.kind === "rejected") {
+    recordSocketConnect(c.req.param("id") ?? "", {
+      role: roleOf(c),
+      outcome: "rejected-login",
+    });
+    return c.text("Unauthorized", 401);
+  }
   if (who.kind === "user") c.set("user", who.user);
   await next();
 };
@@ -2868,23 +2893,13 @@ const resolveSpectatorDisplayName = async (
 };
 
 const gameSocketAuth: MiddlewareHandler<GameSocketEnv> = async (c, next) => {
-  // The id and the token are read before the origin check so that a rejection
-  // can still name the game it was for. Until this moved, an unauthorized
-  // origin logged the origin and nothing else, and a 403 could not be tied to
-  // any game at all - which is half of why the 2026-08-03 dead-board reports
-  // were undiagnosable. Same responses, same order of effects.
   const sessionId = c.req.param("id");
   if (!sessionId) {
     return c.text("Missing session id", 400);
   }
 
   const socketToken = c.req.query("token");
-  const role = socketToken ? "player" : "spectator";
-
-  if (!checkOrigin(c)) {
-    recordSocketConnect(sessionId, { role, outcome: "rejected-origin" });
-    return c.text("Unauthorized origin", 403);
-  }
+  const role = roleOf(c);
 
   // If no token provided, this is a spectator connection
   if (!socketToken) {
@@ -2998,6 +3013,7 @@ const gameSocketAuth: MiddlewareHandler<GameSocketEnv> = async (c, next) => {
 export const registerGameSocketRoute = (app: Hono) => {
   app.get(
     "/ws/games/:id",
+    gameOriginCheck,
     // Ahead of gameSocketAuth so a spectator can be named and a player seat
     // can promote before any state or chat leaves the server. An absent or
     // invalid session remains anonymous; a valid account's later name lookup

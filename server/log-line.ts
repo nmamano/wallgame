@@ -34,13 +34,19 @@ export const logDetail = (
 
 /**
  * Query parameters whose value is a credential: `token` is the seat token on
- * GET /api/games/:id and the socket token on /ws/games/:id; `code` and
+ * GET /api/games/:id and the socket token on /ws/games/:id; `ticket` is the
+ * phone app's sign-in on that socket; `code` and
  * `state` come back on the OAuth callback. Hono's request logger prints the
  * whole URL, query included (task 3cd7627d, 2026-12-16: 245 token lines in
  * 22 hours of the production log). The VPS log archive (task b69bb246)
  * applies the same list again; keep both in step.
  */
-export const REDACTED_QUERY_PARAMS = ["token", "code", "state"] as const;
+export const REDACTED_QUERY_PARAMS = [
+  "token",
+  "ticket",
+  "code",
+  "state",
+] as const;
 
 const REDACTED_NAMES: ReadonlySet<string> = new Set(REDACTED_QUERY_PARAMS);
 

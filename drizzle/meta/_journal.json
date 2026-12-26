@@ -232,6 +232,13 @@
       "when": 1795323629066,
       "tag": "0032_puzzle_position",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798276135493,
+      "tag": "0033_app_sessions",
+      "breakpoints": true
     }
   ]
 }
