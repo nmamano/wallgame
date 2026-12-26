@@ -38,6 +38,7 @@ import {
   pickMarkLine,
   marksOut,
   endingWords,
+  skeletonWords,
   storySkeleton,
   cornerEnding,
   sameEnding,
@@ -1984,6 +1985,9 @@ describe("pick marks: the known pick rules a game fails before any script (cycle
         sealWalls: { loser: 0, winner: 1 },
         loserRaced: true,
         families: ["race"],
+        walkBack: null,
+        siege: null,
+        wallDuel: null,
       },
       givenAway: null,
     });
@@ -2486,6 +2490,9 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
       sealWalls: { loser: 0, winner: 0 },
       loserRaced: true,
       families: ["race"],
+      walkBack: null,
+      siege: null,
+      wallDuel: null,
     });
   });
 
@@ -2494,6 +2501,9 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
       sealWalls: { loser: 1, winner: 1 },
       loserRaced: true,
       families: ["race"],
+      walkBack: null,
+      siege: null,
+      wallDuel: null,
     });
   });
 
@@ -2502,6 +2512,9 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
       sealWalls: { loser: 2, winner: 0 },
       loserRaced: false,
       families: [],
+      walkBack: null,
+      siege: null,
+      wallDuel: null,
     });
   });
 
@@ -2537,11 +2550,83 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
       sealWalls: { loser: 1, winner: 0 },
       loserRaced: false,
       families: [],
+      walkBack: null,
+      siege: null,
+      wallDuel: null,
     });
   });
 
   test("cycle 17: race is a photo finish where the loser races, on a trap ending too (lab-2026-12-17-09, the Director 2026-12-18)", () => {
     expect(skeletonOf("lab-2026-12-17-09")?.families).toEqual(["race"]);
+  });
+
+  test("walk-back: a cat at 2 steps is walled out to 10, the same cat walks back and wins (lab-2026-12-24-44, the Director 2026-12-26)", () => {
+    const s = skeletonOf("lab-2026-12-24-44");
+    expect(s?.families).toEqual(["walk-back"]);
+    expect(s?.walkBack).toEqual({ turn: 24, before: 2, after: 10, back: 37 });
+  });
+
+  test("no walk-back when the walled-out cat loses far away (kMgQlvpa 11: 1 -> 11)", () => {
+    expect(skeletonOf("kMgQlvpa")?.walkBack).toBeNull();
+  });
+
+  test("siege: 5 of the loser's walls on one line, and the winner's cat goes round its end (3IDHT0zF, the Director 2026-12-26)", () => {
+    const s = skeletonOf("3IDHT0zF");
+    expect(s?.siege).toEqual({ line: ">c", walls: 5, round: 17 });
+    expect(s?.families).toContain("siege");
+  });
+
+  test("no siege with 4 walls on the line, or when the cat goes through a gap in it", () => {
+    const { game, engine } = JSON.parse(
+      readFileSync(new URL("fixtures/3IDHT0zF.json", import.meta.url), "utf8"),
+    ) as { game: SemanticGame; engine: EngineData | null };
+    const facts = gameFacts(game, engine, null, null);
+    const labels = labelGame(facts);
+    const { ending } = pickMarks(facts, labels);
+    const siegeOf = (plies: typeof facts.plies) =>
+      storySkeleton({ ...facts, plies }, labels, ending)?.siege;
+    expect(siegeOf(facts.plies)).not.toBeNull();
+    expect(
+      siegeOf(
+        facts.plies.map((p) => ({
+          ...p,
+          walls: p.walls.filter((w) => w !== ">c1"),
+        })),
+      ),
+    ).toBeNull();
+    // The cat's step at 17 goes d8 -> c7, over the end at c6. With the line's
+    // top wall at c8 the same step goes through the gap at c7.
+    expect(
+      siegeOf(
+        facts.plies.map((p) => ({
+          ...p,
+          walls: p.walls.map((w) => (w === ">c6" ? ">c8" : w)),
+        })),
+      ),
+    ).toBeNull();
+  });
+
+  test("wall duel: a mark and no family (lab-2026-12-19-41: 12, 15, 26; the Director 2026-12-26)", () => {
+    const s = skeletonOf("lab-2026-12-19-41");
+    expect(s?.wallDuel).toEqual([12, 15, 26]);
+    expect(s?.families).toEqual(["save-then-hunt"]);
+    expect(skeletonOf("lab-2026-12-24-44")?.wallDuel).toBeNull();
+  });
+
+  test("the pick line names the shape and its plies", () => {
+    const line = (id: string) => {
+      const s = skeletonOf(id);
+      return s == null ? "" : skeletonWords(s);
+    };
+    expect(line("lab-2026-12-24-44")).toContain(
+      "C84 family: walk-back (2 -> 10 at 24, back at 37)",
+    );
+    expect(line("3IDHT0zF")).toContain(
+      "siege (5 walls on >c, the cat goes round at 17)",
+    );
+    expect(line("lab-2026-12-19-41")).toContain(
+      "C84 family: save-then-hunt; wall duel (no family): big walls at 12, 15, 26",
+    );
   });
 
   test("no capture, no skeleton (a resignation)", () => {

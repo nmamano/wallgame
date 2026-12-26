@@ -1075,12 +1075,40 @@ export const photoFinish = (e: Ending): boolean =>
  * mark found 7 of 9 own-wall stories and also fired on 24 of 34 other traps;
  * the narrowest rule found 5 and fired on 15. The wall count stays.
  */
-export type StoryFamily = "race" | "save-then-hunt";
+export type StoryFamily = "race" | "save-then-hunt" | "walk-back" | "siege";
 
 /** Save-then-hunt: the save starts at this walk or less (kMg: 1 -> 11). */
 export const SAVE_HUNT_FROM = 3;
 /** Save-then-hunt: the save adds this much walk or more. */
 export const SAVE_HUNT_RISE = 6;
+/** Walk-back: the walls add this much walk or more to a cat at THREAT_WALK. */
+export const WALK_BACK_RISE = 8;
+/** Siege: the loser has this many walls or more on one grid line. */
+export const SIEGE_WALLS = 5;
+/** Siege and wall duel: a wall that adds this much walk is a big wall. */
+export const BIG_WALL_RISE = 4;
+/** Wall duel: one side answers the other's big wall within this many plies. */
+export const DUEL_ANSWER_PLIES = 3;
+
+/** A cat close to the mouse is walled out, and the same cat comes back. */
+export interface WalkBack {
+  /** The ply of the walls. */
+  turn: number;
+  before: number;
+  after: number;
+  /** The ply where that cat is at THREAT_WALK or less again. */
+  back: number;
+}
+
+/** The loser's long wall line, and the winner's cat that goes round its end. */
+export interface Siege {
+  /** The grid line: ">c" is the line right of column c, "^4" above row 4. */
+  line: string;
+  /** The loser's walls on it when the cat goes round. */
+  walls: number;
+  /** The ply where the cat goes round the end. */
+  round: number;
+}
 
 export interface StorySkeleton {
   /**
@@ -1104,10 +1132,141 @@ export interface StorySkeleton {
    *   trap, was called race on 2026-12-18);
    * - save-then-hunt: no photo finish, and the winner once saved its own
    *   mouse from SAVE_HUNT_FROM or less by SAVE_HUNT_RISE or more with a
-   *   save or a punish (kMgQlvpa 11: 1 -> 11; 6rF9uQVH 12: 2 -> 14).
+   *   save or a punish (kMgQlvpa 11: 1 -> 11; 6rF9uQVH 12: 2 -> 14);
+   * - walk-back and siege: the two fields below (the Director, 2026-12-26).
+   * A game can have more than one; the Director says which one its story
+   * tells.
    */
   families: StoryFamily[];
+  /**
+   * A cat at THREAT_WALK or less is walled out by WALK_BACK_RISE or more,
+   * walks back, and wins or ends THREAT_WALK short (lab-2026-12-24-44 24:
+   * 2 -> 10, back at 37). The last such turn.
+   */
+  walkBack: WalkBack | null;
+  /**
+   * The loser's SIEGE_WALLS or more walls on one line push the winner's cat
+   * away, and that cat goes round an end of the line (3IDHT0zF: c1-c6, round
+   * it at 17).
+   */
+  siege: Siege | null;
+  /**
+   * INFO, no family (the Director, 2026-12-26): the plies of the labelled big
+   * walls when both sides build them, 3 or more in all, one of them answers
+   * the other side's within DUEL_ANSWER_PLIES, and the lead changes in the
+   * last third (lab-2026-12-19-41: 12, 15, 26). Null without a duel.
+   */
+  wallDuel: number[] | null;
 }
+
+/** How a player's walls changed the walk of the other player's cat. */
+interface WallPush {
+  ply: number;
+  /** The player whose cat is pushed. */
+  cat: 1 | 2;
+  before: number;
+  after: number;
+}
+
+const catHunt = (p: PlyFacts, player: number) =>
+  p.hunts.find(
+    (h) =>
+      h.hunter.type === "cat" &&
+      h.hunter.player === player &&
+      h.target.type === "mouse",
+  );
+
+const wallPushes = (facts: GameFacts): WallPush[] =>
+  facts.plies.flatMap((p) => {
+    const cat = p.mover === 1 ? 2 : 1;
+    const h = catHunt(p, cat);
+    return p.walls.length === 0 || h?.before == null || h.after == null
+      ? []
+      : [{ ply: p.ply, cat, before: h.before, after: h.after }];
+  });
+
+const findWalkBack = (
+  facts: GameFacts,
+  pushes: WallPush[],
+): WalkBack | null => {
+  const last = facts.plies[facts.plies.length - 1];
+  for (const { ply, cat, before, after } of pushes.toReversed()) {
+    if (before > THREAT_WALK || after - before < WALK_BACK_RISE) continue;
+    const back = facts.plies.find((p) => {
+      const walk = p.mover === cat ? catHunt(p, cat)?.after : null;
+      return p.ply > ply && walk != null && walk <= THREAT_WALK;
+    });
+    const end = catHunt(last, cat)?.after;
+    const arrives = facts.winner === cat || (end != null && end <= THREAT_WALK);
+    if (back !== undefined && arrives)
+      return { turn: ply, before, after, back: back.ply };
+  }
+  return null;
+};
+
+const findSiege = (facts: GameFacts, pushes: WallPush[]): Siege | null => {
+  const { winner } = facts;
+  const pushed = new Set(
+    pushes
+      .filter((x) => x.cat === winner && x.after - x.before >= BIG_WALL_RISE)
+      .map((x) => x.ply),
+  );
+  const column = (cell: string) => cell.charCodeAt(0) - 96;
+  const row = (cell: string) => Number(cell.slice(1));
+  // Each line: where its walls stand along it, and if one pushed the cat.
+  const lines = new Map<string, { at: number[]; pushes: boolean }>();
+  for (const p of facts.plies) {
+    if (p.mover !== winner) {
+      for (const wall of p.walls) {
+        const cell = wall.slice(1);
+        const upright = wall.startsWith(">");
+        const key = upright ? `>${cell[0]}` : `^${row(cell)}`;
+        const line = lines.get(key) ?? { at: [], pushes: false };
+        line.at.push(upright ? row(cell) : column(cell));
+        line.pushes ||= pushed.has(p.ply);
+        lines.set(key, line);
+      }
+      continue;
+    }
+    const h = catHunt(p, winner);
+    if (h === undefined) continue;
+    for (const [key, { at, pushes }] of lines) {
+      if (at.length < SIEGE_WALLS || !pushes) continue;
+      const upright = key.startsWith(">");
+      const across = upright ? column : row;
+      const along = upright ? row : column;
+      const edge = upright ? column(key.slice(1)) : Number(key.slice(1));
+      const ends = [h.hunterFrom, h.hunterTo];
+      const crosses = across(ends[0]) <= edge !== across(ends[1]) <= edge;
+      const reach = ends.map(along);
+      const pastEnd =
+        Math.max(...reach) > Math.max(...at) ||
+        Math.min(...reach) < Math.min(...at);
+      if (crosses && pastEnd)
+        return { line: key, walls: at.length, round: p.ply };
+    }
+  }
+  return null;
+};
+
+const findWallDuel = (
+  facts: GameFacts,
+  labels: GameLabels,
+  pushes: WallPush[],
+): number[] | null => {
+  const { moments, leadChanges } = labels.pace;
+  const big = pushes.filter(
+    (x) => x.after - x.before >= BIG_WALL_RISE && moments.includes(x.ply),
+  );
+  const answered = big.some(
+    (x, i) =>
+      i > 0 &&
+      big[i - 1].cat !== x.cat &&
+      x.ply - big[i - 1].ply <= DUEL_ANSWER_PLIES,
+  );
+  const late = leadChanges.some((ply) => ply >= (facts.plies.length * 2) / 3);
+  return big.length >= 3 && answered && late ? big.map((x) => x.ply) : null;
+};
 
 /** The skeleton of a capture; null for any other ending. */
 export const storySkeleton = (
@@ -1166,11 +1325,17 @@ export const storySkeleton = (
       l.focus.before <= SAVE_HUNT_FROM &&
       l.focus.after - l.focus.before >= SAVE_HUNT_RISE,
   );
+  const pushes = wallPushes(facts);
+  const walkBack = findWalkBack(facts, pushes);
+  const siege = findSiege(facts, pushes);
   const families: StoryFamily[] = [
     ...(loserRaced ? (["race"] as const) : []),
     ...(!photoFinish(e) && bigSave ? (["save-then-hunt"] as const) : []),
+    ...(walkBack !== null ? (["walk-back"] as const) : []),
+    ...(siege !== null ? (["siege"] as const) : []),
   ];
-  return { sealWalls, loserRaced, families };
+  const wallDuel = findWallDuel(facts, labels, pushes);
+  return { sealWalls, loserRaced, families, walkBack, siege, wallDuel };
 };
 
 /** The skeleton in words for the pick marks line. */
@@ -1180,9 +1345,27 @@ export const skeletonWords = (s: StorySkeleton): string => {
     loser + winner > 0
       ? `; walls on the caught mouse's cell: the loser's ${loser}, the winner's ${winner}`
       : "";
+  const details: Record<StoryFamily, string> = {
+    race: "",
+    "save-then-hunt": "",
+    "walk-back":
+      s.walkBack === null
+        ? ""
+        : ` (${s.walkBack.before} -> ${s.walkBack.after} at ${s.walkBack.turn}, back at ${s.walkBack.back})`,
+    siege:
+      s.siege === null
+        ? ""
+        : ` (${s.siege.walls} walls on ${s.siege.line}, the cat goes round at ${s.siege.round})`,
+  };
   const families =
-    s.families.length > 0 ? `; C84 family: ${s.families.join(", ")}` : "";
-  return `${walls}${s.loserRaced ? "; the loser races at the end (no wall)" : ""}${families}`;
+    s.families.length > 0
+      ? `; C84 family: ${s.families.map((f) => `${f}${details[f]}`).join(", ")}`
+      : "";
+  const duel =
+    s.wallDuel === null
+      ? ""
+      : `; wall duel (no family): big walls at ${s.wallDuel.join(", ")}`;
+  return `${walls}${s.loserRaced ? "; the loser races at the end (no wall)" : ""}${families}${duel}`;
 };
 
 /** The ending in words for the pick marks line. */
