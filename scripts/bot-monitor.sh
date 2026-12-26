@@ -31,6 +31,8 @@
 # bot engine process crashing. Each event is alerted once: state files beside
 # STATE_FILE remember the games and the log position already reported.
 #
+# And on account deletions that are not finished after 24 hours.
+#
 # Install as a systemd user timer: see scripts/wallgame-bot-monitor.{service,timer}
 set -uo pipefail
 
@@ -70,6 +72,8 @@ FORFEITS_TARGET="${WALLGAME_FORFEITS_TARGET:-}"
 FORFEITS_KEY="${WALLGAME_FORFEITS_KEY:-}"
 FORFEITS_KNOWN_HOSTS="${WALLGAME_FORFEITS_KNOWN_HOSTS:-}"
 read -r -a FORFEITS_SSH <<< "${WALLGAME_FORFEITS_SSH:-ssh -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15}"
+# "on" when that login also has the command wallgame-stuck-deletions.
+STUCK_DELETIONS="${WALLGAME_STUCK_DELETIONS:-}"
 
 STATE_FILE="${WALLGAME_MONITOR_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/wallgame-bot-monitor.state}"
 
@@ -233,6 +237,53 @@ else
   fi
 fi
 
+# --- Reads from the production host -----------------------------------------------
+READ_FAIL_WARN_RUNS=12 # failed reads in a row (1 hour at 5 min) before a warning
+
+# One read of a forced command. Prints its lines, the header first.
+read_production() { # command, header
+  local out
+  out="$(timeout 40 "${FORFEITS_SSH[@]}" -i "$FORFEITS_KEY" \
+    -o "UserKnownHostsFile=$FORFEITS_KNOWN_HOSTS" \
+    "$FORFEITS_TARGET" "$1" 2>/dev/null)" || return 1
+  [ "$(head -n 1 <<< "$out")" = "$2" ] || return 1
+  printf '%s\n' "$out"
+}
+
+# A single failed read is normal on a slow host, and what happened in that time
+# is not lost: the next good read still shows it. So warn only when reads have
+# failed for READ_FAIL_WARN_RUNS runs in a row, once.
+# The file holds: failed runs in a row, 1 if the warning went out, the epoch of
+# the first failure. An empty file is from before the count existed, when the
+# warning went out on the first failure.
+note_failed_read() { # file, what is read, what is alerted late
+  local failed=0 warned=1 since="$now_epoch" mins
+  if [ -s "$1" ]; then
+    read -r failed warned since < "$1"
+  elif [ ! -f "$1" ]; then
+    warned=0
+  fi
+  [[ "$failed" =~ ^[0-9]+$ ]] || failed=0
+  [[ "$since" =~ ^[0-9]+$ ]] || since="$now_epoch"
+  failed=$((failed + 1))
+  if [ "$warned" != "1" ] && [ "$failed" -ge "$READ_FAIL_WARN_RUNS" ]; then
+    mins=$(( (now_epoch - since) / 60 + 5 ))
+    send_discord "⚠️ **Cannot read $2** for ${failed} checks in a row (about ${mins} minutes, ${now}). $3 in this time is alerted only when a read works again."
+    warned=1
+  fi
+  echo "$failed $warned $since" > "$1"
+}
+
+# The recovery line only answers a warning; a short failure sends nothing.
+note_good_read() { # file, what is read
+  [ -f "$1" ] || return 0
+  local was_warned=1
+  [ -s "$1" ] && read -r _ was_warned _ < "$1"
+  rm -f "$1"
+  [ "$was_warned" = "1" ] && send_discord "✅ **$2 can be read again** (${now})."
+  return 0
+}
+
 # --- Bot forfeits ---------------------------------------------------------------
 # The production database records why the server forfeited each bot game
 # (game_details.bot_resign_cause). The forced-command login returns the 50
@@ -241,7 +292,6 @@ FORFEITS_FILE="$STATE_FILE.forfeits"
 FORFEITS_FAILING_FILE="$STATE_FILE.forfeits-failing"
 FORFEITS_HEADER="game_id|started_at|bot_id|bot_resign_cause|puzzle_id|moves_count"
 FORFEITS_BURST=3 # more new forfeits than this in one tick go out as one alert
-FORFEITS_FAIL_WARN_RUNS=12 # failed reads in a row (1 hour at 5 min) before a warning
 
 # The display name of each bot id. A forfeit burst names up to 50 games, so
 # the lookup starts no process per game.
@@ -254,40 +304,11 @@ done
 check_forfeits() {
   [ -n "$FORFEITS_TARGET" ] || return
   local out first_run=0 id started bot cause puzzle moves where label seen_id
-  if ! out="$(timeout 40 "${FORFEITS_SSH[@]}" -i "$FORFEITS_KEY" \
-        -o "UserKnownHostsFile=$FORFEITS_KNOWN_HOSTS" \
-        "$FORFEITS_TARGET" wallgame-bot-forfeits 2>/dev/null)" ||
-     [ "$(head -n 1 <<< "$out")" != "$FORFEITS_HEADER" ]; then
-    # A single failed read is normal on a slow host, and a forfeit in that
-    # time is not lost: the next good read still lists it. So warn only when
-    # reads have failed for FORFEITS_FAIL_WARN_RUNS runs in a row, once.
-    # The file holds: failed runs in a row, 1 if the warning went out, the
-    # epoch of the first failure. An empty file is from before the count
-    # existed, when the warning went out on the first failure.
-    local failed=0 warned=1 since="$now_epoch" mins
-    if [ -s "$FORFEITS_FAILING_FILE" ]; then
-      read -r failed warned since < "$FORFEITS_FAILING_FILE"
-    elif [ ! -f "$FORFEITS_FAILING_FILE" ]; then
-      warned=0
-    fi
-    [[ "$failed" =~ ^[0-9]+$ ]] || failed=0
-    [[ "$since" =~ ^[0-9]+$ ]] || since="$now_epoch"
-    failed=$((failed + 1))
-    if [ "$warned" != "1" ] && [ "$failed" -ge "$FORFEITS_FAIL_WARN_RUNS" ]; then
-      mins=$(( (now_epoch - since) / 60 + 5 ))
-      send_discord "⚠️ **Cannot read the bot forfeit list** for ${failed} checks in a row (about ${mins} minutes, ${now}). A bot forfeit in this time is alerted only when a read works again."
-      warned=1
-    fi
-    echo "$failed $warned $since" > "$FORFEITS_FAILING_FILE"
+  if ! out="$(read_production wallgame-bot-forfeits "$FORFEITS_HEADER")"; then
+    note_failed_read "$FORFEITS_FAILING_FILE" "the bot forfeit list" "A bot forfeit"
     return
   fi
-  if [ -f "$FORFEITS_FAILING_FILE" ]; then
-    # The recovery line only answers a warning; a short failure sends nothing.
-    local was_warned=1
-    [ -s "$FORFEITS_FAILING_FILE" ] && read -r _ was_warned _ < "$FORFEITS_FAILING_FILE"
-    rm -f "$FORFEITS_FAILING_FILE"
-    [ "$was_warned" = "1" ] && send_discord "✅ **The bot forfeit list can be read again** (${now})."
-  fi
+  note_good_read "$FORFEITS_FAILING_FILE" "The bot forfeit list"
 
   # The first run only learns what is already there: an alert per forfeit of
   # the list would be history, not news. The file is made here, whatever the
@@ -338,6 +359,34 @@ check_forfeits() {
   tail -n 500 "$FORFEITS_FILE" > "$FORFEITS_FILE.tmp" && mv "$FORFEITS_FILE.tmp" "$FORFEITS_FILE"
 }
 
+# --- Stuck account deletions --------------------------------------------------------
+# When a player deletes the account, the server also deletes the login at Kinde,
+# our sign-in service, and tries again every 10 minutes (server/account-deletion.ts).
+# After 24 hours a person must look: the player's email address is still there.
+# The database answers also when that retry itself is dead. No player data here:
+# an alert also goes to Discord.
+DELETIONS_FILE="$STATE_FILE.deletions"
+DELETIONS_FAILING_FILE="$STATE_FILE.deletions-failing"
+
+check_deletions() {
+  [ -n "$FORFEITS_TARGET" ] && [ "$STUCK_DELETIONS" = "on" ] || return
+  local out stuck oldest last=0
+  out="$(read_production wallgame-stuck-deletions "stuck|oldest_requested_at")" &&
+    IFS='|' read -r stuck oldest <<< "$(tail -n +2 <<< "$out")"
+  # No number is a failed read, never a 0.
+  if ! [[ "${stuck:-}" =~ ^[0-9]+$ ]]; then
+    note_failed_read "$DELETIONS_FAILING_FILE" "the stuck account deletions" "A deletion that got stuck"
+    return
+  fi
+  note_good_read "$DELETIONS_FAILING_FILE" "The stuck account deletions"
+  [ -s "$DELETIONS_FILE" ] && read -r last < "$DELETIONS_FILE"
+  [[ "$last" =~ ^[0-9]+$ ]] || last=0
+  if [ "$stuck" -gt "$last" ]; then
+    send_discord "🗑️ **${stuck} account deletion(s) not finished after 24 hours** (seen ${now}), the oldest from ${oldest}. The player's login may still be at Kinde. Read the app log for [account-deletion]."
+  fi
+  echo "$stuck" > "$DELETIONS_FILE"
+}
+
 # --- Engine crashes ---------------------------------------------------------------
 # The bot client logs "Bot <id> will NOT be advertised: <reason>" when it
 # withdraws a bot - an engine that exited, at startup or in a game - followed by
@@ -381,6 +430,7 @@ Any game it was playing appears in a forfeit alert. Investigate the crash."
 }
 
 check_forfeits
+check_deletions
 check_crashes
 
 printf '%s\n%s\n%s\n%s\n' "$state" "$fails" "$last_restart" "$slow_runs" > "$STATE_FILE"
