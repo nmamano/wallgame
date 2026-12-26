@@ -22,13 +22,15 @@ const siteCode =
     readFileSync(join(DIST, "index.html"), "utf8"),
   )?.[1];
 if (!siteCode) throw new Error("index.html names no script of the site");
-const homePage = readdirSync(join(DIST, "assets"))
+/** The home page's own file: the one that sets the mark for app-start.ts. */
+const [homePage, ...others] = readdirSync(join(DIST, "assets"))
+  .filter((name) => name.endsWith(".js"))
   .map((name) => `assets/${name}`)
-  .find((name) => {
-    const code = name.endsWith(".js") && readFileSync(join(DIST, name), "utf8");
-    return code && name !== siteCode && code.includes("Find Others");
-  });
-if (!homePage) throw new Error("no page file of the home page");
+  .filter((name) =>
+    readFileSync(join(DIST, name), "utf8").includes("firstScreen"),
+  );
+if (!homePage || homePage === siteCode || others.length > 0)
+  throw new Error("not exactly one page file of the home page");
 
 const prepend = (folder: string, file: string, code: string) => {
   const path = join(folder, file);
