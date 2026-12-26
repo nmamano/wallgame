@@ -40,6 +40,13 @@ test("a development page has a socket without encryption", () => {
   );
 });
 
+test("a broken game id stays in the path of the socket's address", () => {
+  openPage("https://wallgame.io");
+  expect(siteSocketUrl("/ws/games/a#b?c", { token: "t" })).toBe(
+    "wss://wallgame.io/ws/games/a%23b%3Fc?token=t",
+  );
+});
+
 test.each(["capacitor://localhost", "https://localhost"])(
   "the app (%s) uses the server's address",
   (page) => {
@@ -64,8 +71,31 @@ const OWN_ADDRESS: Record<string, string> = {
   "lib/site-origin.ts": "the one place",
   "main.tsx": "the page counts: which links stay on the page",
 };
+/**
+ * Reads the page's own address (setting location.href is fine), or starts a
+ * server address with a string. It does not see `const { origin } = location`,
+ * a "/ws" string in a constant, or fetch("api/x") without the slash.
+ */
 const BUILDS_AN_ADDRESS =
-  /location\.(origin|host)\b|fetch\(\s*["'`]\/|(action|href)="\/api|new WebSocket\(["'`]/;
+  /location\.(origin|host|href)\b(?!\s*=[^=])|["'`]\/api\b|new (WebSocket|EventSource)\(\s*["'`]|hc<\w+>\(\s*["'`]|document\.(baseURI|URL)\b/;
+
+test.each([
+  'const u = "/api/x"; fetch(u)',
+  "href={`/api/login`}",
+  'location.href = "/api/login"',
+  "share(window.location.href)",
+  "if (location.href === before) return",
+  'new WebSocket("/ws/lobby")',
+  'hc<ApiRoutes>("/")',
+])("the rule catches %s", (code) => {
+  expect(code).toMatch(BUILDS_AN_ADDRESS);
+});
+
+test("the rule lets the page go to a link", () => {
+  expect('window.location.href = authHref("login")').not.toMatch(
+    BUILDS_AN_ADDRESS,
+  );
+});
 
 test("no other file of the site builds a server address", async () => {
   const root = new URL("../frontend/src/", import.meta.url).pathname;

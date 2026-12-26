@@ -24,7 +24,10 @@ export const siteSocketUrl = (
   path: string,
   parameters: Record<string, string> = {},
 ): string => {
-  const url = new URL(path, siteOrigin());
+  const url = new URL(siteOrigin());
+  // Not new URL(path, ...): that reads a "?" or "#" in a game id as the start
+  // of the parameters or of the #part.
+  url.pathname = path;
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.search = new URLSearchParams(parameters).toString();
   return url.toString();

@@ -58,7 +58,7 @@ export function useWinOffer({
   return {
     trigger: offerTrigger,
     handleSignUp: () => {
-      // Before the navigation: assigning location.href can tear the page
+      // Before the navigation: the assignment below can tear the page
       // down before a queued request leaves.
       browserSendEvent(NUDGE_SIGNUP_CLICK_EVENT, { trigger: offerTrigger });
       // Back to this game after the sign-up, where its guest games are
