@@ -8,7 +8,7 @@ import {
   type PuzzleVoteState,
   type GamePositionPuzzle,
 } from "../../../shared/contracts/puzzles";
-import { getAnonymousId } from "./anonymous-id";
+import { getAnonymousId, knownAnonymousId } from "./anonymous-id";
 import { hc, type ClientResponse } from "hono/client";
 import { type ApiRoutes } from "@server/app";
 import { queryOptions } from "@tanstack/react-query";
@@ -446,6 +446,23 @@ export const PUZZLE_PROGRESS_QUERY_KEY = ["puzzle-progress"] as const;
 export const fetchPuzzleProgress =
   async (): Promise<PuzzleProgressResponse> => {
     const raw = await handleResponse<unknown>(api.puzzles.progress.$get());
+    return puzzleProgressResponseSchema.parse(raw);
+  };
+
+/** The same for a guest: what this browser has won. */
+export const fetchGuestPuzzleProgress =
+  async (): Promise<PuzzleProgressResponse> => {
+    const anonymousId = knownAnonymousId();
+    // Nobody has played in this browser yet.
+    if (!anonymousId)
+      return {
+        verifiedSolvedSavedPuzzleIds: [],
+        assertedCompletedSavedPuzzleIds: [],
+        completedCampaignLevelIds: [],
+      };
+    const raw = await handleResponse<unknown>(
+      api.puzzles["guest-progress"].$post({ json: { anonymousId } }),
+    );
     return puzzleProgressResponseSchema.parse(raw);
   };
 

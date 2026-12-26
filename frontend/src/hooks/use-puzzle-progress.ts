@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import {
   PUZZLE_PROGRESS_QUERY_KEY,
+  fetchGuestPuzzleProgress,
   fetchPuzzleProgress,
   reportScriptedPuzzleCompletion,
   userQueryOptions,
@@ -27,18 +28,21 @@ import { createCompletionRetry } from "@/lib/completion-retry";
  * is inactive while a game is being played, so the invalidation marks it
  * stale and returning to the puzzle list is what actually fetches.
  */
-export const puzzleProgressQueryOptions = {
-  queryKey: PUZZLE_PROGRESS_QUERY_KEY,
-  queryFn: fetchPuzzleProgress,
-  staleTime: 0,
-  refetchOnMount: "always",
-} as const;
+export const puzzleProgressQueryOptions = (isLoggedIn: boolean) =>
+  ({
+    // Two keys, so that the marks of one never show for the other.
+    queryKey: [...PUZZLE_PROGRESS_QUERY_KEY, isLoggedIn ? "account" : "guest"],
+    queryFn: isLoggedIn ? fetchPuzzleProgress : fetchGuestPuzzleProgress,
+    staleTime: 0,
+    refetchOnMount: "always",
+    // The list waits for this before it shows. A guest can do without the marks.
+    ...(isLoggedIn ? {} : { retry: false }),
+  }) as const;
 
 /**
- * Puzzle completion, server-side (S-G3). Progress follows the account rather
- * than the browser, which is why this replaced a localStorage hook outright:
- * anonymous visitors are shown no completion state at all, so a local
- * fallback would only produce markers that vanish on another device.
+ * Puzzle completion, server-side (S-G3). An account's progress follows the
+ * account. A guest sees the puzzles that this browser won against the bot
+ * (9ca2e6f7), read from the same stored games: the browser keeps no list.
  *
  * The three sets do not share a trust model. A GENERATED puzzle counts as
  * solved only when the server can see a decisive win in a game it launched as
@@ -58,9 +62,9 @@ export function usePuzzleProgress() {
   const isLoggedIn = !!userData?.user;
 
   const progressQuery = useQuery({
-    ...puzzleProgressQueryOptions,
-    // The endpoint answers 401 when logged out; only ask once we know.
-    enabled: !userPending && isLoggedIn,
+    ...puzzleProgressQueryOptions(isLoggedIn),
+    // Whose progress it is must be known first.
+    enabled: !userPending,
   });
 
   // Memoised because the `?? []` fallback would otherwise be a fresh array

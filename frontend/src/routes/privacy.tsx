@@ -15,7 +15,7 @@ export const Route = createFileRoute("/privacy")({
  * its words and loses its links to other sites (lib/embedded-mode.ts).
  */
 const privacyContent = (embedded: boolean) => `
-_Last updated: October 27, 2026_
+_Last updated: December 26, 2026_
 
 Wall Game is a free board game website at wallgame.io, made by Nil Mamano. This page tells you what data the site keeps, why it keeps it, and who else gets it.
 
@@ -23,7 +23,7 @@ Wall Game is a free board game website at wallgame.io, made by Nil Mamano. This 
 
 You can play without an account. Then:
 
-- Your browser keeps a random id for Wall Game. We save this id with each game that you play, so that we can count how many players come back. It does not tell us who you are.
+- Your browser keeps a random id for Wall Game. We save this id with each game that you play, so that we can count how many players come back, and show you in this browser which puzzles you solved. It does not tell us who you are.
 - In games, you get a guest name such as "Guest Otter".
 - Your settings (theme, sound, board look) stay in your browser.
 

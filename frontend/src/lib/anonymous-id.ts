@@ -33,6 +33,18 @@ function browserStorage(): IdStorage | undefined {
   }
 }
 
+/** This browser's id if it has one already. A page that only reads makes none. */
+export function knownAnonymousId(
+  storage: IdStorage | undefined = browserStorage(),
+): string | undefined {
+  try {
+    const existing = storage?.getItem(STORAGE_KEY);
+    return isAnonymousId(existing) ? existing : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * This browser's id, or undefined when it cannot be stored durably.
  *

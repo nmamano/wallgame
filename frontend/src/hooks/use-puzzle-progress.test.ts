@@ -20,29 +20,38 @@ import type { PuzzleProgressResponse } from "../../../shared/contracts/puzzles";
 
 describe("puzzle progress freshness", () => {
   it("re-reads on mount rather than trusting the cache", () => {
-    expect(puzzleProgressQueryOptions.staleTime).toBe(0);
-    expect(puzzleProgressQueryOptions.refetchOnMount).toBe("always");
+    expect(puzzleProgressQueryOptions(true).staleTime).toBe(0);
+    expect(puzzleProgressQueryOptions(true).refetchOnMount).toBe("always");
   });
 
   it("invalidates the cached progress a win may have changed", () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(PUZZLE_PROGRESS_QUERY_KEY, {
-      verifiedSolvedSavedPuzzleIds: [],
-      assertedCompletedSavedPuzzleIds: [],
-    });
-    expect(
-      queryClient.getQueryState(PUZZLE_PROGRESS_QUERY_KEY)?.isInvalidated,
-    ).toBe(false);
+    const keys = [true, false].map(
+      (isLoggedIn) => puzzleProgressQueryOptions(isLoggedIn).queryKey,
+    );
+    const stale = () =>
+      keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
+    for (const key of keys) {
+      queryClient.setQueryData(key, {
+        verifiedSolvedSavedPuzzleIds: [],
+        assertedCompletedSavedPuzzleIds: [],
+      });
+    }
+    expect(stale()).toEqual([false, false]);
 
     invalidatePuzzleProgress(queryClient);
 
-    expect(
-      queryClient.getQueryState(PUZZLE_PROGRESS_QUERY_KEY)?.isInvalidated,
-    ).toBe(true);
+    expect(stale()).toEqual([true, true]);
   });
 
-  it("uses the same key the API module exposes for invalidation", () => {
-    expect(puzzleProgressQueryOptions.queryKey).toBe(PUZZLE_PROGRESS_QUERY_KEY);
+  it("keeps an account's marks apart from those of a guest", () => {
+    const [account, guest] = [true, false].map(
+      (isLoggedIn) => puzzleProgressQueryOptions(isLoggedIn).queryKey,
+    );
+    expect(account).not.toEqual(guest);
+    // Both start with the key that the API module exposes for invalidation.
+    expect(account[0]).toBe(PUZZLE_PROGRESS_QUERY_KEY[0]);
+    expect(guest[0]).toBe(PUZZLE_PROGRESS_QUERY_KEY[0]);
   });
 
   it("carries campaign completion in the unified payload (S-FOLD)", () => {

@@ -10,6 +10,7 @@ import {
   hasVerifiedSavedPuzzleSolve,
   readPuzzleProgress,
   recordScriptedCompletion,
+  readGuestPuzzleProgress,
 } from "../games/puzzle-progress";
 import {
   clearVote,
@@ -19,6 +20,7 @@ import {
 } from "../games/puzzle-votes";
 import {
   mapSavedPuzzleRows,
+  guestProgressRequestSchema,
   puzzleVoteRequestSchema,
   scriptedCompletionRequestSchema,
   type GamePositionPuzzle,
@@ -57,6 +59,13 @@ import {
  */
 const anonymousCompletionLimiter = createAnonymousWriteLimiter({
   limit: 30,
+  windowMs: 60 * 60 * 1000,
+  maxKeys: 10_000,
+});
+
+/** For the database's sake; a whole school behind one address stays below it. */
+const guestProgressLimiter = createAnonymousWriteLimiter({
+  limit: 600,
   windowMs: 60 * 60 * 1000,
   maxKeys: 10_000,
 });
@@ -179,6 +188,32 @@ export const puzzlesRoute = new Hono()
       return c.json({ error: "Failed to load progress" }, 500);
     }
   })
+
+  /**
+   * The wins of a guest, for the browser that names its id. Whoever has the id
+   * can read them, so it comes in the body and is never logged or sent back
+   * (see /me/guest-games). An unknown id gets an empty list like a new one.
+   */
+  .post(
+    "/guest-progress",
+    zValidator("json", guestProgressRequestSchema),
+    async (c) => {
+      if (!guestProgressLimiter.tryConsume(clientNetworkKey(c.req.raw.headers)))
+        return c.json({ error: "Too many requests" }, 429);
+      c.header("Cache-Control", "no-store");
+      try {
+        const { anonymousId } = c.req.valid("json");
+        return c.json(await readGuestPuzzleProgress(anonymousId));
+      } catch (error) {
+        // Not the error itself: a failed query names its parameters, so the id.
+        const { cause } = error as Error;
+        console.error("[puzzles] failed to read a guest's progress", {
+          cause: cause instanceof Error ? cause.message : undefined,
+        });
+        return c.json({ error: "Failed to load progress" }, 500);
+      }
+    },
+  )
 
   /**
    * Record a completion asserted by the client. Asserted by nature — a

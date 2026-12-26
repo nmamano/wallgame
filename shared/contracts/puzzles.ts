@@ -29,6 +29,7 @@
 
 import { z } from "zod";
 import { authoredPositionConfigSchema, cellSchema } from "./games";
+import { ANONYMOUS_ID_PATTERN } from "../domain/anonymous-id";
 import type { PlayerAppearance, PlayerId } from "../domain/game-types";
 import type { PuzzleLaunch } from "../domain/puzzle-lead-in";
 
@@ -347,6 +348,11 @@ export const puzzleProgressResponseSchema = z.object({
   assertedCompletedSavedPuzzleIds: z.array(nonempty),
   completedCampaignLevelIds: z.array(nonempty),
 });
+
+/** Body of POST /api/puzzles/guest-progress. The id is a secret, so no GET. */
+export const guestProgressRequestSchema = z
+  .object({ anonymousId: z.string().regex(ANONYMOUS_ID_PATTERN) })
+  .strict();
 
 /** Body of the client-asserted scripted-completion write. */
 export const scriptedCompletionRequestSchema = z

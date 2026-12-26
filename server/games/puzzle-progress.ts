@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, ne } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { db } from "../db";
@@ -39,13 +39,19 @@ import type { PuzzleProgressResponse } from "../../shared/contracts/puzzles";
  * Both now name saved_puzzles rows: the handcrafted set moved into that table,
  * so the old "1".."10" ids are gone and the split is purely about evidence.
  */
+/** Who solved: an account, or a browser in the games it played without one. */
+type Solver = { userId: number } | { guestBrowserId: string };
+
 /**
  * THE decisive-win query. Every caller that asks "did the server watch this
- * user win this puzzle" goes through here, so the rule — and its rank-2
+ * player win this puzzle" goes through here, so the rule — and its rank-2
  * subtlety — exists exactly once. `puzzleId` narrows it to a single puzzle;
- * omitting it returns every puzzle the user has solved.
+ * omitting it returns every puzzle the player has solved.
+ *
+ * A guest's query reads the whole of game_players, as no index has the browser
+ * id: 14 ms for 39,000 rows on 2026-12-26. From about 50 ms on it needs one.
  */
-const decisiveSavedPuzzleSolves = (userId: number, puzzleId?: string) => {
+const decisiveSavedPuzzleSolves = (solver: Solver, puzzleId?: string) => {
   const opponent = alias(gamePlayersTable, "opponent");
 
   return db
@@ -55,7 +61,12 @@ const decisiveSavedPuzzleSolves = (userId: number, puzzleId?: string) => {
       gamePlayersTable,
       and(
         eq(gamePlayersTable.gameId, gamesTable.gameId),
-        eq(gamePlayersTable.userId, userId),
+        "userId" in solver
+          ? eq(gamePlayersTable.userId, solver.userId)
+          : and(
+              eq(gamePlayersTable.anonymousId, solver.guestBrowserId),
+              isNull(gamePlayersTable.userId),
+            ),
         eq(gamePlayersTable.outcomeRank, 1),
       ),
     )
@@ -75,13 +86,13 @@ const decisiveSavedPuzzleSolves = (userId: number, puzzleId?: string) => {
 };
 
 /**
- * Which saved puzzles the server watched the user win. Sorted, so callers
+ * Which saved puzzles the server watched the player win. Sorted, so callers
  * and their tests see a deterministic list.
  */
-export const readVerifiedSolvedSavedPuzzleIds = async (
-  userId: number,
+const readVerifiedSolvedSavedPuzzleIds = async (
+  solver: Solver,
 ): Promise<string[]> =>
-  (await decisiveSavedPuzzleSolves(userId))
+  (await decisiveSavedPuzzleSolves(solver))
     .map((row) => row.puzzleId)
     .filter((id): id is string => id != null)
     .sort();
@@ -97,13 +108,28 @@ export const hasVerifiedSavedPuzzleSolve = async (
   userId: number,
   puzzleId: string,
 ): Promise<boolean> =>
-  (await decisiveSavedPuzzleSolves(userId, puzzleId).limit(1)).length > 0;
+  (await decisiveSavedPuzzleSolves({ userId }, puzzleId).limit(1)).length > 0;
+
+/**
+ * A guest's wins, by the id of their browser. That id is the only key to them:
+ * it must never go into a log or an answer. The browser reports the campaign and
+ * the authored lines without the id, so nothing is known of those.
+ */
+export const readGuestPuzzleProgress = async (
+  guestBrowserId: string,
+): Promise<PuzzleProgressResponse> => ({
+  verifiedSolvedSavedPuzzleIds: await readVerifiedSolvedSavedPuzzleIds({
+    guestBrowserId,
+  }),
+  assertedCompletedSavedPuzzleIds: [],
+  completedCampaignLevelIds: [],
+});
 
 export const readPuzzleProgress = async (
   userId: number,
 ): Promise<PuzzleProgressResponse> => {
   const [verified, asserted, campaign] = await Promise.all([
-    readVerifiedSolvedSavedPuzzleIds(userId),
+    readVerifiedSolvedSavedPuzzleIds({ userId }),
     db
       .selectDistinct({ puzzleId: scriptedPuzzleCompletionsTable.puzzleId })
       .from(scriptedPuzzleCompletionsTable)

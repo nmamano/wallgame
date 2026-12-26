@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidatePuzzleProgress } from "@/hooks/use-puzzle-progress";
 import { api, userQueryOptions } from "@/lib/api";
 import { getAnonymousId } from "@/lib/anonymous-id";
 import { LINK_GUEST_GAMES_COOKIE } from "../../../shared/contracts/user";
@@ -20,6 +21,7 @@ const hasLinkMark = (): boolean =>
  * id, which lives in localStorage and so cannot reach the callback.
  */
 export function useLinkGuestGamesAfterSignup(): void {
+  const queryClient = useQueryClient();
   const { data } = useQuery(userQueryOptions);
   const signedIn = Boolean(data?.user);
 
@@ -32,6 +34,12 @@ export function useLinkGuestGamesAfterSignup(): void {
     // is what happened before this existed.
     void api.me["guest-games"]
       .$post({ json: { anonymousId } })
+      .then(async (response) => {
+        if (!response.ok) return;
+        // The puzzle list can have asked for the account's wins before this.
+        const { linked } = await response.json();
+        if (linked > 0) invalidatePuzzleProgress(queryClient);
+      })
       .catch(() => undefined);
-  }, [signedIn]);
+  }, [signedIn, queryClient]);
 }

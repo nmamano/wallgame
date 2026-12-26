@@ -55,9 +55,8 @@ export const Route = createFileRoute("/puzzles/")({
    * boundary — a worse page for a recoverable failure.
    *
    * The user query is AWAITED first because two things depend on the
-   * answer: progress is only worth fetching for a logged-in visitor (the
-   * endpoint answers 401 otherwise), and the log-in invitation is only
-   * correct once we know. The puzzle list does not depend on it, so it runs
+   * answer: whose progress to ask for, the account's or this browser's, and
+   * the log-in invitation, which is only correct once we know. The puzzle list does not depend on it, so it runs
    * alongside.
    *
    * Bots are NOT warmed here any more. Which bot questions to ask depends on
@@ -74,9 +73,7 @@ export const Route = createFileRoute("/puzzles/")({
     await Promise.all([
       queryClient.prefetchQuery(savedPuzzlesQueryOptions),
       user.then((data) =>
-        data?.user
-          ? queryClient.prefetchQuery(puzzleProgressQueryOptions)
-          : undefined,
+        queryClient.prefetchQuery(puzzleProgressQueryOptions(!!data?.user)),
       ),
     ]);
   },
@@ -265,7 +262,8 @@ function Puzzles() {
         <Alert className="mb-8 bg-card/50 border-border/50">
           <Info className="h-4 w-4" />
           <AlertDescription className="text-sm text-muted-foreground">
-            Log in to keep track of your progress.
+            Puzzles you win against the bot are marked in this browser. Log in
+            to save your progress on every device.
           </AlertDescription>
         </Alert>
       )}

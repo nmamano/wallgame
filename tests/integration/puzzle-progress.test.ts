@@ -155,6 +155,7 @@ const openingMove = (playerId: PlayerId) =>
 async function createFinishedGame(args: {
   puzzleId?: string;
   hostAuthUserId?: string;
+  hostAnonymousId?: string;
   /** "host" and "joiner" resign the named side; "draw" ends without a winner. */
   ending: "host-resigns" | "joiner-resigns" | "draw";
 }): Promise<string> {
@@ -164,6 +165,7 @@ async function createFinishedGame(args: {
     hostDisplayName: "host",
     hostIsPlayer1: true,
     hostAuthUserId: args.hostAuthUserId,
+    hostAnonymousId: args.hostAnonymousId,
     puzzle: args.puzzleId
       ? { kind: "saved", puzzleId: args.puzzleId }
       : undefined,
@@ -309,6 +311,96 @@ describe("generated puzzle completion (server-verified)", () => {
     expect(
       (await readPuzzleProgress(otherId)).verifiedSolvedSavedPuzzleIds,
     ).toEqual([]);
+  });
+});
+
+describe("a guest's wins, by the id of their browser (9ca2e6f7)", () => {
+  const BROWSER = "11111111-1111-4111-8111-111111111111";
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+
+  const ask = async (body: unknown) => {
+    const { createApp } = await import("../../server/app");
+    return createApp().app.request("/api/puzzles/guest-progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  };
+  const wins = async (anonymousId: string) => {
+    const response = await ask({ anonymousId });
+    expect(response.status).toBe(200);
+    return (await response.json()) as unknown;
+  };
+  const only = (...ids: string[]) => ({
+    verifiedSolvedSavedPuzzleIds: ids,
+    assertedCompletedSavedPuzzleIds: [],
+    completedCampaignLevelIds: [],
+  });
+
+  it("shows a browser its own wins and never those of another", async () => {
+    await createFinishedGame({
+      puzzleId: PUZZLE_A,
+      hostAnonymousId: BROWSER,
+      ending: "joiner-resigns",
+    });
+    await createFinishedGame({
+      puzzleId: PUZZLE_B,
+      hostAnonymousId: OTHER,
+      ending: "joiner-resigns",
+    });
+
+    expect(await wins(BROWSER)).toEqual(only(PUZZLE_A));
+    expect(await wins(OTHER)).toEqual(only(PUZZLE_B));
+    expect(await wins("33333333-3333-4333-8333-333333333333")).toEqual(only());
+  });
+
+  it("does not show what an account won in the same browser", async () => {
+    const userId = await seedUser("same-browser");
+    await createFinishedGame({
+      puzzleId: PUZZLE_A,
+      hostAuthUserId: "auth-same-browser",
+      hostAnonymousId: BROWSER,
+      ending: "joiner-resigns",
+    });
+
+    expect(await wins(BROWSER)).toEqual(only());
+    expect(
+      (await readPuzzleProgress(userId)).verifiedSolvedSavedPuzzleIds,
+    ).toEqual([PUZZLE_A]);
+  });
+
+  it("counts by the rule of an account: no draw, no loss", async () => {
+    for (const ending of ["draw", "host-resigns"] as const) {
+      await createFinishedGame({
+        puzzleId: PUZZLE_A,
+        hostAnonymousId: BROWSER,
+        ending,
+      });
+    }
+    expect(await wins(BROWSER)).toEqual(only());
+  });
+
+  it("refuses anything that is not such an id", async () => {
+    for (const body of [{}, { anonymousId: "x" }, { anonymousId: null }]) {
+      expect((await ask(body)).status).toBe(400);
+    }
+  });
+
+  it("logs a failure without the id", async () => {
+    const lines: unknown[] = [];
+    const realError = console.error;
+    console.error = (...line: unknown[]) => lines.push(...line);
+    try {
+      await db.execute(`ALTER TABLE game_players RENAME TO away`);
+      expect((await ask({ anonymousId: BROWSER })).status).toBe(500);
+    } finally {
+      await db.execute(`ALTER TABLE away RENAME TO game_players`);
+      console.error = realError;
+    }
+    const said = Bun.inspect(lines);
+    expect(said).toContain("guest's progress");
+    expect(said).toContain("does not exist");
+    expect(said).not.toContain(BROWSER);
   });
 });
 
