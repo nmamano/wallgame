@@ -92,13 +92,13 @@ const stored = () =>
           plugin: string,
           method: string,
           options: object,
-        ): Promise<{ bundles: { id: string; version: string }[] }>;
+        ): Promise<{
+          bundles: { id: string; version: string; status: string }[];
+        }>;
       };
     };
     const list = await Capacitor.nativePromise("CapacitorUpdater", "list", {});
-    return list.bundles
-      .filter(({ id }) => id !== "builtin")
-      .map(({ version }) => version);
+    return list.bundles.filter(({ id }) => id !== "builtin");
   });
 
 /**
@@ -111,7 +111,7 @@ const loadsDuringAGame = async (name: string) => {
   await ask(`/test/use/${name}`);
   await app.page.goto("https://localhost/study-board");
   await until(`${name} is loaded`, async () =>
-    (await stored()).includes(ids[name]),
+    (await stored()).some(({ version }) => version === ids[name]),
   );
   await sleep(5000);
   if ((await starts()).includes(name))
@@ -236,9 +236,15 @@ try {
     throw new Error("the build that waited was loaded again");
   say("waits: not started on the study board, then started without a download");
 
+  // The app deletes no build while the running one may still go back.
+  await until("waits is trusted", async () =>
+    (await stored()).some(
+      ({ version, status }) => version === ids.waits && status === "success",
+    ),
+  );
   await loadsDuringAGame("never-started");
   await installs("repair", 1);
-  const kept = (await stored()).map(nameOf);
+  const kept = (await stored()).map(({ version }) => nameOf(version));
   if (kept.join() !== "repair") throw new Error(`stored: ${kept.join(" ")}`);
   say("never-started: deleted; the phone keeps only the repair");
   await plays("repair");
