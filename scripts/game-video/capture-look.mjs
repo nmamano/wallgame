@@ -7,6 +7,10 @@
  * only where it covers no wall, no other pawn and no edge. Both are drawn
  * for a catcher from the right; one from the left mirrors them. In the daily
  * look the last step glides into this picture (turn.mjs catchGlide, C111).
+ * The boxes mirror, the drawings do not: a cat has its tail on its right, so
+ * from the left the tail lies towards the mouse. POUNCE's cat stands far
+ * enough out that an eye, an ear and the mouth of the mouse stay free on
+ * both sides (Wall Game Director, 2026-12-25, with our own pawns).
  * With no glide, the catcher lands over CAPTURE_POUNCE_SECONDS as the move
  * lands, with its click: it grows from its feet to its box, so it never
  * covers more than the box.
@@ -25,6 +29,6 @@ export const CAPTURE_INSIDE = {
 };
 export const CAPTURE_POUNCE = {
   mouse: { x: 0, y: 0.1, w: 0.9, h: 0.9 },
-  cat: { x: 0.2, y: -0.25, w: 1.15, h: 1.15 },
+  cat: { x: 0.38, y: -0.36, w: 1.15, h: 1.15 },
 };
 export const CAPTURE_POUNCE_SECONDS = 0.15;
