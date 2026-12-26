@@ -16,7 +16,7 @@ interface Track {
   title: string;
   artist: string;
   link: string;
-  /** Uppbeat gives one for each track and asks for it in the credit. */
+  /** Uppbeat gives one for each track; it is part of the credit. */
   uppbeatCode?: string;
 }
 
@@ -28,7 +28,7 @@ interface Track {
 export const TRACKS: Track[] = [
   {
     url: assetUrl("/audio/songs/song1.mp3"),
-    title: "Deja Vus",
+    title: "Déjà Vus",
     artist: "YannZ",
     link: "https://yannz41.itch.io/contemplative-fantasy-music-pack",
   },

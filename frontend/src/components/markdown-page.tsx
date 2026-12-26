@@ -2,10 +2,12 @@ import { Card } from "@/components/ui/card";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
+import { isEmbedded } from "@/lib/embedded-mode";
 
 /**
  * A page of prose: a title, a subtitle and a markdown body in a card. Shared
- * by About, Privacy and Terms. A link that leaves the site opens in a new tab.
+ * by About, Privacy and Terms. A link that leaves the site opens in a new tab;
+ * inside a portal frame it is plain text (lib/embedded-mode.ts).
  */
 export function MarkdownPage({
   title,
@@ -40,6 +42,7 @@ export function MarkdownPage({
                     href?: string;
                   }) => {
                     if (href?.startsWith("http")) {
+                      if (isEmbedded()) return <>{props.children}</>;
                       return (
                         <a
                           {...props}

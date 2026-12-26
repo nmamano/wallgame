@@ -9,19 +9,18 @@ export const Route = createFileRoute("/about")({
   component: About,
 });
 
-const musicCredits = (embedded: boolean) =>
-  TRACKS.map(({ title, artist, link, uppbeatCode }) => {
-    const name = embedded ? title : `[${title}](${link})`;
-    const source = uppbeatCode
-      ? `, from Uppbeat (license code ${uppbeatCode})`
-      : "";
-    return `- ${name} by ${artist}${source}`;
-  }).join("\n");
+/** Uppbeat's license demands its own words for the credit, with the address. */
+const musicCredits = TRACKS.map(({ title, artist, link, uppbeatCode }) =>
+  uppbeatCode
+    ? `- "${title}" by ${artist}<br>Music from #Uppbeat (free for Creators!):<br>${link}<br>License code: ${uppbeatCode}`
+    : `- ["${title}"](${link}) by ${artist}`,
+).join("\n");
 
 /**
- * Inside a portal frame the page keeps every word it can and loses every link
- * that leaves the site - including the account bullet, since a framed session
- * cannot log in at all. See `lib/embedded-mode.ts`.
+ * Inside a portal frame the page keeps every word it can. MarkdownPage turns
+ * the links that leave the site into text there; the parts that are only about
+ * such a link go, and so does the account bullet, since a framed session cannot
+ * log in at all. See `lib/embedded-mode.ts`.
  */
 const aboutContent = (embedded: boolean) => `
 Wall Game is a strategic board game about building walls and outsmarting your opponents.
@@ -51,19 +50,15 @@ Join the [Wall Game Discord](${DISCORD_INVITE_URL}) to find opponents, talk stra
 }
 ## Credits
 
-Wall Game was created by ${embedded ? "Nil Mamano" : "[Nil Mamano](https://nilmamano.com)"}.
+Wall Game was created by [Nil Mamano](https://nilmamano.com).
 
-The game is inspired by classic strategy games like ${
-  embedded ? "Quoridor" : "[Quoridor](https://en.wikipedia.org/wiki/Quoridor)"
-} and ${
-  embedded
-    ? "Blockade"
-    : "[Blockade](https://en.wikipedia.org/wiki/Blockade_(board_game))"
-}.
+The game is inspired by classic strategy games like [Quoridor](https://en.wikipedia.org/wiki/Quoridor) and [Blockade](https://en.wikipedia.org/wiki/Blockade_(board_game)).
+
+Sounds by [JDSherbert](https://jdsherbert.itch.io/tabletop-games-sfx-pack).
 
 Music:
 
-${musicCredits(embedded)}
+${musicCredits}
 
 ## Privacy and Terms
 
