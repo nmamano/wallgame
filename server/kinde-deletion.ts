@@ -91,10 +91,11 @@ export const deleteAtKinde = async (
     );
     if (response.ok) return "deleted";
     if (response.status >= 500) return "unanswered";
-    // NOT MEASURED YET: what Kinde answers for a user that it does not know.
-    // Its description names no code for it (2026-12-26).
+    // Kinde's words for a user that it does not know, also right after it has
+    // deleted that user (measured in its test area, 2026-12-26). Its
+    // description does not name them.
     const body = await response.text();
-    if (response.status === 404 || /USER_[A-Z_]*NOT_FOUND/.test(body)) {
+    if (response.status === 400 && body.includes('"USER_INVALID"')) {
       return "unknown-user";
     }
     console.error("[account-deletion] Kinde refused", {

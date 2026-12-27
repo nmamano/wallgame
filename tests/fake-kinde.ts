@@ -15,6 +15,11 @@ export type FakeAnswer =
   | "fault"
   | "silent";
 
+/** Word for word what Kinde says (measured in its test area, 2026-12-26). */
+const UNKNOWN_USER = {
+  errors: [{ code: "USER_INVALID", message: "Invalid user id" }],
+};
+
 export const startFakeKinde = () => {
   /** The logins that Kinde was asked to delete, in order. */
   const asked: string[] = [];
@@ -25,7 +30,7 @@ export const startFakeKinde = () => {
   let during: (() => Promise<void>) | undefined;
   const statusOf = {
     ok: 200,
-    unknown: 404,
+    unknown: 400,
     no: 403,
     moved: 307,
     busy: 429,
@@ -63,7 +68,7 @@ export const startFakeKinde = () => {
       await during?.();
       const next = answers.shift() ?? "ok";
       if (next === "silent") request.socket.destroy();
-      else say(statusOf[next]);
+      else say(statusOf[next], next === "unknown" ? UNKNOWN_USER : {});
     };
     void answer();
   }).listen(0, "127.0.0.1");
