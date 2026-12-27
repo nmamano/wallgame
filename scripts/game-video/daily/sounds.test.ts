@@ -520,6 +520,25 @@ describe("the finish and the one-sound pairs in the window", () => {
     expect(out(recent)).toBe("knock-1 knock-2");
   });
 
+  test("the three yoshis count as one sound, each with each", () => {
+    for (const [a, b] of [
+      ["yoshi-1", "yoshi-2"],
+      ["yoshi-1", "yoshi-3"],
+      ["yoshi-2", "yoshi-3"],
+    ]) {
+      const recent = [
+        video("v-3", [a], "horn-1"),
+        video("v-2", [], "shotgun-2"),
+        video("v-1", [b], "gameover-1"),
+      ];
+      expect(out(recent)?.split(" ").sort()).toEqual([
+        "yoshi-1",
+        "yoshi-2",
+        "yoshi-3",
+      ]);
+    }
+  });
+
   test("the two crowd gasps count as one sound", () => {
     const recent = [
       video("v-3", ["ooh-1"], "horn-1"),

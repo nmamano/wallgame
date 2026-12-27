@@ -481,6 +481,9 @@ for 0.1 s, then a second burst for 0.25 s, and silence at its end: the
 tongue and the gulp. yoshi-3 is one quiet burst near -32 dB that runs to
 the upload's end. memeGain brings all three to the same level.
 
+The three count as one sound across videos (ONE_SOUND_PAIRS; Wall Game
+Director, 2026-12-27: one joke).
+
 ## gameover-1, a second finish sound for a loser (2026-11-14)
 
 Director Rewriter, meme list step 2 cycle 5 (director repo 4b81802): a

@@ -645,6 +645,9 @@ export const ONE_SOUND_PAIRS = [
   ["trumpetcry-1", "trombone-3"],
   ["violin-1", "violin-2"],
   ["knock-1", "knock-2"],
+  ["yoshi-1", "yoshi-2"],
+  ["yoshi-1", "yoshi-3"],
+  ["yoshi-2", "yoshi-3"],
 ];
 /** The other sounds that count as the same one as `key`. */
 export const oneSoundWith = (key) =>
