@@ -6,6 +6,33 @@ import {
 } from "./store";
 
 /**
+ * Saves each ended game that nobody looks at any more, and releases it. This
+ * is also the second try for a game whose save failed when it ended
+ * (finish-sequence.ts); while a write still fails, the session stays.
+ */
+export const sweepEndedSessions = (
+  now: number,
+  hasConnections: (id: string) => boolean,
+  endEngineSessions: (id: string) => void,
+): Promise<number> =>
+  releaseEndedSessions({
+    now,
+    hasConnections,
+    finalize: async (session) => {
+      // A session is released only once it is over, so nothing may still
+      // hold an engine session for it.
+      endEngineSessions(session.id);
+      await processRatingUpdate(session.id);
+      await persistCompletedGame(session);
+    },
+    onError: (id) => {
+      console.error("[session-maintenance] save failed; retaining session", {
+        gameId: id,
+      });
+    },
+  });
+
+/**
  * Started once by the process entrypoint, never by createApp or an import.
  * Both callbacks come from the game socket route, which server/games must not
  * import.
@@ -18,22 +45,7 @@ export function startSessionMaintenance(
   const timer = setInterval(() => {
     if (running) return;
     running = true;
-    void releaseEndedSessions({
-      now: Date.now(),
-      hasConnections,
-      finalize: async (session) => {
-        // A session is released only once it is over, so nothing may still
-        // hold an engine session for it.
-        endEngineSessions(session.id);
-        await processRatingUpdate(session.id);
-        await persistCompletedGame(session);
-      },
-      onError: (id) => {
-        console.error("[session-maintenance] save failed; retaining session", {
-          gameId: id,
-        });
-      },
-    })
+    void sweepEndedSessions(Date.now(), hasConnections, endEngineSessions)
       .then((released) => {
         const memory = process.memoryUsage();
         console.info("[session-maintenance]", {

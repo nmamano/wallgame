@@ -1,30 +1,58 @@
 /**
- * Ending a game durably: make it persistent BEFORE telling anyone it ended.
+ * What happens when a game has ended: rate it, store it, and only then tell
+ * the people at the board.
  *
- * The ordering is a real guarantee, not a nicety. Puzzle completion (S-G3) is
- * DERIVED from the persisted game row, so a client that hears "finished" and
- * immediately asks "what have I solved?" must not be able to beat the write —
- * otherwise a genuine solve is missing until some later refetch, which looks
- * exactly like a bug to the player.
+ * The order is a real guarantee. Puzzle completion (S-G3) is DERIVED from the
+ * stored game, so a client that hears "finished" and at once asks "what have I
+ * solved?" must not be faster than the write - otherwise a genuine solve is
+ * missing until some later refetch.
  *
- * Every other finish path in `game-socket.ts` already persisted before
- * broadcasting; the bot-move path broadcast first, which is the race this
- * closes.
+ * But the database must NOT keep the end from the players: the game is over,
+ * and a player who is not told looks at a board that seems to run (task
+ * 569eb9f2). So each write is tried whatever happened to the other one, and
+ * `tell` always runs, at the latest after SAVE_WAIT_MS. The limit is needed
+ * because a lost database does not always fail: while it starts, or accepts a
+ * connection and gives no answer, the driver tries again without end, and
+ * between two tries it waits up to 20 s.
  *
- * A persistence failure must NOT swallow the broadcast: the game really has
- * ended, and leaving clients staring at a live board would be worse than a
- * missing history row. So the error is reported and the broadcast happens
- * regardless.
+ * A write that failed is tried again by session-maintenance.ts before the
+ * session leaves memory. Neither write can count twice, also not when a late
+ * one is still under way: the rating claims its row in rating_events, and the
+ * game its row in games.
  */
-export const persistThenBroadcastFinish = async (args: {
+export type SaveStep = "ratings" | "persistence";
+
+/** Far above a healthy save, which takes milliseconds. */
+export const SAVE_WAIT_MS = 5_000;
+
+export const saveThenTell = async (args: {
+  rate: () => Promise<unknown>;
   persist: () => Promise<void>;
-  broadcast: () => void;
-  onPersistError: (error: unknown) => void;
+  onError: (step: SaveStep, error: unknown) => void;
+  /** The limit is over and `step` has no answer yet. It goes on. */
+  onLate: (step: SaveStep) => void;
+  tell: () => void;
 }): Promise<void> => {
-  try {
-    await args.persist();
-  } catch (error) {
-    args.onPersistError(error);
-  }
-  args.broadcast();
+  let step: SaveStep = "ratings";
+  const save = async (): Promise<void> => {
+    try {
+      await args.rate();
+    } catch (error) {
+      args.onError("ratings", error);
+    }
+    step = "persistence";
+    try {
+      await args.persist();
+    } catch (error) {
+      args.onError("persistence", error);
+    }
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), SAVE_WAIT_MS);
+  });
+  if ((await Promise.race([save(), limit])) === "late") args.onLate(step);
+  clearTimeout(timer);
+  args.tell();
 };

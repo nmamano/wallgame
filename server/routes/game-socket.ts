@@ -51,7 +51,7 @@ import { isAppOrigin } from "../app-origins";
 import { whoIsOnSocket, type Env as UserEnv } from "../who-is";
 import { getDisplayNameForAuthUser } from "../db/user-helpers";
 import { errorTextForClient, isDatabaseError } from "../db/database-error";
-import { persistThenBroadcastFinish } from "../games/finish-sequence";
+import { saveThenTell } from "../games/finish-sequence";
 import { addLobbyConnection, removeLobbyConnection } from "./games";
 import type { PlayerId } from "../../shared/domain/game-types";
 import type { GameState } from "../../shared/domain/game-state";
@@ -151,6 +151,44 @@ export const endGameEngineSessions = (sessionId: string): void => {
     void notifyBotGameEnded(joiner.botCompositeId, sessionId);
   }
   void handleEvalBarGameEnd(sessionId);
+};
+
+/**
+ * The one place where a finished game is saved and its end goes out. Every way
+ * a game ends comes here, once the store has its final state. A failed write
+ * never throws, and a slow one does not hold up the end: see saveThenTell.
+ */
+export const finishGame = async (
+  sessionId: string,
+  /** What ended the game, for the log line of a failed write. */
+  after:
+    | "move"
+    | "bot move"
+    | "resign"
+    | "draw"
+    | "timeout"
+    | "bot resignation"
+    | "bot disconnect",
+  /** Only when the server resigned a bot: which failure did it. */
+  botResignCause?: string,
+): Promise<void> => {
+  await saveThenTell({
+    rate: () => processRatingUpdate(sessionId),
+    persist: () => persistCompletedGame(getSession(sessionId), botResignCause),
+    onError: (step, error) =>
+      console.error(`[${step}] failed after ${after}`, { error, sessionId }),
+    onLate: (step) =>
+      console.warn(`[${step}] no answer yet after ${after}`, { sessionId }),
+    tell: () => {
+      broadcastLiveGamesRemove(sessionId);
+      endGameEngineSessions(sessionId);
+      broadcast(sessionId, {
+        type: "state",
+        state: getSerializedState(sessionId),
+      });
+      sendMatchStatus(sessionId);
+    },
+  });
 };
 
 // ============================================================================
@@ -284,7 +322,7 @@ const resignBotOnFailure = async (
     return;
   }
 
-  const newState = resignGame({
+  resignGame({
     id: session.id,
     playerId: botPlayerId,
     timestamp: Date.now(),
@@ -297,30 +335,7 @@ const resignBotOnFailure = async (
     cause,
   });
 
-  // Process rating update if game ended
-  if (newState.status === "finished") {
-    await processRatingUpdate(session.id);
-    try {
-      await persistCompletedGame(getSession(session.id), cause);
-    } catch (error) {
-      console.error("[persistence] failed after bot resignation", {
-        error,
-        sessionId: session.id,
-      });
-    }
-    broadcastLiveGamesRemove(session.id);
-    // Release the engine session, exactly like every other finish path. A
-    // forced resignation used to skip this, so each one leaked a session on
-    // the engine (capped at 256 per process) — the production bot log shows
-    // them as a "Starting game session" with no matching end.
-    endGameEngineSessions(session.id);
-  }
-
-  broadcast(session.id, {
-    type: "state",
-    state: getSerializedState(session.id),
-  });
-  sendMatchStatus(session.id);
+  await finishGame(session.id, "bot resignation", cause);
 };
 
 /**
@@ -469,28 +484,8 @@ const executeBotTurnV3 = async (sessionId: string): Promise<void> => {
     ply: bgs.currentPly,
   });
 
-  // Handle game end. The finished state is broadcast only AFTER the game has
-  // been persisted, matching every other finish path: puzzle completion is
-  // derived from the stored game, so a client must not be able to ask what it
-  // has solved before the row exists (S-G3).
   if (newState.status === "finished") {
-    await processRatingUpdate(sessionId);
-    await persistThenBroadcastFinish({
-      persist: () => persistCompletedGame(getSession(sessionId)),
-      broadcast: () =>
-        broadcast(sessionId, {
-          type: "state",
-          state: getSerializedState(sessionId),
-        }),
-      onPersistError: (error) =>
-        console.error("[persistence] failed after bot move", {
-          error,
-          sessionId,
-        }),
-    });
-    broadcastLiveGamesRemove(sessionId);
-    endGameEngineSessions(sessionId);
-    sendMatchStatus(sessionId);
+    await finishGame(sessionId, "bot move");
     return;
   }
 
@@ -1346,38 +1341,9 @@ const parseMessage = (raw: string | ArrayBuffer): InboundClientMessage => {
   return parsed.data;
 };
 
-/**
- * Handle timeout when the server-side timer fires.
- * Registered as a callback with the store module.
- */
-const handleTimeoutFromTimer = async (sessionId: string): Promise<void> => {
-  // Process rating update
-  await processRatingUpdate(sessionId);
-  try {
-    await persistCompletedGame(getSession(sessionId));
-  } catch (error) {
-    console.error("[persistence] failed after timeout", {
-      error,
-      sessionId,
-    });
-  }
-
-  // Broadcast removal from live games list
-  broadcastLiveGamesRemove(sessionId);
-
-  // Notify any bot players that the game ended
-  endGameEngineSessions(sessionId);
-
-  // Broadcast final state and match status to all connected clients
-  broadcast(sessionId, {
-    type: "state",
-    state: getSerializedState(sessionId),
-  });
-  sendMatchStatus(sessionId);
-};
-
-// Register the timeout callback so timers can trigger broadcasts
-registerTimeoutCallback(handleTimeoutFromTimer);
+// The store's timers end a game by themselves: the clock, a player who never
+// came back, and nobody moving.
+registerTimeoutCallback((sessionId) => finishGame(sessionId, "timeout"));
 
 /**
  * Close every socket of a seat that no longer holds its current socketToken
@@ -1472,43 +1438,16 @@ const handleMove = async (
     actionCount: message.move?.actions?.length ?? 0,
   });
 
-  // Process rating update and send match-status if game ended
   if (newState.status === "finished") {
-    // The move counts, whatever fails here: the state below must go out.
-    try {
-      await processRatingUpdate(socket.sessionId);
-    } catch (error) {
-      console.error("[ratings] failed after move", {
-        error,
-        sessionId: socket.sessionId,
-      });
-    }
-    try {
-      await persistCompletedGame(getSession(socket.sessionId));
-    } catch (error) {
-      console.error("[persistence] failed after move", {
-        error,
-        sessionId: socket.sessionId,
-      });
-    }
-    // Broadcast removal from live games list
-    broadcastLiveGamesRemove(socket.sessionId);
-    // Notify any bot players that the game ended
-    endGameEngineSessions(socket.sessionId);
+    await finishGame(socket.sessionId, "move");
   } else {
     // Broadcast upsert for live games list (game became in-progress or move count updated)
     broadcastLiveGamesUpsert(socket.sessionId);
-  }
+    broadcast(socket.sessionId, {
+      type: "state",
+      state: getSerializedState(socket.sessionId),
+    });
 
-  broadcast(socket.sessionId, {
-    type: "state",
-    state: getSerializedState(socket.sessionId),
-  });
-
-  // Only send match-status when game ends (ratings changed)
-  if (newState.status === "finished") {
-    sendMatchStatus(socket.sessionId);
-  } else {
     // V3: If game has a bot opponent, update BGS and trigger bot's turn
     const updatedSession = getSession(socket.sessionId);
     const { host, joiner } = updatedSession.players;
@@ -1694,7 +1633,7 @@ const handleResign = async (socket: SessionSocket) => {
   const playerId = ensureAuthorizedPlayer(socket, "resign");
   if (playerId === null) return;
 
-  const newState = resignGame({
+  resignGame({
     id: socket.sessionId,
     playerId,
     timestamp: Date.now(),
@@ -1705,28 +1644,7 @@ const handleResign = async (socket: SessionSocket) => {
     playerId,
   });
 
-  // Process rating update if game ended
-  if (newState.status === "finished") {
-    await processRatingUpdate(socket.sessionId);
-    try {
-      await persistCompletedGame(getSession(socket.sessionId));
-    } catch (error) {
-      console.error("[persistence] failed after resign", {
-        error,
-        sessionId: socket.sessionId,
-      });
-    }
-    // Broadcast removal from live games list
-    broadcastLiveGamesRemove(socket.sessionId);
-    // Notify any bot players that the game ended
-    endGameEngineSessions(socket.sessionId);
-  }
-
-  broadcast(socket.sessionId, {
-    type: "state",
-    state: getSerializedState(socket.sessionId),
-  });
-  sendMatchStatus(socket.sessionId);
+  await finishGame(socket.sessionId, "resign");
 };
 
 const handleTakebackOffer = (socket: SessionSocket) => {
@@ -1933,28 +1851,7 @@ const finishAcceptedDraw = async (
     playerId,
   });
 
-  // Process rating update if game ended
-  if (newState.status === "finished") {
-    await processRatingUpdate(socket.sessionId);
-    try {
-      await persistCompletedGame(getSession(socket.sessionId));
-    } catch (error) {
-      console.error("[persistence] failed after draw", {
-        error,
-        sessionId: socket.sessionId,
-      });
-    }
-    // Broadcast removal from live games list
-    broadcastLiveGamesRemove(socket.sessionId);
-    // Notify any bot players that the game ended
-    endGameEngineSessions(socket.sessionId);
-  }
-
-  broadcast(socket.sessionId, {
-    type: "state",
-    state: getSerializedState(socket.sessionId),
-  });
-  sendMatchStatus(socket.sessionId);
+  await finishGame(socket.sessionId, "draw");
 };
 
 const handleDrawReject = (socket: SessionSocket) => {
@@ -2368,7 +2265,7 @@ const handleActionRequest = async (
         return;
       }
       try {
-        const newState = resignGame({
+        resignGame({
           id: socket.sessionId,
           playerId,
           timestamp: Date.now(),
@@ -2379,25 +2276,7 @@ const handleActionRequest = async (
           sessionId: socket.sessionId,
           playerId,
         });
-        if (newState.status === "finished") {
-          await processRatingUpdate(socket.sessionId);
-          try {
-            await persistCompletedGame(getSession(socket.sessionId));
-          } catch (error) {
-            console.error("[persistence] failed after action resign", {
-              error,
-              sessionId: socket.sessionId,
-            });
-          }
-          broadcastLiveGamesRemove(socket.sessionId);
-          // Notify any bot players that the game ended
-          endGameEngineSessions(socket.sessionId);
-        }
-        broadcast(socket.sessionId, {
-          type: "state",
-          state: getSerializedState(socket.sessionId),
-        });
-        sendMatchStatus(socket.sessionId);
+        await finishGame(socket.sessionId, "resign");
       } catch (error) {
         console.error("[ws] action-resign failed", {
           error,

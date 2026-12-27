@@ -35,12 +35,7 @@ import {
 import type { BotGameSession } from "../games/bgs-store";
 import { botConfigSchema } from "../../shared/contracts/custom-bot-config-schema";
 
-import {
-  resignGame,
-  serializeGameState,
-  type GameSession,
-  getSession,
-} from "../games/store";
+import { resignGame, type GameSession, getSession } from "../games/store";
 
 import {
   registerClient,
@@ -75,13 +70,7 @@ import {
   type BgsPurpose,
 } from "../games/bgs-store";
 
-import { persistCompletedGame } from "../games/persistence";
-import {
-  sendMatchStatus,
-  broadcast,
-  broadcastLiveGamesRemove,
-  resyncBgsFromHistory,
-} from "./game-socket";
+import { finishGame, resyncBgsFromHistory } from "./game-socket";
 
 const { upgradeWebSocket, websocket } = createBunWebSocket();
 
@@ -1818,18 +1807,20 @@ const endBgsAndRejectResolvers = (compositeId: string): void => {
 const resignBotGames = async (
   games: { compositeId: string; game: ActiveBotGame }[],
 ): Promise<void> => {
-  for (const { compositeId, game } of games) {
+  // Side by side: a database that gives no answer holds up the end of a game
+  // for some seconds, and the next game must not wait for that too.
+  const resign = async ({ compositeId, game }: (typeof games)[number]) => {
     try {
       let session: GameSession;
       try {
         session = getSession(game.gameId);
       } catch {
         // Game not found - skip
-        continue;
+        return;
       }
 
       if (session.gameState.status === "playing") {
-        const newState = resignGame({
+        resignGame({
           id: session.id,
           playerId: game.playerId,
           timestamp: Date.now(),
@@ -1842,29 +1833,11 @@ const resignBotGames = async (
           compositeId,
         });
 
-        // Broadcast state
-        broadcast(session.id, {
-          type: "state",
-          state: serializeGameState(session),
-        });
-
-        // Handle game end
-        if (newState.status === "finished") {
-          try {
-            // Recorded so this is separable from an engine failure in the
-            // data. Restarting the bot client forfeits every game in flight,
-            // which is expected collateral, and it used to be indistinguishable
-            // from a game the engine actually broke.
-            await persistCompletedGame(session, "client-disconnect");
-          } catch (error) {
-            console.error("[custom-bot-ws] failed to persist game", {
-              error,
-              gameId: session.id,
-            });
-          }
-          broadcastLiveGamesRemove(session.id);
-          sendMatchStatus(session.id);
-        }
+        // The cause makes this separable from an engine failure in the data.
+        // Restarting the bot client forfeits every game in flight, which is
+        // expected collateral, and it used to be indistinguishable from a game
+        // the engine actually broke.
+        await finishGame(session.id, "bot disconnect", "client-disconnect");
       }
     } catch (error) {
       console.error("[custom-bot-ws] error handling disconnect resignation", {
@@ -1872,7 +1845,8 @@ const resignBotGames = async (
         compositeId,
       });
     }
-  }
+  };
+  await Promise.all(games.map(resign));
 };
 
 /**
