@@ -194,9 +194,8 @@ describe("a running rated game", () => {
     expect(isLive(id)).toBe(false);
     // The page of the player stops, and cannot come back with its old token.
     expect(await mine.closed).toBe(4409);
-    expect((await open(`/ws/games/${id}?token=${oldToken}`)).opened).toBe(
-      false,
-    );
+    const again = await open(`/ws/games/${id}?token=${oldToken}`);
+    expect([await again.closed, again.messages]).toEqual([4409, []]);
     // The opponent sees the end.
     await until(() =>
       theirs.messages.some((message) =>
@@ -247,6 +246,51 @@ describe("a running rated game", () => {
     expect([...(await savedSeats(id))]).toEqual([deletedSeat, opponentSeat()]);
     expect(store.getSession(id).players.host.displayName).toBe(DELETED);
   });
+
+  test("a game that is not stored keeps the account too", async () => {
+    const { id } = ratedGame();
+    play(id);
+    const real = db.transaction.bind(db);
+    let calls = 0;
+    // The second is the game.
+    const spy = spyOn(db, "transaction").mockImplementation(((
+      ...args: Parameters<typeof real>
+    ) =>
+      ++calls === 2
+        ? Promise.reject(new Error("no database"))
+        : real(...args)) as typeof real);
+    expect(await deletion.deleteAccount(victim)).toBe("finishing");
+    spy.mockRestore();
+    expect(await savedSeats(id)).toHaveLength(0);
+
+    await deletion.sweepDeletions();
+    expect([...(await savedSeats(id))]).toEqual([deletedSeat, opponentSeat()]);
+    expect(await opponentWins()).toBe(1);
+  });
+
+  test("a save without an answer keeps the account too, and counts once", async () => {
+    const { id } = ratedGame();
+    play(id);
+    const real = db.transaction.bind(db);
+    const databaseIsBack = Promise.withResolvers<void>();
+    let calls = 0;
+    const spy = spyOn(db, "transaction").mockImplementation(((
+      ...args: Parameters<typeof real>
+    ) =>
+      ++calls === 1
+        ? databaseIsBack.promise.then(() => real(...args))
+        : real(...args)) as typeof real);
+    expect(await deletion.deleteAccount(victim)).toBe("finishing");
+    expect(await opponentWins()).toBe(0);
+    expect(store.getSession(id).players.host.authUserId).toBe(victim);
+
+    // The late save and the second run of the ending go at the same time.
+    databaseIsBack.resolve();
+    await deletion.sweepDeletions();
+    spy.mockRestore();
+    expect(await opponentWins()).toBe(1);
+    expect([...(await savedSeats(id))]).toEqual([deletedSeat, opponentSeat()]);
+  }, 15_000);
 
   test("before both have moved it is aborted: no rating, no record", async () => {
     const { id } = ratedGame();

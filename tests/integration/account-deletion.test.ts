@@ -306,6 +306,39 @@ describe("a stop halfway", () => {
     expect(settings.status).toBe(200);
   });
 
+  // Real faults of Postgres: only their errors hold the values of the query.
+  for (const [fault, breaks, repairs] of [
+    [
+      "the order is refused",
+      "ALTER TABLE account_deletions ADD CONSTRAINT no CHECK (user_id < 0) NOT VALID",
+      "ALTER TABLE account_deletions DROP CONSTRAINT no",
+    ],
+    [
+      "the table of the orders is away",
+      "ALTER TABLE account_deletions RENAME TO is_away",
+      "ALTER TABLE is_away RENAME TO account_deletions",
+    ],
+    [
+      "the table of the logins is away",
+      "ALTER TABLE user_auth RENAME TO is_away",
+      "ALTER TABLE is_away RENAME TO user_auth",
+    ],
+  ]) {
+    test(`the log names the fault and not the login: ${fault}`, async () => {
+      const log: string[] = [];
+      spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+        log.push(args.map((arg) => Bun.inspect(arg, { depth: 8 })).join(" "));
+      });
+      await db.execute(sql.raw(breaks));
+      const response = await requestDeletion(bySite());
+      await db.execute(sql.raw(repairs));
+      expect(response.status).toBe(500);
+      expect(log.join("\n")).toContain("DatabaseError");
+      expect(log.join("\n")).not.toContain(login);
+      expect(await accountExists()).toBe(true);
+    });
+  }
+
   test("the answer is lost, but the order is written: it goes on", async () => {
     await db
       .insert(table)

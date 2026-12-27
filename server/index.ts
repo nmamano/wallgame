@@ -37,8 +37,7 @@ for (let attempt = 1; ; attempt++) {
   } catch (error) {
     console.error(
       `[start] cannot read the deleted logins (${attempt}/${DATABASE_TRIES})`,
-      // The driver's own words: no connection, or a table that is not there.
-      error instanceof Error ? (error.cause ?? error) : error,
+      error,
     );
     if (attempt === DATABASE_TRIES) process.exit(1);
     await Bun.sleep(5000);
