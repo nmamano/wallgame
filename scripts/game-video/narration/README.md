@@ -17,7 +17,8 @@ Nil's pick of 2026-12-27, for all videos from then on.
   `node scripts/game-video/narration/narrate.mjs --take cut.wav --narrator
 sulafat --text "the line, as in the list"`. That sets the take to
   `NARRATION_LINE_LUFS` under `NARRATION_PEAK_DBFS`, as a Phonon line, and
-  names it by its key. `--replace` puts it over an older take.
+  names it by its key. `--replace` puts it in the place of an older take,
+  which stays beside it as `<key>.wav.old-<time>`.
 - The key (`narrationKey`) hashes the model, the voice, the style version
   (`TAKEN_VOICES`), the level and the words. Raise the style version when
   the words that ask for the way of speaking change.

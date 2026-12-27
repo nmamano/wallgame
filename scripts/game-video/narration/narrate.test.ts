@@ -184,15 +184,21 @@ describe("the takes of a narrator that no tool of ours speaks", () => {
     const dir = TEST_TMP.dir("takes-");
     const edl = { narrator: "sulafat", narration: [line] };
     const key = narrationKey(line, "sulafat");
-    const missing = makeSpeech(edl, { dir, docker: "/no", python: "/no" });
-    expect(missing).rejects.toThrow(
+    const said = await makeSpeech(edl, {
+      dir,
+      docker: "/no",
+      python: "/no",
+    }).then(
+      () => "",
+      (err: Error) => err.message,
+    );
+    expect(said).toContain(
       `no take of a line by sulafat: "two walls." (${dir}/${key}.wav)`,
     );
-    await missing.catch(() => null);
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  test("a take gets the one level and its key, and an older take stays unless told", async () => {
+  test("a take gets the one level and its key, and an older take stays, also beside its replacement", async () => {
     const dir = TEST_TMP.dir("takes-");
     const speech = join(dir, "speech");
     const own = { narrator: "sulafat", text: line.text, dir: speech };
@@ -204,9 +210,19 @@ describe("the takes of a narrator that no tool of ours speaks", () => {
     expect(Object.values(files)).toEqual([to]);
     expect(readdirSync(speech)).toHaveLength(1);
     expect(Math.abs(lufsOf(to) - NARRATION_LINE_LUFS)).toBeLessThanOrEqual(0.2);
+    const older = readFileSync(to);
     const again = take(dir, "-10dB");
     expect(() => takeLine(again, own)).toThrow("--replace");
+    const broken = join(dir, "broken.wav");
+    writeFileSync(broken, "no sound");
+    expect(() => takeLine(broken, { ...own, replace: true })).toThrow();
+    expect(readdirSync(speech)).toHaveLength(1);
+    expect(readFileSync(to).equals(older)).toBe(true);
     expect(takeLine(again, { ...own, replace: true })).toBe(to);
+    const [now, old, ...more] = readdirSync(speech).sort();
+    expect([join(speech, now), more]).toEqual([to, []]);
+    expect(old).toStartWith(`${now}.old-`);
+    expect(readFileSync(join(speech, old)).equals(older)).toBe(true);
   });
 
   test("only such a narrator's lines come as takes", () => {

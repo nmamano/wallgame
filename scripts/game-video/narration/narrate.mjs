@@ -22,7 +22,8 @@
  *     --narrator sulafat --text "<the line, as in the list>" [--replace]
  *
  * sets a take (cut to its speech, heard by its maker) to the narration's
- * level and stores it under its key. --replace: over an older take.
+ * level and stores it under its key. --replace: in the place of an older
+ * take, which stays beside it as <key>.wav.old-<time>.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -249,7 +250,8 @@ const speakPhonon = async (lines, narrator, { dir, docker, phononDir }) => {
 /**
  * Store a finished take of a TAKEN_VOICES narrator's line, at the one level
  * of the lines, as `dir`/<key>.wav; returns its path. A line that has a take
- * keeps it unless `replace`.
+ * keeps it unless `replace`; the older one then stays as <key>.wav.old-<time>,
+ * as no tool can make it again.
  * @param {string} file the take, cut to its speech
  * @param {{ narrator: string, text: string, dir?: string, replace?: boolean }} line
  */
@@ -269,7 +271,13 @@ export const takeLine = (
   mkdirSync(dir, { recursive: true });
   const work = mkdtempSync(join(dir, ".take-"));
   try {
-    levelLine(file, join(work, "part.wav"), to);
+    const ready = join(work, "take.wav");
+    levelLine(file, join(work, "part.wav"), ready);
+    if (existsSync(to)) {
+      const time = new Date().toISOString().replace(/[-:]/g, "");
+      renameSync(to, `${to}.old-${time}`);
+    }
+    renameSync(ready, to);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
