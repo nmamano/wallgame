@@ -9,6 +9,10 @@
  * A cell is cleaned with the same cell of a board where it is empty, a gap
  * between two cells with the start board's (cleanPlan), and the pawns that
  * stay are drawn again from their own art at the places the page gave them.
+ * A pawn that only gets another face (pawn-faces.mjs) needs no clean cell: a
+ * cell copied from another board brings the edge and the shadow of a wall that
+ * stands there later. Its old shape gets the cell's colour, and the new
+ * drawing goes on top.
  */
 
 /** How wide a strip of a gap is cleaned, in cells: the page's arrow's head. */
@@ -29,7 +33,8 @@ export const LABEL_CORNER = { x: 10, y: 13 };
  * `at` places a cell's middle, `cell` is a cell's size, `pitch` the way to
  * the next one, `label` the corner that holds a label (LABEL_CORNER).
  * `pawns`: [{ cell, src, x, y, w, h }] what stands on `cells`. `stood`: the
- * same for what the page drew on a captured board.
+ * same for what the page drew on a captured board. `faces`: the pawns with
+ * another face, `was` the drawing on the page; one on `cells` is in `pawns`.
  * @param {{
  *   clean: ReturnType<typeof import("./turn.mjs").cleanPlan>,
  *   cells: number[][], gaps: number[][][], arrows: string[],
@@ -37,6 +42,7 @@ export const LABEL_CORNER = { x: 10, y: 13 };
  *   at: (cell: number[]) => { x: number, y: number },
  *   cell: { x: number, y: number }, pitch: { x: number, y: number },
  *   label: { x: number, y: number },
+ *   faces: { cell: number[], src: string, was: string, x: number, y: number, w: number, h: number }[],
  *   stood: (board: number) => { cell: number[], src: string, x: number, y: number, w: number, h: number }[],
  * }} board
  */
@@ -50,6 +56,7 @@ export const boardSteps = ({
   cell,
   pitch,
   label,
+  faces,
   stood,
 }) => {
   const box = (p, w, h) => [p.x - w / 2, p.y - h / 2, w, h];
@@ -81,6 +88,14 @@ export const boardSteps = ({
           : box(mid, GAP_WIDTH * pitch.x, pitch.y - cell.y),
       };
     }),
+    ...faces
+      .filter((p) => !on.has(p.cell.join()))
+      .map((p) => ({
+        do: "face",
+        was: p.was,
+        ...picture(p),
+        cell: box(at(p.cell), cell.x, cell.y),
+      })),
     ...arrows.map((svg) => ({ do: "svg", svg })),
     ...pawns
       .filter((p) => on.has(p.cell.join()))
@@ -135,6 +150,43 @@ export const paintBoard = async ({ board, steps }) => {
       pawn(g, s);
       continue;
     }
+    // The page's colour of the cell at `box`, from its top right corner: its
+    // faint arrow crosses the middle of an edge, and a label is at the top
+    // left or the bottom right.
+    const colourOf = ([a, b, c, d]) => {
+      const [red, green, blue] = g.getImageData(
+        Math.round(a + c * 0.95),
+        Math.round(b + d * 0.05),
+        1,
+        1,
+      ).data;
+      return `rgb(${red},${green},${blue})`;
+    };
+    // Paint the shapes of `gone`, one pixel wider, in `colour`, inside the
+    // box at (a, b), c by d.
+    const unpaint = (gone, colour, a, b, c, d) => {
+      const shape = document.createElement("canvas");
+      shape.width = c;
+      shape.height = d;
+      const on = shape.getContext("2d");
+      on.translate(-a, -b);
+      for (const p of gone) {
+        for (const dx of [-1, 0, 1]) {
+          for (const dy of [-1, 0, 1]) pawn(on, p, dx, dy);
+        }
+      }
+      on.globalCompositeOperation = "source-in";
+      on.fillStyle = colour;
+      on.fillRect(a, b, c, d);
+      g.drawImage(shape, a, b);
+    };
+    if (s.do === "face") {
+      const inCell = inPixels(s.cell);
+      const [a, b, c, d] = inCell.map((v) => Math.round(v));
+      unpaint([{ src: s.was, box: s.box }], colourOf(inCell), a, b, c, d);
+      pawn(g, s);
+      continue;
+    }
     // Whole pixels, so a copied edge stays sharp.
     const [x0, y0] = [Math.floor(x), Math.floor(y)];
     const [x1, y1] = [Math.ceil(x + w), Math.ceil(y + h)];
@@ -145,16 +197,9 @@ export const paintBoard = async ({ board, steps }) => {
       continue;
     }
     // No board has this cell empty: its own colour, and its label's corner.
-    // The colour is the top right corner's: the page's faint arrow crosses
-    // the middle of an edge, and the label is at the top left or bottom right.
     copy(s.corners, x0, y0, x1 - x0, y1 - y0);
-    const probe = g.getImageData(
-      Math.round(x + w * 0.95),
-      Math.round(y + h * 0.05),
-      1,
-      1,
-    ).data;
-    g.fillStyle = `rgb(${probe[0]},${probe[1]},${probe[2]})`;
+    const colour = colourOf([x, y, w, h]);
+    g.fillStyle = colour;
     const pad = 2;
     const [cw, ch] = [Math.round(s.label[0] * W), Math.round(s.label[1] * H)];
     g.fillRect(x0 + pad, y0 + pad, x1 - x0 - 2 * pad, y1 - y0 - 2 * pad);
@@ -176,21 +221,7 @@ export const paintBoard = async ({ board, steps }) => {
       [x1 - cw, y1 - ch],
     ]) {
       copy(s.corners, cx, cy, cw, ch);
-      if (s.stood.length === 0) continue;
-      const shape = document.createElement("canvas");
-      shape.width = cw;
-      shape.height = ch;
-      const on = shape.getContext("2d");
-      on.translate(-cx, -cy);
-      for (const p of s.stood) {
-        for (const dx of [-1, 0, 1]) {
-          for (const dy of [-1, 0, 1]) pawn(on, p, dx, dy);
-        }
-      }
-      on.globalCompositeOperation = "source-in";
-      on.fillStyle = g.fillStyle;
-      on.fillRect(cx, cy, cw, ch);
-      g.drawImage(shape, cx, cy);
+      if (s.stood.length > 0) unpaint(s.stood, colour, cx, cy, cw, ch);
     }
   }
   return canvas.toDataURL("image/png").split(",")[1];

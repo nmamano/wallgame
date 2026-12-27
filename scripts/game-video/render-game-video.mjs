@@ -4130,8 +4130,10 @@ const TURN_LOOK = await (async () => {
     for (let i = 0; i <= last; i += 1) {
       const ways = { cells: clean.cells(i), gaps: clean.gaps(i) };
       const moved = i > 0 && routes[i].length > 0;
-      const scared = pawns[i].filter((p) => isScared(p, i)).map((p) => p.cell);
-      if (moved || scared.length > 0) {
+      const faces = pawns[i]
+        .filter((p) => isScared(p, i))
+        .map((p) => ({ ...p, src: faceKey(p, i), was: pawnKey(p) }));
+      if (moved || faces.length > 0) {
         // The capture picture stands for the two pawns of its cell: the last
         // board has none there, and shows the cell as the page draws it, its
         // label too (vet of v-2026-12-25-1, 2026-12-26: a patch of the cell's
@@ -4139,13 +4141,10 @@ const TURN_LOOK = await (async () => {
         const caught = i === last && CAPTURE_PLACE ? CATCH.cell.join() : null;
         const on = pawns[i].filter((p) => p.cell.join() !== caught);
         const shows = {
-          cells: each([
-            ...ways.cells,
-            ...scared,
-            ...(caught ? [CATCH.cell] : []),
-          ]),
+          cells: each([...ways.cells, ...(caught ? [CATCH.cell] : [])]),
           gaps: ways.gaps,
           pawns: drawn(on, i),
+          faces,
         };
         const arrows = moved ? TURN_STEPS[i - 1].map((s) => stepArrow(s)) : [];
         plain[i] = await paint("plain", i, { ...shows, arrows: [] });
@@ -4155,10 +4154,11 @@ const TURN_LOOK = await (async () => {
         const laughed = EDL.events.some(
           (e) => e.kind === "laugh" && e.ply === i - 1,
         );
-        if (scared.length > 0 && (laughed || i === START_PLY)) {
+        if (faces.length > 0 && (laughed || i === START_PLY)) {
           calm[i] = await paint("calm", i, {
             ...shows,
             pawns: drawn(on, null),
+            faces: [],
             arrows: i === START_PLY ? [] : arrows,
           });
         }
@@ -4168,7 +4168,8 @@ const TURN_LOOK = await (async () => {
         const resized = pawnsResized(i);
         const off = [...next.map((s) => s.from), ...resized];
         gone[i] = await paint("gone", i, {
-          cells: each([...ways.cells, ...scared, ...off.map((p) => p.cell)]),
+          cells: each([...ways.cells, ...off.map((p) => p.cell)]),
+          faces,
           gaps: ways.gaps,
           arrows: [],
           pawns: drawn(

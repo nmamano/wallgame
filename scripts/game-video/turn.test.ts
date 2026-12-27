@@ -320,6 +320,7 @@ describe("the clean board pictures", () => {
       cell: { x: 0.8, y: 0.8 },
       pitch: { x: 1, y: 1 },
       label: { x: 0.02, y: 0.03 },
+      faces: [],
       // The pawn on this cell of the board whose corner is copied, only.
       stood: (board: number) => [
         { cell: cell(0), src: `mouse${board}`, x: 0.5, y: 0.5, w: 0.6, h: 0.6 },
@@ -358,6 +359,7 @@ describe("the clean board pictures", () => {
       cell: { x: 0.8, y: 0.8 },
       pitch: { x: 1, y: 1 },
       label: { x: 0.02, y: 0.03 },
+      faces: [],
       stood: () => [],
     });
     // The mouse stands on no cell that is painted, so it stays the page's.
@@ -370,5 +372,40 @@ describe("the clean board pictures", () => {
     ]);
     expect(steps[2]).toMatchObject({ from: 0 });
     close((steps[2] as { box: number[] }).box, [0.9, 0.25, 0.2, 0.5]);
+  });
+
+  test("another face: the old drawing goes on its own board, under the arrow; on a cleaned cell only the new one is drawn", () => {
+    const at = (c: number, src: string, was: string) => ({
+      ...{ cell: cell(c), src, was, x: c + 0.5, y: 0.5, w: 0.6, h: 0.6 },
+    });
+    const faces = [
+      at(1, "p1-mouse-scared", "p1-mouse"),
+      at(3, "p2-mouse-scared", "p2-mouse"),
+    ];
+    const steps = boardSteps({
+      clean,
+      cells: clean.cells(1),
+      gaps: [],
+      arrows: ["<path/>"],
+      pawns: faces,
+      at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
+      cell: { x: 0.8, y: 0.8 },
+      pitch: { x: 1, y: 1 },
+      label: { x: 0.02, y: 0.03 },
+      faces,
+      stood: () => [],
+    });
+    expect(steps.map((s) => s.do)).toEqual([
+      "cell",
+      "cell",
+      "face",
+      "svg",
+      "pawn",
+    ]);
+    expect(steps[2]).toMatchObject({
+      was: "p2-mouse",
+      src: "p2-mouse-scared",
+    });
+    expect(steps[4]).toMatchObject({ src: "p1-mouse-scared" });
   });
 });
