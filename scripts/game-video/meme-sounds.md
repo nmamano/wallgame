@@ -732,3 +732,43 @@ LEAD_INS. squeak-1 is two squeaks with 0.05 s of quiet between them (at
 0.23 s); swanee-1 is loudest in its last 0.2 s, so start it with the step;
 trumpetcry-1 is under -45 dB from 3.33 s. Past the cuts (OUR_CUTS): squeak-1
 under -80 dB, trumpetcry-1 -72 dB, swanee-1 0.03 s before the upload's end.
+
+## knock-2 and violin-2: low-risk options for two slots that had one sound (2026-12-27)
+
+Director Rewriter, meme cycle 19 (meme list 4359bdb in the director repo;
+Video Script Reviewer, 2026-12-26). knock-2: a `standoff`, only on a `knock`
+event, as knock-1. violin-2: the finish of a loser, violin-1's line with a low
+claim risk; the two count as one sound across videos (ONE_SOUND_PAIRS).
+Neither has a word, so neither is a voice.
+
+| Key      | Freesound title  | Length | Uploader      | Why it is safe                                                                                                                          | Claim risk | Source page                                               |
+| -------- | ---------------- | ------ | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------- | --------------------------------------------------------- |
+| knock-2  | Freesound 587930 | 0.9 s  | robotortoise  | CC0 (2021-09-24); "Me banging on my wooden apartment door at 1 AM in the morning. Noise reduced and reverb added."                      | LOW        | https://freesound.org/people/robotortoise/sounds/587930/  |
+| violin-2 | Freesound 234311 | 5.1 s  | andyssoundbox | CC0 (2014-04-20); "The classic sad violin piece, performed by my girlfriend, on her Czech violin": "Hearts and Flowers", published 1893 | LOW        | https://freesound.org/people/andyssoundbox/sounds/234311/ |
+
+Our cuts, from the HQ previews that the Director Rewriter fetched (in the
+director repo, assets/meme-pack-replacements; sha256 81e4e51d and 7b9c71cd;
+the pages' words are theirs too). The cuts' sha256:
+
+- knock-2: 70a3a32f8ff45423de30fcd27af1ba5c52ee1cf99a1e3587235a4110bc9c9f60
+- violin-2: d29895235845a053818421d1c4ba0786a4eff9274d06c99dac5361ec6acc7b2a
+
+| Key      | Made from        | Length | Command (ffmpeg, from the downloaded preview)                                                                                                                                                                                                            |
+| -------- | ---------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| knock-2  | Freesound 587930 | 0.9 s  | `-af "atrim=0.24:1.14,asetpts=PTS-STARTPTS,afade=t=in:d=0.005,afade=t=out:st=0.84:d=0.06" -map_metadata -1 -c:a libmp3lame -b:a 128k -ar 44100 -ac 1`                                                                                                    |
+| violin-2 | Freesound 234311 | 5.1 s  | `-af "atrim=0.25:5.38,asetpts=PTS-STARTPTS,asetnsamples=64,volume=volume='pow(10,-8/20*clip(min((t-1.05)/0.35,(1.62-t)/0.06),0,1))':eval=frame,afade=t=in:d=0.01,afade=t=out:st=4.98:d=0.15" -map_metadata -1 -c:a libmp3lame -b:a 128k -ar 44100 -ac 1` |
+
+Agents cannot hear, so this is measured, not heard (2026-12-27, on the
+encoded cuts). make-sound-reel.mjs --measure: knock-2 -19.1 LUFS momentary
+max, -5.8 dBTP, so memeGain's ceiling plays it at -23.3 LUFS (knock-1: -25.0);
+violin-2 -13.6 LUFS, -5.7 dBTP. Neither is in LEAD_INS.
+
+- knock-2 is four bangs, onsets at 0.027, 0.245, 0.491 and 0.715 s
+  (SOUND_HITS). The last tap is back at rest 0.905 s into the knock, which
+  lasts 1 s.
+- violin-2 has one note (1.1-1.6 s of the cut) far over the rest: without a
+  change its loudest 400 ms is 8.3 dB over the whole phrase, and the gain
+  that brings that note to the target leaves the rest too soft (the other
+  finish sounds: 0.7 to 5.2 dB; violin-1 4.1). So the cut lowers that note
+  alone, by up to 8 dB, with a volume curve: 3.9 dB. A compressor also
+  lowered the notes after it.

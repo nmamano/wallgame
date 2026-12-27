@@ -375,7 +375,7 @@ describe("the moment kinds", () => {
     const errors = (raw: object) =>
       (validateEdl({ ...base, ...raw }).errors ?? []) as string[];
     const needs =
-      "events[0]: a knock needs a knock sound (knock-1): the cat taps on its knocks";
+      "events[0]: a knock needs a knock sound (knock-1, knock-2): the cat taps on its knocks";
     const silent = { ply: 23, kind: "knock", wall: "^b3" };
     expect(errors({ events: [silent] })).toContain(needs);
     expect(errors({ events: [{ ...knock, sound: "bonk-1" }] })).toContain(

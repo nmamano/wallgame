@@ -203,6 +203,14 @@ export const MEME_SOUNDS = {
   "squeak-1": { lufs: -22.4, truePeak: -14.1 },
   "swanee-1": { lufs: -8.8, truePeak: 1.5 },
   "trumpetcry-1": { lufs: -14.6, truePeak: -4.0 },
+  // The options with a low claim risk of a stand-off's knock (knock-1's line)
+  // and of the sad violin of a loser (violin-1's line; the two violins count
+  // as one sound: ONE_SOUND_PAIRS) (Director Rewriter, meme cycle 19,
+  // 2026-12-27): four bangs on an apartment door, and a phrase of "Hearts
+  // and Flowers", CC0 on freesound.org (meme-sounds.md), our cuts, measured
+  // 2026-12-27.
+  "knock-2": { lufs: -19.1, truePeak: -5.8 },
+  "violin-2": { lufs: -13.6, truePeak: -5.7 },
 };
 
 /**
@@ -308,7 +316,7 @@ export const MEME_FAMILIES = {
  * fall and fightbell, chomp (a mouth's bite, no word), crowdlaugh (an
  * audience off screen, as ooh), and gasp and scream (no word,
  * as scared-2), bonk-1 (a drum hit), yoshi (game sound effects, no
- * word), gameover-1 (an 8-bit tune), knock-1 (knocks on a door), tremolo-1
+ * word), gameover-1 (an 8-bit tune), knock-1 and -2 (a door), tremolo-1
  * (strings), gulp-1 (a throat's gulp, no word), and the VS sounds
  * gong-1, sword-1 and punch-1 (a gong, a blade, a punch: no word), and
  * squeak-1 (a mouse's squeak made with the lip and teeth, no word: as
@@ -428,6 +436,10 @@ export const MEME_SOURCE_NOTES = {
   "swanee-1":
     "low claim risk: the uploader's own recording of a slide whistle, CC0",
   "trumpetcry-1": "low claim risk: the uploader's own muted trumpet, CC0",
+  "knock-2":
+    "low claim risk: the uploader's own recording, bangs on their apartment door, CC0",
+  "violin-2":
+    'low claim risk: "Hearts and Flowers" (published 1893), played for the uploader by their partner, CC0',
   "phew-1":
     'low claim risk, weaker source: a man\'s "Phew!" made for a training video, CC0; the page does not name the performer',
 };
@@ -449,6 +461,15 @@ export const MEME_SOURCE_NOTES = {
  */
 export const OUR_CUTS = {
   "knock-1": { end: "silence", measured: "-50 dB past 0.81 s" },
+  "knock-2": {
+    end: "silence",
+    measured:
+      "the dip between two bangs: -31 dB for 20 ms past 1.14 s, then a fifth",
+  },
+  "violin-2": {
+    end: "silence",
+    measured: "the dip between two phrases: -35 dB for 50 ms past 5.38 s",
+  },
   "nono-1": {
     end: "silence",
     measured: "the dip between words: -36 dB for 50 ms past 7.13 s",
@@ -598,13 +619,14 @@ export const leadInOf = (key) => LEAD_INS[key] ?? 0;
 
 /**
  * The hits of a sound that a picture moves on, in seconds from the clip's
- * first sample: each hit's onset, the first 1 ms over -20 dBFS (measured
- * 2026-11-23 on the mono mix at 48 kHz). A knock event's cat taps the
+ * first sample: each hit's onset, its first 1 ms over -20 dBFS (measured
+ * 2026-11-23 and 2026-12-27 on the mono mix at 48 kHz). A knock event's cat taps the
  * wall on each one (edl.mjs `knock`), so the picture keeps time with the
  * sound it plays. Every knock sound has its hits here (meme-sounds.test).
  */
 export const SOUND_HITS = {
   "knock-1": [0.009, 0.206, 0.404],
+  "knock-2": [0.027, 0.245, 0.491, 0.715],
 };
 
 /** "boom-2" -> "boom". @type {(key: string) => string} */
@@ -620,6 +642,7 @@ export const ONE_SOUND_PAIRS = [
   ["trumpetcry-1", "trombone-1"],
   ["trumpetcry-1", "trombone-2"],
   ["trumpetcry-1", "trombone-3"],
+  ["violin-1", "violin-2"],
 ];
 /** The other sounds that count as the same one as `key`. */
 export const oneSoundWith = (key) =>

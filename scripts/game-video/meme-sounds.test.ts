@@ -34,6 +34,11 @@ describe("meme sounds", () => {
       expect([...hits].sort((a, b) => a - b)).toEqual(hits);
       expect(hits[0]).toBeGreaterThanOrEqual(0);
       expect(hits.at(-1)).toBeLessThan(1);
+      // A tap is one move to the wall and back (stage.html KNOCK_IN and
+      // KNOCK_BACK, 0.19 s): two hits closer than that are one tap.
+      for (let i = 1; i < hits.length; i += 1) {
+        expect(hits[i] - hits[i - 1]).toBeGreaterThanOrEqual(0.19);
+      }
     }
   });
 

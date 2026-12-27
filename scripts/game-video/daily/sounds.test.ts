@@ -503,7 +503,8 @@ describe("the finish and the one-sound pairs in the window", () => {
       video("v-2", ["violin-1"], "horn-1"),
       video("v-1", [], "shotgun-2"),
     ];
-    expect(out(recent)).toBe("violin-1");
+    // violin-2 is the same joke (ONE_SOUND_PAIRS).
+    expect(out(recent)).toBe("violin-1 violin-2");
     expect(say("violin-1", recent)).toEqual([
       "WARNING: violin-1 is also in 2 of the last 3 videos (v-3; v-2)",
     ]);
