@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { ApiError } from "./api-error";
+import { UpdateNeededError } from "./app-update";
 import {
   GIVE_UP_MS,
   RETRY_MS,
@@ -113,6 +114,13 @@ describe("startWhenOpen", () => {
     setup.onStopped = () => Promise.resolve();
     expect(await begin()).toBe("game");
     expect(said.filter((word) => word === "stopped")).toHaveLength(1);
+  });
+
+  it("ends the wait when the new server refuses the phone app's build", async () => {
+    const refused = new UpdateNeededError("Wall Game has a new version.");
+    const { begin, tries } = run([PAUSED, refused]);
+    expect(await begin().catch((cause: Error) => cause)).toBe(refused);
+    expect(tries).toHaveLength(2);
   });
 
   it("starts no game while the player looks at another tab", async () => {
