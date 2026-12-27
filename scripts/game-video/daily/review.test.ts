@@ -1594,6 +1594,15 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
     ]) {
       expect(parseAnswer(answer)?.notes).toBe("-8 dB");
     }
+    for (const [answer, notes] of [
+      ["Revise and post .5 s later", ".5 s later"],
+      ["Revise and post:.5 s later", ".5 s later"],
+      ["Revise and post: -.5 s", "-.5 s"],
+      ["Revise -.5 s", "-.5 s"],
+      ["Revise. 5 s later", "5 s later"],
+    ]) {
+      expect(parseAnswer(answer)?.notes).toBe(notes);
+    }
   });
 
   test("an approve that its first sentence takes back, or a question, approves nothing", () => {

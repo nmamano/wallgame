@@ -221,9 +221,10 @@ const firstSentence = (rest) => rest.split(/!|\n|(?<!\.)\.(?=\s|$)/, 1)[0];
  * Nil, 2026-12-26), the options' placeholders removed. Null for "Approve?",
  * "Approve/Discard" and for an approve that its first sentence takes back
  * (TAKES_BACK). A bare "Revise: <notes>" (the option of older asks) is a
- * re-open. `post` is true only for "Revise and post". Approve may carry notes; a revise or discard
- * with no notes comes back with empty notes, and the sync applies nothing
- * (store.review needs them). Null when the words are not one of these.
+ * re-open. `post` is true only for "Revise and post". Approve may carry
+ * notes; a revise or discard with no notes comes back with empty notes, and
+ * the sync applies nothing (store.review needs them). Null when the words
+ * are not one of these.
  * @param {string | undefined} answer
  * @returns {{ action: "approve" | "revise" | "discard", notes: string, post: boolean } | null}
  */
@@ -244,9 +245,9 @@ export const parseAnswer = (answer) => {
   }
   const notes = NOTE_PLACEHOLDERS.reduce(
     (text, placeholder) => text.split(placeholder).join(""),
-    // One group of marks and no more, and no dash before a digit: "Revise:
-    // -8 dB" and "Revise -8 dB" keep their minus.
-    m[3].replace(/^\s*(?:[:,.!]|[-–—](?!\d))*\s*/, ""),
+    // One group of marks and no more, and no sign or point of a number:
+    // "Revise: -8 dB" and "Revise -.5 s" keep theirs.
+    m[3].replace(/^\s*(?:[:,!]|[-–—.](?!\.?\d))*\s*/, ""),
   ).trim();
   return { action, notes, post: m[2]?.toLowerCase() === "post" };
 };

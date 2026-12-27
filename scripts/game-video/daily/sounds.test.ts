@@ -511,6 +511,15 @@ describe("the finish and the one-sound pairs in the window", () => {
     expect(say("horn-1", recent)).toEqual([]);
   });
 
+  test("the two knocks count as one sound", () => {
+    const recent = [
+      video("v-3", ["knock-1"], "horn-1"),
+      video("v-2", [], "shotgun-2"),
+      video("v-1", ["knock-2"], "gameover-1"),
+    ];
+    expect(out(recent)).toBe("knock-1 knock-2");
+  });
+
   test("the two crowd gasps count as one sound", () => {
     const recent = [
       video("v-3", ["ooh-1"], "horn-1"),

@@ -738,7 +738,8 @@ under -80 dB, trumpetcry-1 -72 dB, swanee-1 0.03 s before the upload's end.
 Director Rewriter, meme cycle 19 (meme list 4359bdb in the director repo;
 Video Script Reviewer, 2026-12-26). knock-2: a `standoff`, only on a `knock`
 event, as knock-1. violin-2: the finish of a loser, violin-1's line with a low
-claim risk; the two count as one sound across videos (ONE_SOUND_PAIRS).
+claim risk. The two knocks count as one sound across videos, and so do the two
+violins (ONE_SOUND_PAIRS; Wall Game Director, 2026-12-27: one joke each).
 Neither has a word, so neither is a voice.
 
 | Key      | Freesound title  | Length | Uploader      | Why it is safe                                                                                                                          | Claim risk | Source page                                               |
