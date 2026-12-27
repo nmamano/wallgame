@@ -15,7 +15,7 @@ export const Route = createFileRoute("/privacy")({
  * its words and loses its links to other sites (lib/embedded-mode.ts).
  */
 const privacyContent = (embedded: boolean) => `
-_Last updated: December 26, 2026_
+_Last updated: December 27, 2026_
 
 Wall Game is a free board game website at wallgame.io, made by Nil Mamano. This page tells you what data the site keeps, why it keeps it, and who else gets it.
 
