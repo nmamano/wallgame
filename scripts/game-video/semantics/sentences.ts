@@ -41,17 +41,18 @@ import { THREAT_WALK } from "../race-replay";
 import type { PlayerId } from "../../../shared/domain/game-types";
 import {
   boxedRoom,
+  type Defence,
   type EngineFacts,
   type GameFacts,
   type HuntChange,
   type PlyFacts,
 } from "./facts";
 import {
+  isAnimal,
   isMoment,
   raceWords,
   type GameLabels,
   DEEP_WIN_TURNS,
-  type LeftInReach,
   type Link,
   type MissedWin,
   type Pace,
@@ -1384,50 +1385,112 @@ export const endingWords = (e: Ending): string => {
 };
 
 /**
- * Cycle 19 (2026-12-26): the loser's last move gave the game away. It was
- * ahead (a turn), its mouse was in the cat's reach, a turn could answer it,
- * and it left the mouse there (left-in-reach); the next move is the capture.
- * The Director looked for this by hand in the engine table (lab-2026-12-22-30
- * ply 38, 3IDHT0zF ply 24, C28: would a newcomer see why it did that?).
+ * Cycle 22 (the Director, 2026-12-27, from Nil's discard of 3IDHT0zF: "the
+ * bot played too badly"): the caught side had the catch in its hands. A cat
+ * was in reach of its mouse, a turn could keep it out, and it did something
+ * else. The side can be a bot or a human.
  */
 export interface GivenAway {
   ply: number;
   /** The loser's win chance before and after the move. */
   before: number;
   after: number;
-  left: LeftInReach;
+  /** The hunt it had to answer: the walk before and after the move. */
+  hunter: HuntChange["hunter"];
+  target: HuntChange["target"];
+  walk: { before: number; after: number };
+  answer: Extract<Defence, "one-action" | "two-actions">;
   /** The engine's best move instead, standard notation. */
   best: string | null;
 }
 
+/** A gift costs the caught side this much win chance or more... */
+export const GIFT_DROP = 0.15;
+/** ...and a side below this chance is lost anyway. */
+export const GIFT_MIN_CHANCE = 0.15;
+
 /**
- * Null when the loser was not ahead, could not answer, or the last move is
- * its own (a walk-in). Measured on 861 stored games that end on the board:
- * the loser's last move is a turn in 48, and this names 43 of them; the other
- * 5 are 4 Classic games (a home, not an animal) and 1 walk-in (HkpDKagq).
+ * The caught side's last two moves before the catch where a turn could keep
+ * the winner's animal out of reach, the last one first. The catch itself is
+ * no such move, also when the loser's mouse walks in (C28 has its own rule).
  */
-export const givenAway = (
-  facts: GameFacts,
-  labels: GameLabels,
-): GivenAway | null => {
-  const last = facts.plies[facts.plies.length - 1];
-  if (!last?.end || facts.winner === null || last.mover !== facts.winner)
-    return null;
-  const l = labels.plies[last.ply - 1];
-  const e = facts.plies[last.ply - 1]?.engine;
-  if (!l?.left || !e || !l.tags.includes("turn")) return null;
-  return {
-    ply: l.ply,
-    before: e.before,
-    after: e.after,
-    left: l.left,
-    best: e.bestMove,
-  };
+const answerableAtEnd = (facts: GameFacts): GivenAway[] => {
+  const { plies, winner } = facts;
+  const last = plies[plies.length - 1];
+  if (winner === null || last?.end?.reason !== "capture") return [];
+  return plies
+    .slice(0, -1)
+    .filter((f) => f.mover !== winner)
+    .slice(-2)
+    .reverse()
+    .flatMap((f) => {
+      const answer = plies[f.ply - 1]?.defence;
+      const e = f.engine;
+      if (!e || (answer !== "one-action" && answer !== "two-actions"))
+        return [];
+      const [hunt] = f.hunts
+        .filter(
+          (h) =>
+            h.hunter.player === winner &&
+            isAnimal(h) &&
+            h.before > 0 &&
+            h.before <= THREAT_WALK,
+        )
+        .sort((x, y) => x.before - y.before);
+      if (hunt === undefined) return [];
+      return [
+        {
+          ply: f.ply,
+          before: e.before,
+          after: e.after,
+          hunter: hunt.hunter,
+          target: hunt.target,
+          walk: { before: hunt.before, after: hunt.after },
+          answer,
+          best: e.playedBest ? null : e.bestMove,
+        },
+      ];
+    });
 };
 
-/** The given-away game in words for the pick marks line. */
+/**
+ * The gift at the end: OUT (marksOut). Measured 2026-12-27 on 985 stored
+ * games that end with a capture: 62, and in all 62 the engine's move takes
+ * the mouse out of reach. In 61 it is the last move before the catch.
+ */
+export const givenAway = (facts: GameFacts): GivenAway | null =>
+  answerableAtEnd(facts).find(
+    (g) =>
+      g.best !== null &&
+      g.before >= GIFT_MIN_CHANCE &&
+      g.before - g.after >= GIFT_DROP,
+  ) ?? null;
+
+/**
+ * The same picture from a side that is lost anyway: its last move leaves the
+ * mouse in reach although a turn could answer. INFO: the board looks like a
+ * gift, only the engine knows that it is none.
+ */
+export const leftAtEnd = (facts: GameFacts): GivenAway | null => {
+  if (givenAway(facts) !== null) return null;
+  const [g] = answerableAtEnd(facts);
+  return g?.ply === facts.plies.length - 2 && g.walk.after <= THREAT_WALK
+    ? g
+    : null;
+};
+
+const chances = (g: GivenAway) => `${pct(g.before)} -> ${pct(g.after)}`;
+const atMove = (ply: number) => `ply ${ply} (move ${siteMove(ply)})`;
+const couldStop = (g: GivenAway) =>
+  `${g.answer === "one-action" ? "a step or a wall" : "a full turn"} could stop the catch${g.best === null ? "" : ` (best ${g.best})`}`;
+
+/** The gift in words, for the OUT list of the pick marks line. */
 export const givenAwayWords = (g: GivenAway): string =>
-  `the loser was ahead (${pct(g.before)} -> ${pct(g.after)}) and gives the game away at ply ${g.ply} (move ${siteMove(g.ply)}): it leaves its ${g.left.target.type} ${steps(g.left.after)} from the ${g.left.hunter.type}, where ${g.left.answer === "one-action" ? "a step or a wall" : "a full turn"} could stop the catch${g.best ? ` (best ${g.best})` : ""} (C28)`;
+  `the loser gives the game away at ${atMove(g.ply)}, ${chances(g)}: the ${g.hunter.type} is ${steps(g.walk.before)} from its ${g.target.type}, and ${couldStop(g)} (C28)`;
+
+/** The ignored catch of a side that is lost anyway, in words. */
+export const leftAtEndWords = (g: GivenAway): string =>
+  `the loser${g.before < GIFT_MIN_CHANCE ? ", lost anyway" : ""} (${chances(g)}) leaves its ${g.target.type} ${steps(g.walk.after)} from the ${g.hunter.type} at ${atMove(g.ply)}, where ${couldStop(g)} for now: the board looks like a gift`;
 
 /**
  * C84: a twin is a video posted, approved or in review in the last 3 days
@@ -1528,10 +1591,12 @@ export interface PickMarks {
   /** Cycle 16: the story skeleton of a capture (storySkeleton). INFO. */
   skeleton: StorySkeleton | null;
   /**
-   * Cycle 19: the loser threw the game away with its last move (givenAway).
-   * INFO, never OUT: Nil approved Z7LqQ38t and lab-2026-12-09-10 with it.
+   * Cycle 22: the caught side gives the game away at the end (givenAway).
+   * OUT (the Director, 2026-12-27); cycle 19 had it as information.
    */
   givenAway: GivenAway | null;
+  /** Cycle 22: the same picture from a side lost anyway (leftAtEnd). INFO. */
+  leftAtEnd: GivenAway | null;
 }
 
 export const pickMarks = (
@@ -1593,7 +1658,8 @@ export const pickMarks = (
             )
             .map((r) => ({ gameId: r.gameId, itemId: r.itemId })),
     skeleton: storySkeleton(facts, labels, ending),
-    givenAway: givenAway(facts, labels),
+    givenAway: givenAway(facts),
+    leftAtEnd: leftAtEnd(facts),
   };
 };
 
@@ -1601,12 +1667,14 @@ export const pickMarks = (
  * A known pick rule fails: the winner's shown huh near the end (C83), a
  * free win ignored (C100), or a walk-in ending with no held trap before it
  * (C28: the mouse walks onto the cat for no reason the board shows; the
- * Director, 2026-12-14, d3iXESa1; a trapped walk-in is information).
+ * Director, 2026-12-14, d3iXESa1; a trapped walk-in is information), or a
+ * gift at the end (C28; the Director, 2026-12-27, 3IDHT0zF).
  * The Director drops such a game before any script.
  */
 export const marksOut = (m: PickMarks): boolean =>
   m.winnerHuhAtEnd.length > 0 ||
   m.freeWins.length > 0 ||
+  m.givenAway !== null ||
   (m.ending.kind === "walk-in" && m.ending.heldTrap !== true);
 
 /** The marks in one line for the report and the CLI. */
@@ -1625,6 +1693,7 @@ export const pickMarkLine = (m: PickMarks): string => {
           `the loser's mouse walks onto the cat at ${m.ending.cell} with no trap (C28)`,
         ]
       : []),
+    ...(m.givenAway === null ? [] : [givenAwayWords(m.givenAway)]),
   ];
   const info = [
     ...(m.walkAways.length > 0
@@ -1650,7 +1719,7 @@ export const pickMarkLine = (m: PickMarks): string => {
       : m.puzzles.length === 0
         ? "none passes (C87)"
         : `ply ${m.puzzles.join(", ")} passes (C87)`;
-  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}${repeat}${m.skeleton === null ? "" : skeletonWords(m.skeleton)}${m.givenAway === null ? "" : `; ${givenAwayWords(m.givenAway)}`}; puzzle: ${puzzle}`;
+  return `Pick marks: ${out.length > 0 ? `OUT: ${out.join("; ")}` : "no rule fails"}${info}; ${endingWords(m.ending)}${repeat}${m.skeleton === null ? "" : skeletonWords(m.skeleton)}${m.leftAtEnd === null ? "" : `; ${leftAtEndWords(m.leftAtEnd)}`}; puzzle: ${puzzle}`;
 };
 
 const seenCell = (x: PlySeen | undefined) =>

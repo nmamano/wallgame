@@ -639,7 +639,7 @@ const focusOf = (f: PlyFacts, h: HuntChange): Focus => ({
   before: h.before,
   after: h.after,
 });
-const isAnimal = (h: HuntChange) => h.target.type !== "home";
+export const isAnimal = (h: HuntChange) => h.target.type !== "home";
 const adjacent = (a: string, b: string) => {
   const col = Math.abs(a.charCodeAt(0) - b.charCodeAt(0));
   const row = Math.abs(Number(a.slice(1)) - Number(b.slice(1)));

@@ -41,9 +41,9 @@ export const pickMarksOf = (gameId, dir = SEMANTICS_DIR) => {
     return {
       line: marks.line,
       day: d.slice("rank-".length),
-      // The scan writes `out` (sentences.ts marksOut: the C83 (2) end or a
-      // free win ignored, C100; a walk-in ending with no held trap, C28). A file from before
-      // 2026-12-13 has no `out`:
+      // The scan writes `out` (sentences.ts marksOut: the C83 (2) end, a free
+      // win ignored, C100, and a walk-in with no held trap or a gift at the
+      // end, C28). A file from before 2026-12-13 has no `out`:
       // the same two rules from its fields. Walk-aways and two humans are information.
       out:
         marks.out ??
