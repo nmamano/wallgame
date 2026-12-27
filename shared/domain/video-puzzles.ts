@@ -31,6 +31,7 @@ export const VIDEO_PUZZLES: readonly VideoPuzzle[] = [
   { n: 6, itemId: "v-2026-12-22-1", gameId: "5nhNuoZs", ply: 26 },
   { n: 7, itemId: "v-2026-12-27-2", gameId: "8i_AQQeh", ply: 19 },
   { n: 8, itemId: "v-2026-12-27-3", gameId: "C4oPAKAl", ply: 14 },
+  { n: 9, itemId: "v-2026-12-27-5", gameId: "g0lamky7", ply: 13 },
 ];
 
 /** The tags of a visit from a daily video's call to action. */
