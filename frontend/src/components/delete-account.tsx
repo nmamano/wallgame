@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { deleteAccount } from "@/lib/api";
 import { forgetAnonymousId } from "@/lib/anonymous-id";
+import { useAppHold } from "@/lib/app-update";
 
 /** `/profile?deleted=`: what the page says to the person who has left. */
 export type DeletedNote = "done" | "wait";
@@ -40,6 +41,8 @@ export function DeleteAccount() {
   });
   // Also after the answer, until the new page is there.
   const isBusy = deletion.isPending || deletion.isSuccess;
+  // A restart of the phone app's page would lose the answer.
+  useAppHold(isBusy);
 
   return (
     <Dialog onOpenChange={(open) => open && deletion.reset()}>

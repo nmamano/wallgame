@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { saveThenTell } from "../../server/games/finish-sequence";
 
-/** Runs the sequence and notes each step, and each failure, as it happens. */
+/** Runs the sequence and notes each step and failure as it happens, and its answer. */
 const run = async (failing: ("rate" | "persist")[]): Promise<string[]> => {
   const order: string[] = [];
   const step = (name: "rate" | "persist") => async (): Promise<void> => {
@@ -10,7 +10,7 @@ const run = async (failing: ("rate" | "persist")[]): Promise<string[]> => {
     if (failing.includes(name)) throw new Error(`no ${name}`);
     order.push(name);
   };
-  await saveThenTell({
+  const isSaved = await saveThenTell({
     rate: step("rate"),
     persist: step("persist"),
     onError: (which, error) =>
@@ -18,6 +18,7 @@ const run = async (failing: ("rate" | "persist")[]): Promise<string[]> => {
     onLate: (which) => order.push(`${which}: late`),
     tell: () => order.push("tell"),
   });
+  order.push(isSaved ? "saved" : "not saved");
   return order;
 };
 
@@ -25,7 +26,7 @@ describe("finishing a game durably", () => {
   // Puzzle completion (S-G3) is derived from the stored game, so nobody may
   // learn that a game is over before the row that proves it exists.
   it("saves before it tells", async () => {
-    expect(await run([])).toEqual(["rate", "persist", "tell"]);
+    expect(await run([])).toEqual(["rate", "persist", "tell", "saved"]);
   });
 
   it("stores the game and tells when the rating fails", async () => {
@@ -33,6 +34,7 @@ describe("finishing a game durably", () => {
       "ratings: no rate",
       "persist",
       "tell",
+      "not saved",
     ]);
   });
 
@@ -41,6 +43,7 @@ describe("finishing a game durably", () => {
       "rate",
       "persistence: no persist",
       "tell",
+      "not saved",
     ]);
   });
 
@@ -49,6 +52,7 @@ describe("finishing a game durably", () => {
       "ratings: no rate",
       "persistence: no persist",
       "tell",
+      "not saved",
     ]);
   });
 });

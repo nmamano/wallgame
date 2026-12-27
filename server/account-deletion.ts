@@ -220,7 +220,10 @@ const run = (userId: number): Promise<AccountDeletionStatus> => {
   return next;
 };
 
-/** Nothing was deleted, and nothing will be. */
+/**
+ * Nothing was deleted, and nothing will be. It never carries the database error
+ * as its cause: Bun prints a cause raw, with the player's login in it.
+ */
 export class NothingDeletedError extends Error {}
 
 /** Returns only when the table has the order for exactly this login. */
@@ -228,7 +231,6 @@ const writeOrder = async (
   userId: number,
   authUserId: string,
 ): Promise<void> => {
-  let cause: unknown;
   try {
     const written = await db
       .insert(deletions)
@@ -237,7 +239,7 @@ const writeOrder = async (
       .returning({ userId: deletions.userId });
     if (written.length > 0) return;
   } catch (error) {
-    cause = error;
+    console.error("[account-deletion] not written", { userId, error });
   }
   // The row may be there: from an earlier request, or from this one, as a lost
   // connection does not say if it was written. It may also be an older row with
@@ -245,7 +247,7 @@ const writeOrder = async (
   // too, its error goes to the caller: we cannot tell.
   const row = await readRow({ userId });
   if (row?.authUserId !== authUserId) {
-    throw new NothingDeletedError("not written", { cause });
+    throw new NothingDeletedError("not written");
   }
 };
 
@@ -265,7 +267,8 @@ export const deleteAccount = async (
     if (error instanceof DeletedLoginError) {
       return statusOf(await readRow({ authUserId }));
     }
-    throw new NothingDeletedError("no account", { cause: error });
+    console.error("[account-deletion] no account", error);
+    throw new NothingDeletedError("no account");
   }
   await writeOrder(userId, authUserId);
   addDeletedLogin(authUserId);
