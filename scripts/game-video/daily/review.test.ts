@@ -1570,6 +1570,7 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       // The first sentence ends before the words of a condition.
       ["Approve, good. but louder next time", "good. but louder next time"],
       ["Approve- great! not one fault", "great! not one fault"],
+      ["Approve, louder next time", "louder next time"],
     ]) {
       expect(parseAnswer(answer)).toEqual({
         action: "approve",
@@ -1585,7 +1586,14 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       notes: "-8 dB on the scream",
       post: true,
     });
-    expect(parseAnswer("Revise: -8 dB")?.notes).toBe("-8 dB");
+    for (const answer of [
+      "Revise: -8 dB",
+      "Revise:-8 dB",
+      "Revise -8 dB",
+      "Revise - -8 dB",
+    ]) {
+      expect(parseAnswer(answer)?.notes).toBe("-8 dB");
+    }
   });
 
   test("an approve that its first sentence takes back, or a question, approves nothing", () => {
@@ -1617,6 +1625,11 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       "Approve -- but fix the caption",
       "Approve... but fix the caption",
       "Approve- great, but fix the caption first",
+      "Approve, wait for me",
+      "Approve given a smaller caption",
+      "Approve the next version",
+      "Approve!? why the scream",
+      "Approve/Discard",
     ]) {
       expect(parseAnswer(answer)).toBeNull();
     }
