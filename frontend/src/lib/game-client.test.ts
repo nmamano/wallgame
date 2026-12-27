@@ -509,7 +509,11 @@ describe("GameClient and a kept move", () => {
   });
 
   it("ends a kept move when the game or the seat is gone", () => {
-    for (const code of [GAME_SOCKET_GONE_CLOSE_CODE, SEAT_MOVED_CLOSE_CODE]) {
+    for (const code of [
+      GAME_SOCKET_GONE_CLOSE_CODE,
+      SEAT_MOVED_CLOSE_CODE,
+      UPDATE_NEEDED_CLOSE_CODE,
+    ]) {
       const { client, kept, dropped } = play();
       open(board(0));
       client.sendMove(MOVE);
