@@ -548,7 +548,7 @@ export const OVERLAYS = {
     The resign ending's death card (Nil, 2026-11-01, ask 084f7f40, CASES
     C42: "maybe we could also use those but with some resign animation
     like a flag or something (and showing remaining idstances to make clear
-    that it's lost)"). "<Bot|Human> resigns" near the resigner's pawn, and a
+    that it's lost)"). "<Bot|Bro> resigns" near the resigner's pawn, and a
     small white flag rises and waves beside each pawn of the side that
     resigned (Nil, 2026-11-01, ask 3d2f28e7: "what if we make both pawns
     weave the resign flag?"); the race counter flashes while it shows. Only
@@ -562,7 +562,7 @@ export const OVERLAYS = {
     line: "{loser} resigns",
     seconds: 2.2,
     pawn: true,
-    // No pointer: "<Bot|Human> resigns" already names the side, and the
+    // No pointer: "<Bot|Bro> resigns" already names the side, and the
     // tail is the blue triangle Nil called ugly (Wall Game Director,
     // 2026-11-01, on the 1102d proof; CASES C45).
     tail: false,

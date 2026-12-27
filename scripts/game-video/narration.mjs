@@ -117,6 +117,25 @@ export const PHONON_VOICES = {
  */
 export const PHONON_SEED = 7;
 export const PHONON_THREADS = 3;
+/**
+ * The narrators whose lines come as finished takes: no tool of ours speaks
+ * them (Nil, 2026-12-27: "i think sulafat is better but it keeps scoffing for
+ * some reason lol. remove the scoffs, then keep it as the voice of the videos
+ * going forward"). The Director makes each line with Google's Gemini TTS,
+ * hears it, cuts it, and puts it into the speech cache (narrate.mjs
+ * takeLine). `style`: the version of the words that ask for the way of
+ * speaking; raise it when they change, so no video mixes two ways.
+ */
+export const TAKEN_VOICES = {
+  sulafat: { model: "gemini-3.8-flash-tts", voice: "Sulafat", style: 1 },
+};
+/** The one narrator of every new list (Nil, 2026-12-27). */
+export const NEW_NARRATOR = "sulafat";
+/** Every voice a list may name in `narrator`. */
+export const NARRATORS = [
+  ...Object.keys(TAKEN_VOICES),
+  ...Object.keys(PHONON_VOICES),
+];
 /** The voice of a list, with its model: what a video's record names. */
 export const narratorOf = (narrator) =>
   narrator === undefined
@@ -125,11 +144,17 @@ export const narratorOf = (narrator) =>
         license: NARRATION_MODEL.license,
         voice: NARRATION_VOICE,
       }
-    : {
-        model: PHONON_MODEL.name,
-        license: PHONON_MODEL.license,
-        voice: narrator,
-      };
+    : Object.hasOwn(TAKEN_VOICES, narrator)
+      ? {
+          model: TAKEN_VOICES[narrator].model,
+          license: "Google Gemini API terms",
+          voice: narrator,
+        }
+      : {
+          model: PHONON_MODEL.name,
+          license: PHONON_MODEL.license,
+          voice: narrator,
+        };
 /**
  * Each line's speech is cut to its span (the first and last 20 ms over
  * -40 dBFS RMS), then set to this RMS, with its peak at NARRATION_PEAK_DBFS
@@ -190,7 +215,7 @@ const AFTER_GAME_KINDS = ["puzzle-rewind", "end-card", "loop"];
  * there that changes the sound raises that voice's `v`, or the lines made
  * before stay in use.
  * @param {{ text: string, speed?: number }} line
- * @param {string} [narrator] the list's (PHONON_VOICES), none for af_heart
+ * @param {string} [narrator] the list's (NARRATORS), none for af_heart
  */
 export const narrationKey = ({ text, speed = 1 }, narrator) =>
   createHash("sha256")
@@ -207,17 +232,25 @@ export const narrationKey = ({ text, speed = 1 }, narrator) =>
               speed,
               text,
             }
-          : {
-              v: 1,
-              image: PHONON_MODEL.image,
-              files: PHONON_MODEL.files,
-              voice: PHONON_VOICES[narrator].sha256,
-              seed: PHONON_SEED,
-              threads: PHONON_THREADS,
-              lufs: NARRATION_LINE_LUFS,
-              peak: NARRATION_PEAK_DBFS,
-              text,
-            },
+          : Object.hasOwn(TAKEN_VOICES, narrator)
+            ? {
+                v: 1,
+                ...TAKEN_VOICES[narrator],
+                lufs: NARRATION_LINE_LUFS,
+                peak: NARRATION_PEAK_DBFS,
+                text,
+              }
+            : {
+                v: 1,
+                image: PHONON_MODEL.image,
+                files: PHONON_MODEL.files,
+                voice: PHONON_VOICES[narrator].sha256,
+                seed: PHONON_SEED,
+                threads: PHONON_THREADS,
+                lufs: NARRATION_LINE_LUFS,
+                peak: NARRATION_PEAK_DBFS,
+                text,
+              },
       ),
     )
     .digest("hex")
@@ -274,12 +307,9 @@ export const narrationProblems = (raw, isPly, narrator) => {
   /** @type {string[]} */
   const out = [];
   if (narrator !== undefined) {
-    if (
-      typeof narrator !== "string" ||
-      !Object.hasOwn(PHONON_VOICES, narrator)
-    ) {
+    if (typeof narrator !== "string" || !NARRATORS.includes(narrator)) {
       out.push(
-        `narrator ${JSON.stringify(narrator)} must be one of ${Object.keys(PHONON_VOICES).join(", ")}, or absent for ${NARRATION_VOICE}`,
+        `narrator ${JSON.stringify(narrator)} must be one of ${NARRATORS.join(", ")}, or absent for ${NARRATION_VOICE}`,
       );
     }
     if (raw === undefined) out.push("a narrator needs narration lines");

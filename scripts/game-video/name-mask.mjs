@@ -1,7 +1,7 @@
 /**
  * The name mask of the daily video (Nil, 2026-11-01, ask d3c35245: "Yes,
  * ALL games, no names"; 2026-10-29: "we should never show "Normal Bot" or
- * "Guest Ibex""). A daily frame names a seat only "Bot", "Human", "Red" or
+ * "Guest Ibex""). A daily frame names a seat only "Bot", "Bro", "Red" or
  * "Blue" (edl.mjs dailySeatNames). The renderer gives the stage only those
  * names, and checks every daily frame with shownNames: a human seat's own
  * name (a member's account or a guest's) anywhere in the frame's state stops

@@ -82,6 +82,7 @@ import {
   newComposePage,
   pawnOf,
 } from "./pawn-layers.mjs";
+import { scaredMice, scaredMouse } from "./pawn-faces.mjs";
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
 import {
   isLabGame,
@@ -232,6 +233,7 @@ import {
   innerPauses,
   narrationDucks,
   narrationFaults,
+  PHONON_VOICES,
   narrationRecord,
   placeNarration,
   shortPause,
@@ -504,7 +506,7 @@ if (ORIGIN !== LIVE_SITE && !isLabGame(GAME_ID)) {
  *            frame with the board edge to edge and every text clear of the
  *            apps' bars and buttons (LOOK in edl.mjs), one meme caption, the race counter, the
  *            punch-ins, mouse beats, stamps and meme sounds the director's
- *            EDL places, each side's name ("Bot", "Human") in its colour over
+ *            EDL places, each side's name ("Bot", "Bro") in its colour over
  *            its cat as its opening walk draws (Nil, 2026-11-05, C56: the
  *            VS banners and the curtain had become repetitive), and one of
  *            our own endings. No plates, no winner card.
@@ -2062,10 +2064,17 @@ const PORTRAIT_PX = 300;
 const portraits = {};
 const accents = {};
 
-/** Compose the pawn at `src` into a PORTRAIT_PX PNG at `file`, on `page`. */
-const composePawn = (page, src, file) =>
+/**
+ * Compose the pawn at `src` into a PORTRAIT_PX PNG at `file`, on `page`, as
+ * the site draws it or as `redraw` draws it (pawn-faces.mjs).
+ */
+const composePawn = (page, src, file, redraw = null) =>
   onceMore(`the pawn picture ${basename(file)}`, () =>
-    composePawnAt(page, src, file, { origin: ORIGIN, size: PORTRAIT_PX }),
+    composePawnAt(page, src, file, {
+      origin: ORIGIN,
+      size: PORTRAIT_PX,
+      redraw,
+    }),
   );
 const portraitPageOptions = {
   viewport: { width: PORTRAIT_PX, height: PORTRAIT_PX },
@@ -3824,6 +3833,19 @@ const pawnsOn = (i) => {
   });
 };
 const pawnKey = (p) => `p${p.player}-${p.type}`;
+/** The players whose mouse is scared on each board (pawn-faces.mjs). */
+const SCARED_MICE = REPLAYED
+  ? REPLAYED.states.map((_, i) => scaredMice(REPLAYED.tracks, i))
+  : [];
+const isScared = (p, i) =>
+  p.type === "mouse" && Boolean(SCARED_MICE[i]?.has(p.player));
+/**
+ * The picture of a pawn (PAWN_FILES) with the face it has on board `i`. A
+ * move changes the face as it lands, so what glides on ply `i` has board
+ * `i`'s.
+ */
+const faceKey = (p, i) =>
+  isScared(p, i) ? `${pawnKey(p)}-scared` : pawnKey(p);
 /** Whether a lead zoom's frame holds the first and the last cell of a step. */
 const inLeadFrame = (s, lead) =>
   [s.way[0], s.way[s.way.length - 1]].every((c) =>
@@ -4010,14 +4032,17 @@ const stepArrow = (s, way = null) => {
  * pawn reads these: the strong arrow (TURN_LOOK) can fill a cell's edge.
  */
 const pageFrames = [...boardFrames];
-/** Each pawn's art as a file (TURN_BOARDS), by pawnKey. */
+/** Each pawn's art as a file (TURN_BOARDS), by faceKey. */
 const PAWN_FILES = new Map();
 /**
  * The board pictures in the look of C111 (turn-boards.mjs), and
  * `boardFrames` with the strong arrows. null without an edit list;
  * {recapture}: the capture is older than the pawn art, which a live capture
- * mends (turn-art); {stop}: why no capture can (turn-pawn).
- * @type {{ plain: string[], gone: string[] } | { recapture: string } | { stop: string } | null}
+ * mends (turn-art); {stop}: why no capture can (turn-pawn). A board with a
+ * scared mouse is drawn again also after a move of walls. `calm`: the same
+ * position with every mouse's own face, for the opening and under a laugh
+ * (Wall Game Director, 2026-12-27).
+ * @type {{ plain: string[], gone: string[], calm: string[] } | { recapture: string } | { stop: string } | null}
  */
 const TURN_LOOK = await (async () => {
   if (!REPLAYED) return null;
@@ -4046,6 +4071,11 @@ const TURN_LOOK = await (async () => {
       const file = join(WORK, `pawn-${pawnKey(p)}.png`);
       await composePawn(page, found[0].src, file);
       PAWN_FILES.set(pawnKey(p), file);
+      if (SCARED_MICE.some((_, i) => isScared(p, i))) {
+        const scared = join(WORK, `pawn-${pawnKey(p)}-scared.png`);
+        await composePawn(page, found[0].src, scared, scaredMouse);
+        PAWN_FILES.set(`${pawnKey(p)}-scared`, scared);
+      }
     }
     const last = REPLAYED.movers.length;
     const routes = [[], ...TURN_STEPS.map((steps) => steps.map((s) => s.way))];
@@ -4063,7 +4093,11 @@ const TURN_LOOK = await (async () => {
         ...[...PAWN_FILES].map(([key, f]) => [key, data(f)]),
       ]),
     );
-    const drawn = (list) => list.map((p) => ({ ...p, src: pawnKey(p) }));
+    const drawn = (list, i) =>
+      list.map((p) => ({ ...p, src: i === null ? pawnKey(p) : faceKey(p, i) }));
+    const each = (cells) => [
+      ...new Map(cells.map((c) => [c.join(), c])).values(),
+    ];
     const paint = async (name, board, what) => {
       const png = await page.evaluate(paintBoard, {
         board,
@@ -4076,6 +4110,7 @@ const TURN_LOOK = await (async () => {
             x: LABEL_CORNER.x / clip.width,
             y: LABEL_CORNER.y / clip.height,
           },
+          stood: (b) => drawn(pawns[b], null),
           ...what,
         }),
       });
@@ -4091,38 +4126,54 @@ const TURN_LOOK = await (async () => {
     const plain = [];
     const gone = [];
     const arrow = [];
+    const calm = [];
     for (let i = 0; i <= last; i += 1) {
       const ways = { cells: clean.cells(i), gaps: clean.gaps(i) };
-      if (i > 0 && routes[i].length > 0) {
+      const moved = i > 0 && routes[i].length > 0;
+      const scared = pawns[i].filter((p) => isScared(p, i)).map((p) => p.cell);
+      if (moved || scared.length > 0) {
         // The capture picture stands for the two pawns of its cell: the last
         // board has none there, and shows the cell as the page draws it, its
         // label too (vet of v-2026-12-25-1, 2026-12-26: a patch of the cell's
         // colour hid the "f" of f1).
         const caught = i === last && CAPTURE_PLACE ? CATCH.cell.join() : null;
         const on = pawns[i].filter((p) => p.cell.join() !== caught);
-        const cells = caught ? [...ways.cells, CATCH.cell] : ways.cells;
         const shows = {
-          cells: [...new Map(cells.map((c) => [c.join(), c])).values()],
+          cells: each([
+            ...ways.cells,
+            ...scared,
+            ...(caught ? [CATCH.cell] : []),
+          ]),
           gaps: ways.gaps,
-          pawns: drawn(on),
+          pawns: drawn(on, i),
         };
+        const arrows = moved ? TURN_STEPS[i - 1].map((s) => stepArrow(s)) : [];
         plain[i] = await paint("plain", i, { ...shows, arrows: [] });
-        arrow[i] = await paint("arrow", i, {
-          ...shows,
-          arrows: TURN_STEPS[i - 1].map((s) => stepArrow(s)),
-        });
+        arrow[i] = moved
+          ? await paint("arrow", i, { ...shows, arrows })
+          : plain[i];
+        const laughed = EDL.events.some(
+          (e) => e.kind === "laugh" && e.ply === i - 1,
+        );
+        if (scared.length > 0 && (laughed || i === START_PLY)) {
+          calm[i] = await paint("calm", i, {
+            ...shows,
+            pawns: drawn(on, null),
+            arrows: i === START_PLY ? [] : arrows,
+          });
+        }
       }
       const next = TURN_STEPS[i] ?? [];
       if (next.length > 0 && shown.has(i)) {
         const resized = pawnsResized(i);
         const off = [...next.map((s) => s.from), ...resized];
-        const all = [...ways.cells, ...off.map((p) => p.cell)];
         gone[i] = await paint("gone", i, {
-          cells: [...new Map(all.map((c) => [c.join(), c])).values()],
+          cells: each([...ways.cells, ...scared, ...off.map((p) => p.cell)]),
           gaps: ways.gaps,
           arrows: [],
           pawns: drawn(
             pawns[i].filter((p) => !off.some((o) => pawnKey(o) === pawnKey(p))),
+            i,
           ),
         });
       }
@@ -4131,7 +4182,7 @@ const TURN_LOOK = await (async () => {
       // The video opens on this position: its viewer saw no move to it.
       if (f) boardFrames[i] = i === START_PLY ? plain[i] : f;
     });
-    return { plain, gone };
+    return { plain, gone, calm };
   } finally {
     await page.close();
   }
@@ -5272,16 +5323,16 @@ const renderStyle = async (styleName) => {
   /**
    * The name the daily look shows for a player, wherever it shows one: the
    * strip, an overlay's {red}/{blue}, the ending (edl.mjs dailySeatNames:
-   * "Bot" or "Human"; two bots "Red Bot" and "Blue Bot", two humans "Red" and "Blue").
+   * "Bot" or "Bro"; two bots "Red Bot" and "Blue Bot", two humans "Red" and "Blue").
    */
   const seatOf = (id) => {
     const seat = apiPlayers.find((p) => p.playerId === id);
     // A seat missing from the game's players is a data fault: stop, never
-    // name it "Human" by default (VR1, review 79).
+    // name it "Bro" by default (VR1, review 79).
     if (!seat) throw new Error(`seat ${id} is not in the game's players`);
     return seat;
   };
-  // A lab game's list names bro's seat (edl.mjs bro): "Human" vs "Bot".
+  // A list can name bro's seat (edl.mjs bro).
   const dailyNames = dailySeatNames(
     { red: seatOf(redSeat), blue: seatOf(blueSeat) },
     EDL?.bro ?? null,
@@ -5448,11 +5499,11 @@ const renderStyle = async (styleName) => {
       const id = seats[seat].playerId;
       const own = seats[seat].appearance?.botCoat;
       const set = EDL.skins?.[seat]?.cat;
-      if (dailyName(id) === "Human" && set && set !== "default") {
+      if (dailyName(id) === "Bro" && set && set !== "default") {
         fault(
           "skins-human",
           null,
-          `skins.${seat}.cat is ${set}, but the video calls ${seat} "Human", and a human has the plain cat: drop the pick, or give it to the other seat`,
+          `skins.${seat}.cat is ${set}, but the video calls ${seat} "Bro", and bro has the plain cat: drop the pick, or give it to the other seat`,
           0,
         );
       }
@@ -5774,7 +5825,7 @@ const renderStyle = async (styleName) => {
       const shown = shownNames(state, HUMAN_NAMES, [dirname(REPO)]);
       if (shown.length > 0) {
         throw new Error(
-          `the name mask: a frame (${meta.kind ?? "?"}, ply ${meta.ply ?? "-"}, ${elapsed.toFixed(2)} s) carries the seat name ${shown.map((n) => JSON.stringify(n)).join(", ")}; a daily frame names a seat only Bot, Human, Red or Blue. If the list's own text holds the name (a caption, an overlay line), change that text`,
+          `the name mask: a frame (${meta.kind ?? "?"}, ply ${meta.ply ?? "-"}, ${elapsed.toFixed(2)} s) carries the seat name ${shown.map((n) => JSON.stringify(n)).join(", ")}; a daily frame names a seat only Bot, Bro, Red or Blue. If the list's own text holds the name (a caption, an overlay line), change that text`,
         );
       }
     }
@@ -5829,8 +5880,13 @@ const renderStyle = async (styleName) => {
   */
   const boardIndexOf = new Map(boardFrames.map((f, i) => [fileUrl(f), i]));
   // The same positions without the last arrow, and without the pawns that
-  // move next (TURN_BOARDS): only the late pass shows them.
-  for (const files of [TURN_BOARDS?.plain, TURN_BOARDS?.gone]) {
+  // move next (TURN_BOARDS): only the late pass shows them. And with calm
+  // mice: the opening.
+  for (const files of [
+    TURN_BOARDS?.plain,
+    TURN_BOARDS?.gone,
+    TURN_BOARDS?.calm,
+  ]) {
     files?.forEach((f, i) => f && boardIndexOf.set(fileUrl(f), i));
   }
   const overlayWindows = [];
@@ -6954,7 +7010,12 @@ const renderStyle = async (styleName) => {
       if (found.length === 1) {
         artPage ??= await newComposePage(browser, portraitPageOptions);
         const path = join(WORK, file);
-        await composePawn(artPage, found[0].src, path);
+        await composePawn(
+          artPage,
+          found[0].src,
+          path,
+          isScared(p, L) ? scaredMouse : null,
+        );
         // As a data: URL: a file: one taints the stage's canvas.
         const data = `data:image/png;base64,${readFileSync(path).toString("base64")}`;
         return {
@@ -7030,7 +7091,9 @@ const renderStyle = async (styleName) => {
     const now = RACE_DISTANCES[boardIndex];
     const before = RACE_DISTANCES[boardIndex - 1] ?? now;
     const seat = (id) => ({
-      word: seatColors[id].toUpperCase(),
+      // "BOT" and "BRO"; two humans, or two bots, that no list calls bro
+      // have their colour ("Red Bot" is too long here).
+      word: dailyName(id).split(" ")[0].toUpperCase(),
       hex: side(id).hex,
       n: now[id],
       changed: now[id] !== before[id],
@@ -7670,7 +7733,11 @@ const renderStyle = async (styleName) => {
       ? {
           beat: {
             kind: ev.kind,
-            board: fileUrl(boardFrames[ply]),
+            // A mouse that laughs is not scared while it does.
+            board: fileUrl(
+              (ev.kind === "laugh" && TURN_BOARDS?.calm[ply]) ||
+                boardFrames[ply],
+            ),
             cell: at,
             size,
             cellSize: GRID.cellX,
@@ -9424,6 +9491,9 @@ const renderStyle = async (styleName) => {
     Math.round((w.start + w.draw + 0.2) * FPS),
   );
   const introFrames = Math.round(introSeconds * FPS);
+  const introBoard = fileUrl(
+    TURN_BOARDS?.calm[START_PLY] ?? boardFrames[START_PLY],
+  );
   for (let i = 0; i < introFrames; i += 1) {
     const t = i / FPS;
     if (stillsAt.includes(i)) {
@@ -9431,6 +9501,7 @@ const renderStyle = async (styleName) => {
     }
     await emit(
       playState(START_PLY, {
+        board: introBoard,
         path: {
           cell: GRID.pitchX,
           lines: INTRO_PLAN.filter((w) => t >= w.start).map((w) => ({
@@ -10185,8 +10256,10 @@ const renderStyle = async (styleName) => {
     })) {
       fault(f.kind, f.ply, f.message, Number(f.at.toFixed(2)));
     }
-    // Only the Phonon voices (`narrator`) add a syllable at a full stop.
-    for (const l of EDL?.narrator ? narrationLines : []) {
+    // Only the Phonon voices add a syllable at a full stop.
+    for (const l of Object.hasOwn(PHONON_VOICES, EDL?.narrator ?? "")
+      ? narrationLines
+      : []) {
       if (l.missing) continue;
       const pause = shortPause(
         l.text,
@@ -10880,7 +10953,7 @@ const renderStyle = async (styleName) => {
         pawn: caught
           ? null
           : {
-              src: fileUrl(PAWN_FILES.get(pawnKey(s))),
+              src: fileUrl(PAWN_FILES.get(faceKey(s, turn.ply))),
               ...glideSpot({ ...step, to: s.to }),
             },
       };
@@ -10932,7 +11005,13 @@ const renderStyle = async (styleName) => {
                     k: by.k,
                   })
                 : p;
-              return { src: fileUrl(PAWN_FILES.get(pawnKey(p))), x, y, w, h };
+              return {
+                src: fileUrl(PAWN_FILES.get(faceKey(p, turn.ply))),
+                x,
+                y,
+                w,
+                h,
+              };
             }),
           ...moving.flatMap((m) => m.pawn ?? []),
         ],
@@ -10952,7 +11031,12 @@ const renderStyle = async (styleName) => {
   // A walk drawn on a board stands for itself: no old arrow beside it.
   for (const s of shots) {
     const i = s.state.path && boardIndexOf.get(s.state.board);
-    if (i && TURN_BOARDS?.plain[i] && !s.state.erase) {
+    if (
+      i &&
+      TURN_BOARDS?.plain[i] &&
+      !s.state.erase &&
+      s.state.board !== introBoard
+    ) {
       s.state = { ...s.state, board: fileUrl(TURN_BOARDS.plain[i]) };
     }
   }

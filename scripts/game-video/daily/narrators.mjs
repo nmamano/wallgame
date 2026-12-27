@@ -1,33 +1,19 @@
 /**
- * Variety in the narrator's voice (Nil, 2026-12-22, ask 037b1f53: "if there
- * are various models, you can try different ones for variety on the
- * videos"). The list's `narrator` (edl.mjs) names the voice; this warns
- * when the last narrated video had the same one, so the director takes the
- * next (narration.mjs PHONON_VOICES has their order).
+ * One narrator speaks in every new video (Nil, 2026-12-27, of Sulafat: "keep
+ * it as the voice of the videos going forward"). A list with another voice,
+ * as those made before that day, still renders; the app warns when one is
+ * directed.
  */
-import { narratorOf } from "../narration.mjs";
-import { videoMade } from "./sounds.mjs";
+import { NEW_NARRATOR, narratorOf } from "../narration.mjs";
 
 /**
- * The warning for a list whose voice is the one of the last narrated video
- * made of `items`, `exceptId` (the list's own item) left out; [] for none.
+ * The warning for a narrated list with another voice than NEW_NARRATOR; []
+ * for none.
  * @param {{ narration?: unknown[], narrator?: string }} edl
  */
-export const narratorRepeatNotes = (edl, items, exceptId) => {
-  if (!edl.narration) return [];
-  const last = items
-    .filter(
-      (it) =>
-        it.id !== exceptId &&
-        it.render?.finishedAt &&
-        it.render.narration &&
-        videoMade(it),
-    )
-    .sort((a, b) => (a.render.finishedAt < b.render.finishedAt ? 1 : -1))[0];
-  const { voice } = narratorOf(edl.narrator);
-  return last?.render.narration.voice === voice
+export const narratorNotes = (edl) =>
+  edl.narration && edl.narrator !== NEW_NARRATOR
     ? [
-        `WARNING: the narrator ${voice} also speaks in the last narrated video (${last.id}): take the next voice (C108)`,
+        `WARNING: the narrator is ${narratorOf(edl.narrator).voice}: every new video has ${NEW_NARRATOR} (Nil, 2026-12-27)`,
       ]
     : [];
-};

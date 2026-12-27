@@ -171,7 +171,7 @@ import {
   SOUNDS_PAGE,
 } from "./sounds.mjs";
 import { skinRepeatNotes } from "./skins.mjs";
-import { narratorRepeatNotes } from "./narrators.mjs";
+import { narratorNotes } from "./narrators.mjs";
 import {
   dryRunTransport,
   liveTransport,
@@ -2031,7 +2031,7 @@ export const createDaily = ({
         edl,
         lastItem?.edl ? { id: lastItem.id, edl: lastItem.edl.doc } : null,
       ),
-      ...narratorRepeatNotes(edl, store.items(), item.id),
+      ...narratorNotes(edl),
     ];
   };
 

@@ -320,12 +320,18 @@ describe("the clean board pictures", () => {
       cell: { x: 0.8, y: 0.8 },
       pitch: { x: 1, y: 1 },
       label: { x: 0.02, y: 0.03 },
+      // The pawn on this cell of the board whose corner is copied, only.
+      stood: (board: number) => [
+        { cell: cell(0), src: `mouse${board}`, x: 0.5, y: 0.5, w: 0.6, h: 0.6 },
+        { cell: cell(2), src: "cat", x: 2.5, y: 0.5, w: 0.6, h: 0.6 },
+      ],
     });
     expect(step).toMatchObject({
       do: "cell",
       from: null,
       corners: 1,
       label: [0.02, 0.03],
+      stood: [{ src: "mouse1", box: [0.2, 0.2, 0.6, 0.6] }],
     });
   });
 
@@ -352,6 +358,7 @@ describe("the clean board pictures", () => {
       cell: { x: 0.8, y: 0.8 },
       pitch: { x: 1, y: 1 },
       label: { x: 0.02, y: 0.03 },
+      stood: () => [],
     });
     // The mouse stands on no cell that is painted, so it stays the page's.
     expect(steps.map((s) => s.do)).toEqual([

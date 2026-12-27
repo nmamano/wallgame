@@ -6,7 +6,27 @@ holds the lines and its `narrator` the voice (edl.mjs); `../narration.mjs`
 places the lines, finds the faults that stop a list, and gives the mix and
 the record.
 
-## Phonon: a list with a `narrator`
+## Sulafat: every new list
+
+Nil's pick of 2026-12-27, for all videos from then on.
+
+- The voice Sulafat of Google's Gemini TTS (model gemini-3.8-flash-tts), a
+  stock voice of a paid service. No tool in this repo calls Google: the
+  Wall Game Director makes each line, hears it, cuts it to its speech (no
+  scoff, no breath) and stores it:
+  `node scripts/game-video/narration/narrate.mjs --take cut.wav --narrator
+sulafat --text "the line, as in the list"`. That sets the take to
+  `NARRATION_LINE_LUFS` under `NARRATION_PEAK_DBFS`, as a Phonon line, and
+  names it by its key. `--replace` puts it over an older take.
+- The key (`narrationKey`) hashes the model, the voice, the style version
+  (`TAKEN_VOICES`), the level and the words. Raise the style version when
+  the words that ask for the way of speaking change.
+- A take cannot be made again from its key, so the speech cache is the only
+  copy that a render reads: keep the takes also outside it.
+- A list with a missing take stops with the line's words and file name.
+  It never takes another voice.
+
+## Phonon: older lists with a `narrator`
 
 Nil's pick of 2026-12-22 (ask 037b1f53), with other voices for variety.
 

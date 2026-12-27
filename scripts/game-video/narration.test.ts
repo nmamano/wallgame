@@ -3,6 +3,8 @@ import {
   NARRATION_DUCK_LEAD,
   NARRATION_DUCK_RAMP,
   NARRATION_DUCK_TAIL,
+  NARRATORS,
+  NEW_NARRATOR,
   PHONON_VOICES,
   beatOf,
   innerPauses,
@@ -10,6 +12,7 @@ import {
   narrationFaults,
   narrationKey,
   narrationProblems,
+  narratorOf,
   narrationRecord,
   phononJob,
   placeNarration,
@@ -74,10 +77,22 @@ describe("narrationKey", () => {
 
   test("each narrator has a key of its own for a line", () => {
     const text = "they both build walls.";
-    const keys = [undefined, ...Object.keys(PHONON_VOICES)].map((n) =>
+    const keys = [undefined, ...NARRATORS].map((n) =>
       narrationKey({ text }, n),
     );
-    expect(new Set(keys).size).toBe(8);
+    expect(NARRATORS).toContain(NEW_NARRATOR);
+    expect(new Set(keys).size).toBe(NARRATORS.length + 1);
+  });
+
+  test("a line of sulafat keeps its key: her takes cannot be made again", () => {
+    // If this fails, every take in the speech cache is lost to the lists.
+    expect(narrationKey({ text: "but it's bro's move." }, "sulafat")).toBe(
+      "f20bbf986e721c3cf0255a2e00703c2b",
+    );
+    expect(narratorOf("sulafat")).toMatchObject({
+      model: "gemini-3.8-flash-tts",
+      voice: "sulafat",
+    });
   });
 
   test("phononJob names the voice's file and asks once for a line said twice", () => {
@@ -151,7 +166,7 @@ describe("narrationProblems", () => {
     const lines = [{ ply: 3, text: "one step away." }];
     expect(narrationProblems(lines, isPly, "juniper")).toEqual([]);
     expect(narrationProblems(lines, isPly, "everly")).toEqual([
-      'narrator "everly" must be one of zoey, juniper, harper, delia, marlowe, brooklyn, hadley, or absent for af_heart',
+      'narrator "everly" must be one of sulafat, zoey, juniper, harper, delia, marlowe, brooklyn, hadley, or absent for af_heart',
     ]);
     expect(narrationProblems(lines, isPly, "toString")).toHaveLength(1);
     expect(narrationProblems(undefined, isPly, "zoey")).toEqual([

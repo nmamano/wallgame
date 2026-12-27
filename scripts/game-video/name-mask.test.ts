@@ -54,7 +54,7 @@ describe("the name mask (Nil, 2026-11-01: ALL games, no names)", () => {
       red: { configType: "human", displayName: MEMBER },
       blue: { configType: "bot", displayName: "Normal Bot" },
     });
-    expect(names).toEqual({ red: "Human", blue: "Bot" });
+    expect(names).toEqual({ red: "Bro", blue: "Bot" });
     // Every surface a daily frame names a seat on: the head row, the VS
     // card, the strip, an overlay's {red}, the GG card's winner and loser.
     const side = (name: string) => ({ name, hex: "#e33", portrait: "p1.png" });

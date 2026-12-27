@@ -4,7 +4,9 @@
  *
  * Each line becomes <dir>/<narrationKey>.wav: af_heart's by tts.py in the
  * venv of requirements.txt; a Phonon narrator's by phonon/phonon.py in a
- * container (phonon/Dockerfile), then set to its level by ffmpeg. A file
+ * container (phonon/Dockerfile), then set to its level by ffmpeg; a line of a
+ * narrator of narration.mjs TAKEN_VOICES is a take that the Director puts
+ * there (--take), and a list with a missing one stops. A file
  * that is there already is not made again (the key is a hash of all that
  * makes its sound). The model files are checked against narration.mjs
  * before any line is made, so no speech comes from other weights. When a
@@ -15,6 +17,12 @@
  *
  * prints {dir, files: {key: path}} as one JSON line. A hand lint on the
  * 4090 kit then needs the files there and --narration-dir on the renderer.
+ *
+ *   node scripts/game-video/narration/narrate.mjs --take <cut.wav> \
+ *     --narrator sulafat --text "<the line, as in the list>" [--replace]
+ *
+ * sets a take (cut to its speech, heard by its maker) to the narration's
+ * level and stores it under its key. --replace: over an older take.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -40,6 +48,7 @@ import {
   NARRATION_PEAK_DBFS,
   PHONON_MODEL,
   PHONON_VOICES,
+  TAKEN_VOICES,
   narrationKey,
   phononJob,
   ttsJob,
@@ -238,6 +247,36 @@ const speakPhonon = async (lines, narrator, { dir, docker, phononDir }) => {
 };
 
 /**
+ * Store a finished take of a TAKEN_VOICES narrator's line, at the one level
+ * of the lines, as `dir`/<key>.wav; returns its path. A line that has a take
+ * keeps it unless `replace`.
+ * @param {string} file the take, cut to its speech
+ * @param {{ narrator: string, text: string, dir?: string, replace?: boolean }} line
+ */
+export const takeLine = (
+  file,
+  { narrator, text, dir = SPEECH_CACHE, replace = false },
+) => {
+  if (!Object.hasOwn(TAKEN_VOICES, narrator)) {
+    throw new Error(
+      `only the lines of ${Object.keys(TAKEN_VOICES).join(", ")} come as takes, not ${JSON.stringify(narrator)}'s`,
+    );
+  }
+  const to = join(dir, `${narrationKey({ text }, narrator)}.wav`);
+  if (existsSync(to) && !replace) {
+    throw new Error(`"${text}" has a take, ${to}: --replace takes its place`);
+  }
+  mkdirSync(dir, { recursive: true });
+  const work = mkdtempSync(join(dir, ".take-"));
+  try {
+    levelLine(file, join(work, "part.wav"), to);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return to;
+};
+
+/**
  * The speech files of an edit list's narration, made where missing:
  * {key: path}.
  * @param {{ narration?: { text: string, speed?: number }[], narrator?: string }} edl
@@ -256,6 +295,11 @@ export const makeSpeech = async (
 ) => {
   const fileOf = (line) => join(dir, `${narrationKey(line, narrator)}.wav`);
   const missing = narration.filter((line) => !existsSync(fileOf(line)));
+  if (missing.length > 0 && Object.hasOwn(TAKEN_VOICES, narrator ?? "")) {
+    throw new Error(
+      `no take of ${missing.length === 1 ? "a line" : `${missing.length} lines`} by ${narrator}: ${missing.map((l) => `"${l.text}" (${fileOf(l)})`).join("; ")}; the Director makes them (narrate.mjs --take)`,
+    );
+  }
   if (missing.length > 0) {
     mkdirSync(dir, { recursive: true });
     if (narrator === undefined) {
@@ -276,17 +320,31 @@ export const makeSpeech = async (
 
 if (isMain(import.meta)) {
   const { values } = parseArgs({
-    options: { edl: { type: "string" }, out: { type: "string" } },
+    options: {
+      edl: { type: "string" },
+      out: { type: "string" },
+      take: { type: "string" },
+      narrator: { type: "string" },
+      text: { type: "string" },
+      replace: { type: "boolean" },
+    },
   });
-  if (!values.edl) {
-    console.error("usage: narrate.mjs --edl <edl.json> [--out DIR]");
+  const { edl, take, narrator, text, replace } = values;
+  if (take ? edl || !narrator || !text : !edl) {
+    console.error(
+      'usage: narrate.mjs --edl <edl.json> [--out DIR]\n       narrate.mjs --take <cut.wav> --narrator NAME --text "LINE" [--replace] [--out DIR]',
+    );
     process.exit(2);
   }
-  const edl = JSON.parse(readFileSync(values.edl, "utf8"));
   const dir = resolve(values.out ?? SPEECH_CACHE);
   try {
-    const files = await makeSpeech(edl, { dir });
-    console.log(JSON.stringify({ dir, files }));
+    if (take) {
+      console.log(takeLine(take, { narrator, text, dir, replace }));
+    } else {
+      const list = JSON.parse(readFileSync(edl, "utf8"));
+      const files = await makeSpeech(list, { dir });
+      console.log(JSON.stringify({ dir, files }));
+    }
   } catch (err) {
     console.error(String(err.message ?? err));
     process.exit(1);

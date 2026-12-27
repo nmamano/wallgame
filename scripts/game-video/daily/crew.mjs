@@ -385,6 +385,7 @@ import {
   resultLine,
 } from "./candidate.mjs";
 import { validateEdl } from "../edl.mjs";
+import { TAKEN_VOICES } from "../narration.mjs";
 import { makeSpeech, PHONON_DIR, TTS_PYTHON } from "../narration/narrate.mjs";
 import { ship } from "./ship.mjs";
 import { stripPlan, writeStrips } from "./strips.mjs";
@@ -682,6 +683,8 @@ const speakFirst = async (item, edl) => {
     edl ??
     (await appRead(`/api/daily/item?id=${encodeURIComponent(item)}`)).edl?.doc;
   if (!list?.narration) return;
+  // Takes are there already or no one makes them: the job says which.
+  if (Object.hasOwn(TAKEN_VOICES, list.narrator ?? "")) return;
   if (!existsSync(list.narrator === undefined ? TTS_PYTHON : PHONON_DIR)) {
     return;
   }

@@ -28,7 +28,8 @@ export const LABEL_CORNER = { x: 10, y: 13 };
  * The drawing steps of one board's picture, in shares of the picture.
  * `at` places a cell's middle, `cell` is a cell's size, `pitch` the way to
  * the next one, `label` the corner that holds a label (LABEL_CORNER).
- * `pawns`: [{ cell, src, x, y, w, h }] what stands on `cells`.
+ * `pawns`: [{ cell, src, x, y, w, h }] what stands on `cells`. `stood`: the
+ * same for what the page drew on a captured board.
  * @param {{
  *   clean: ReturnType<typeof import("./turn.mjs").cleanPlan>,
  *   cells: number[][], gaps: number[][][], arrows: string[],
@@ -36,6 +37,7 @@ export const LABEL_CORNER = { x: 10, y: 13 };
  *   at: (cell: number[]) => { x: number, y: number },
  *   cell: { x: number, y: number }, pitch: { x: number, y: number },
  *   label: { x: number, y: number },
+ *   stood: (board: number) => { cell: number[], src: string, x: number, y: number, w: number, h: number }[],
  * }} board
  */
 export const boardSteps = ({
@@ -48,17 +50,25 @@ export const boardSteps = ({
   cell,
   pitch,
   label,
+  stood,
 }) => {
   const box = (p, w, h) => [p.x - w / 2, p.y - h / 2, w, h];
+  const picture = ({ src, x, y, w, h }) => ({ src, box: box({ x, y }, w, h) });
   const on = new Set(cells.map((c) => c.join()));
   return [
-    ...cells.map((c) => ({
-      do: "cell",
-      from: clean.from(c),
-      corners: clean.corners(c) ?? 0,
-      label: [label.x, label.y],
-      box: box(at(c), cell.x, cell.y),
-    })),
+    ...cells.map((c) => {
+      const corners = clean.corners(c) ?? 0;
+      return {
+        do: "cell",
+        from: clean.from(c),
+        corners,
+        label: [label.x, label.y],
+        stood: stood(corners)
+          .filter((p) => p.cell.join() === c.join())
+          .map(picture),
+        box: box(at(c), cell.x, cell.y),
+      };
+    }),
     ...gaps.map(([a, b]) => {
       const [p, q] = [at(a), at(b)];
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
@@ -74,11 +84,7 @@ export const boardSteps = ({
     ...arrows.map((svg) => ({ do: "svg", svg })),
     ...pawns
       .filter((p) => on.has(p.cell.join()))
-      .map(({ src, x, y, w, h }) => ({
-        do: "pawn",
-        src,
-        box: [x - w / 2, y - h / 2, w, h],
-      })),
+      .map((p) => ({ do: "pawn", ...picture(p) })),
   ];
 };
 
@@ -118,13 +124,15 @@ export const paintBoard = async ({ board, steps }) => {
       g.drawImage(img, 0, 0, W, H);
       continue;
     }
-    const [x, y, w, h] = s.box.map((v, i) => v * (i % 2 === 0 ? W : H));
+    const inPixels = (box) => box.map((v, i) => v * (i % 2 === 0 ? W : H));
+    const [x, y, w, h] = inPixels(s.box);
+    // On whole pixels, as the page draws it.
+    const pawn = (on, { src, box }, dx = 0, dy = 0) => {
+      const [px, py, pw, ph] = inPixels(box).map((v) => Math.round(v));
+      on.drawImage(pictures.get(src), px + dx, py + dy, pw, ph);
+    };
     if (s.do === "pawn") {
-      // On whole pixels, as the page draws it.
-      g.drawImage(
-        pictures.get(s.src),
-        ...[x, y, w, h].map((v) => Math.round(v)),
-      );
+      pawn(g, s);
       continue;
     }
     // Whole pixels, so a copied edge stays sharp.
@@ -160,8 +168,30 @@ export const paintBoard = async ({ board, steps }) => {
     for (const left of [x0, x1 - pad]) {
       g.drawImage(cells, left, y0 + ch, pad, 1, left, y0 + ch, pad, below);
     }
-    copy(s.corners, x0, y0, cw, ch);
-    copy(s.corners, x1 - cw, y1 - ch, cw, ch);
+    // A label's corner can hold a piece of the pawn that stood there: the
+    // tip of an ear, which another face does not cover. Its shape, one pixel
+    // wider, gets the cell's colour.
+    for (const [cx, cy] of [
+      [x0, y0],
+      [x1 - cw, y1 - ch],
+    ]) {
+      copy(s.corners, cx, cy, cw, ch);
+      if (s.stood.length === 0) continue;
+      const shape = document.createElement("canvas");
+      shape.width = cw;
+      shape.height = ch;
+      const on = shape.getContext("2d");
+      on.translate(-cx, -cy);
+      for (const p of s.stood) {
+        for (const dx of [-1, 0, 1]) {
+          for (const dy of [-1, 0, 1]) pawn(on, p, dx, dy);
+        }
+      }
+      on.globalCompositeOperation = "source-in";
+      on.fillStyle = g.fillStyle;
+      on.fillRect(cx, cy, cw, ch);
+      g.drawImage(shape, cx, cy);
+    }
   }
   return canvas.toDataURL("image/png").split(",")[1];
 };

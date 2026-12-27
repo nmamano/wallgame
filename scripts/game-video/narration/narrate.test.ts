@@ -14,9 +14,18 @@ import {
   phononJob,
 } from "../narration.mjs";
 import { testTmp } from "../test-tmp";
-import { makeSpeech, runPhonon } from "./narrate.mjs";
+import { makeSpeech, runPhonon, takeLine } from "./narrate.mjs";
 
 const TEST_TMP = testTmp();
+
+/** A file's loudness (LUFS, integrated). */
+const lufsOf = (file: string) => {
+  const said = Bun.spawnSync([
+    ...["ffmpeg", "-hide_banner", "-nostats", "-i", file],
+    ...["-af", "ebur128", "-f", "null", "-"],
+  ]).stderr.toString();
+  return Number(/I:\s+(-?[\d.]+) LUFS/.exec(said.split("Summary:")[1])?.[1]);
+};
 
 /**
  * A docker that keeps its arguments and does `body` with $out, the folder
@@ -57,14 +66,7 @@ describe("a Phonon narrator's lines (narrate.mjs)", () => {
     );
     run(box);
     expect(readdirSync(box.speech)).toEqual([`${key}.wav`]);
-    const said = Bun.spawnSync([
-      ...["ffmpeg", "-hide_banner", "-nostats", "-i"],
-      join(box.speech, `${key}.wav`),
-      ...["-af", "ebur128", "-f", "null", "-"],
-    ]).stderr.toString();
-    const lufs = Number(
-      /I:\s+(-?[\d.]+) LUFS/.exec(said.split("Summary:")[1])?.[1],
-    );
+    const lufs = lufsOf(join(box.speech, `${key}.wav`));
     expect(Math.abs(lufs - NARRATION_LINE_LUFS)).toBeLessThanOrEqual(0.2);
     const args = readFileSync(join(box.dir, "args"), "utf8");
     for (const limit of [
@@ -163,5 +165,53 @@ echo half > "$last"; echo "$last" > ${box.dir}/part; exit 1
     writeFileSync(join(weights, "LICENSE"), "another model");
     expect(await speak()).toContain("has sha256");
     expect(readdirSync(box.dir)).not.toContain("args");
+  });
+});
+
+describe("the takes of a narrator that no tool of ours speaks", () => {
+  const line = { text: "two walls." };
+  const take = (dir: string, volume: string) => {
+    const file = join(dir, `take${volume}.wav`);
+    Bun.spawnSync([
+      ...["ffmpeg", "-v", "error", "-f", "lavfi", "-i"],
+      `sine=f=300:r=24000:d=1.5,volume=${volume}`,
+      file,
+    ]);
+    return file;
+  };
+
+  test("a missing take stops the list with its words and its file, and no other voice speaks", async () => {
+    const dir = TEST_TMP.dir("takes-");
+    const edl = { narrator: "sulafat", narration: [line] };
+    const key = narrationKey(line, "sulafat");
+    const missing = makeSpeech(edl, { dir, docker: "/no", python: "/no" });
+    expect(missing).rejects.toThrow(
+      `no take of a line by sulafat: "two walls." (${dir}/${key}.wav)`,
+    );
+    await missing.catch(() => null);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  test("a take gets the one level and its key, and an older take stays unless told", async () => {
+    const dir = TEST_TMP.dir("takes-");
+    const speech = join(dir, "speech");
+    const own = { narrator: "sulafat", text: line.text, dir: speech };
+    const to = takeLine(take(dir, "-20dB"), own);
+    const files = await makeSpeech(
+      { narrator: "sulafat", narration: [line] },
+      { dir: speech },
+    );
+    expect(Object.values(files)).toEqual([to]);
+    expect(readdirSync(speech)).toHaveLength(1);
+    expect(Math.abs(lufsOf(to) - NARRATION_LINE_LUFS)).toBeLessThanOrEqual(0.2);
+    const again = take(dir, "-10dB");
+    expect(() => takeLine(again, own)).toThrow("--replace");
+    expect(takeLine(again, { ...own, replace: true })).toBe(to);
+  });
+
+  test("only such a narrator's lines come as takes", () => {
+    expect(() =>
+      takeLine("/x.wav", { narrator: "zoey", text: line.text }),
+    ).toThrow("only the lines of sulafat");
   });
 });

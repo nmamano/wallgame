@@ -137,16 +137,19 @@
  *            action then. `ply` comes before the last move. The poster
  *            refuses the video until wallgame.io/go/<n> opens this
  *            position (daily/puzzle-gate.mjs).
- *   bro      a lab game's only (lab-game.mjs), and required there: 1 or 2,
- *            the playerId of the bot that plays bro. That seat shows
- *            "Human" and the other "Bot" (Nil, 2026-12-06, ask 652be74a:
- *            "label the games as bro vs bot"; Wall Game Director). A lab
+ *   bro      1 or 2, the playerId of the seat that the script calls bro.
+ *            Required in a lab game (lab-game.mjs): that seat shows "Bro"
+ *            and the other "Bot" (Nil, 2026-12-06, ask 652be74a: "label the
+ *            games as bro vs bot"; Wall Game Director). In a game of two
+ *            humans it makes that seat "Bro", and the other keeps its
+ *            colour (Wall Game Director, 2026-12-27). A game of a human and
+ *            a bot takes none: the human is bro. A lab
  *            game takes no puzzle, no cta with a game or puzzle link, and
  *            no word "lab" in its texts.
  *   skins    optional: each seat's cat, by the seat's colour:
  *            { "blue": { "cat": "superhuman" } }, each one of SKIN_CATS: the
  *            site's plain cat, or the cat of one of the official bots. The
- *            seat that the video calls "Human" always has the plain cat
+ *            seat that the video calls "Bro" always has the plain cat
  *            (seatCats), and the lint stops another pick for it (skins-human).
  *            With no pick, a bot has its own cat, also in a lab game. The
  *            other pieces have one drawing each. The
@@ -191,13 +194,14 @@
  *            (Nil, 2026-12-20, C105): the posts carry the platforms' AI
  *            labels (render.narration).
  *   narrator
- *            optional: the one voice that speaks the narration, a Phonon
- *            stock voice by name (narration.mjs PHONON_VOICES: zoey,
- *            juniper, harper, delia, marlowe, brooklyn, hadley; Nil,
- *            2026-12-22: "different ones for variety on the videos").
- *            Absent: af_heart, the first narrator. Phonon has no speed
- *            control, so a list with a narrator has no line `speed`. The
- *            app warns when the last narrated video had the same voice.
+ *            the one voice that speaks the narration (narration.mjs
+ *            NARRATORS). Every new list has "sulafat" (Nil, 2026-12-27),
+ *            and the app warns of another one. Her lines are takes that the
+ *            Director puts into the speech cache; a missing one stops the
+ *            lint and the render. The voices of lists made before: a Phonon
+ *            stock voice by name, or absent for af_heart, the first. A
+ *            narrator has no speed control, so a list with one has no line
+ *            `speed`.
  *   pace     optional: seconds per move over a range of plies (inclusive);
  *            the plies outside every range use DEFAULT_SECONDS_PER_MOVE.
  *            A range with "fastForward": true (audit item 5) runs a quiet
@@ -484,43 +488,52 @@ export const ctaProblem = (cta) => {
 /**
  * The names the daily video shows for its two seats, wherever it shows one
  * (the players strip, a {red} or {blue} in an overlay's text, the ending):
- * "Bot" or "Human" by the seat's kind, never a bot's, a guest's or an
+ * "Bot" or "Bro" by the seat's kind, never a bot's, a guest's or an
  * account's name (Nil, 2026-10-29: "we should never show "Normal Bot" or
- * "Guest Ibex". Bot and Human is less text and conveys the same"). Two
+ * "Guest Ibex". Bot and Human is less text and conveys the same"; and
+ * 2026-12-27: "above the board, next to distances, say bro and bot instead of
+ * red and blue", so one player has one name everywhere). Two
  * bots are "Red Bot" and "Blue Bot". Two humans are only "Red" and "Blue"
  * (Nil, 2026-10-30, C16: "blue human and red human sounds weird ... just
  * Red vs Blue would work, human seems redundant"; the Director chose
- * "Red" vs "Blue").
+ * "Red" vs "Blue"), and the one that the list calls bro is "Bro".
  * A seat whose kind is not "bot" or "human" stops the render.
  * A lab game (lab-game.mjs) is two bots shown as bro vs bot: `bro` is the
- * playerId of bro's seat (edl `bro`), which shows "Human", and the other
+ * playerId of bro's seat (edl `bro`), which shows "Bro", and the other
  * seat "Bot" (Wall Game Director, 2026-12-06).
  * @param {{ red: { configType?: string, displayName?: string, playerId?: number }, blue: { configType?: string, displayName?: string, playerId?: number } }} seats
- * @param {number | null} [bro] a lab game's bro seat (its playerId)
+ * @param {number | null} [bro] bro's seat (its playerId), where the list
+ *   names it
  * @returns {{ red: string, blue: string }}
  */
 export const dailySeatNames = ({ red, blue }, bro = null) => {
+  const kind = (seat) => {
+    if (seat.configType === "bot") return "Bot";
+    if (seat.configType === "human") return "Bro";
+    // A seat with no kind is a fault in the game record, not a human.
+    throw new Error(
+      `dailySeatNames: a seat has no kind (configType ${JSON.stringify(seat.configType)}), so it cannot be named Bot or Bro`,
+    );
+  };
+  const [r, b] = [kind(red), kind(blue)];
   if (bro !== null) {
     if (red.playerId !== bro && blue.playerId !== bro) {
       throw new Error(
         `dailySeatNames: bro is seat ${bro}, which is neither seat`,
       );
     }
+    if (r !== b) {
+      throw new Error(
+        "dailySeatNames: bro is for two bots or two humans: of a bot and a human, the human is bro",
+      );
+    }
+    const other = (colour) => (r === "Bot" ? "Bot" : colour);
     return red.playerId === bro
-      ? { red: "Human", blue: "Bot" }
-      : { red: "Bot", blue: "Human" };
+      ? { red: "Bro", blue: other("Blue") }
+      : { red: other("Red"), blue: "Bro" };
   }
-  const kind = (seat) => {
-    if (seat.configType === "bot") return "Bot";
-    if (seat.configType === "human") return "Human";
-    // A seat with no kind is a fault in the game record, not a human.
-    throw new Error(
-      `dailySeatNames: a seat has no kind (configType ${JSON.stringify(seat.configType)}), so it cannot be named Bot or Human`,
-    );
-  };
-  const [r, b] = [kind(red), kind(blue)];
   if (r !== b) return { red: r, blue: b };
-  return r === "Human"
+  return r === "Bro"
     ? { red: "Red", blue: "Blue" }
     : { red: `Red ${r}`, blue: `Blue ${b}` };
 };
@@ -880,10 +893,11 @@ export const EDL_LIMITS = {
   captionWords: 6,
   captionChars: 32,
   stampChars: 12,
-  // Up to 4 s a move, for a long sound that must finish on its ply (Wall
+  // Up to 4 s a move was for a long sound that must finish on its ply (Wall
   // Game Director, 2026-11-01, f00bf5b6 item 40: -12 ply 26's sting-1 is
-  // 3.7 s); scripts still aim at 3 s or less.
-  secondsPerMove: [0.2, 4],
+  // 3.7 s), and up to 6 s is for a line of the narrator sulafat, who speaks
+  // more slowly (2026-12-27); scripts still aim at 3 s or less.
+  secondsPerMove: [0.2, 6],
   fastForwardSecondsPerMove: [0.2, 0.3],
   zoomScale: [1.1, 3],
   zoomHoldSeconds: [0.2, 3],
@@ -959,7 +973,7 @@ export const SKIN_PIECES = ["cat"];
 export const SKIN_CATS = ["default", ...BOT_COATS];
 
 /**
- * Each seat's cat in the video. The seat that the video calls "Human" has the
+ * Each seat's cat in the video. The seat that the video calls "Bro" has the
  * plain cat, whatever the stored game says: a lab game's human is a bot with a
  * cat of its own (Wall Game Director, 2026-12-25). Any other seat has the
  * list's pick, else its own cat.
@@ -970,7 +984,7 @@ export const SKIN_CATS = ["default", ...BOT_COATS];
 export const seatCats = (seats, edl) => {
   const names = dailySeatNames(seats, edl.bro ?? null);
   const cat = (seat) =>
-    names[seat] === "Human"
+    names[seat] === "Bro"
       ? "default"
       : (edl.skins?.[seat]?.cat ??
         seats[seat].appearance?.botCoat ??
@@ -980,8 +994,8 @@ export const seatCats = (seats, edl) => {
 
 /**
  * What a list says about the cats in one line, the same for the same picks
- * whatever their order ("red:cat=default;blue:cat=easy"; a lab game's starts
- * with its human's seat, "bro=1"), or undefined for a list that says nothing:
+ * whatever their order ("red:cat=default;blue:cat=easy"; a list that names bro
+ * starts with that seat, "bro=1"), or undefined for a list that says nothing:
  * the capture cache keys on it (render-game-video.mjs CAPTURE_INPUTS), and the
  * 4090's capture probe looks for it.
  * @param {{ bro?: number | null, skins?: Record<string, Record<string, string>> }} edl
@@ -1413,8 +1427,10 @@ export const validateEdl = (raw) => {
         "a lab game's list must not show the word \"lab\" (a caption, a payoff, the cta or an event's text): it is bro vs bot",
       );
     }
-  } else if (bro !== null) {
-    fail("bro is only for a lab game (its seats are both bots)");
+  } else if (bro !== null && bro !== 1 && bro !== 2) {
+    fail(
+      `bro must be 1 or 2 (the playerId bro plays), got ${JSON.stringify(raw.bro)}`,
+    );
   }
 
   /* Each seat's cat (Nil, 2026-12-07, C96), by the seat's colour. */

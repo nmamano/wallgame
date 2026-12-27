@@ -112,16 +112,15 @@ describe("validateEdl", () => {
     expect(r.ok).toBe(false);
   });
 
-  test("a ply holds up to 4 s, for a long sound that must finish on it", () => {
+  test("a ply holds up to 6 s, for a long line or sound that must finish on it", () => {
     const pace = (secondsPerMove: number) =>
       validateEdl({
         ...base,
         pace: [{ fromPly: 2, toPly: 2, secondsPerMove }],
       });
-    expect(pace(3.7).ok).toBe(true);
-    expect(pace(4).ok).toBe(true);
-    expect(pace(4.1).errors).toEqual([
-      "pace[0]: secondsPerMove must be 0.2..4",
+    expect(pace(6).ok).toBe(true);
+    expect(pace(6.1).errors).toEqual([
+      "pace[0]: secondsPerMove must be 0.2..6",
     ]);
   });
 });
@@ -928,7 +927,7 @@ describe("skins (Nil, 2026-12-07, C96)", () => {
       "bro=2;red:cat=easy",
     );
   });
-  test("the seat the video calls Human has the plain cat; a bot has the pick, else its own", () => {
+  test("the seat the video calls Bro has the plain cat; a bot has the pick, else its own", () => {
     const seat = (playerId: number, configType: string, botCoat?: string) => ({
       playerId,
       configType,
@@ -1477,16 +1476,16 @@ describe("parsePlyWindow", () => {
   });
 });
 
-describe("dailySeatNames (Nil, 2026-10-29: Bot and Human, never a name)", () => {
+describe("dailySeatNames (Nil, 2026-12-27: Bot and Bro, never a name)", () => {
   const bot = { configType: "bot", displayName: "Normal Bot" };
   const human = { configType: "human", displayName: "Guest Ibex" };
-  test("a bot and a human: Bot and Human", () => {
+  test("a bot and a human: Bot and Bro", () => {
     expect(dailySeatNames({ red: bot, blue: human })).toEqual({
       red: "Bot",
-      blue: "Human",
+      blue: "Bro",
     });
     expect(dailySeatNames({ red: human, blue: bot })).toEqual({
-      red: "Human",
+      red: "Bro",
       blue: "Bot",
     });
   });
@@ -1504,22 +1503,41 @@ describe("dailySeatNames (Nil, 2026-10-29: Bot and Human, never a name)", () => 
       }),
     ).toEqual({ red: "Red", blue: "Blue" });
   });
-  test("a lab game: bro's seat Human and the other Bot, by playerId", () => {
+  test("a lab game: bro's seat Bro and the other Bot, by playerId", () => {
     const one = { ...bot, playerId: 1 };
     const two = { ...bot, playerId: 2 };
     expect(dailySeatNames({ red: one, blue: two }, 1)).toEqual({
-      red: "Human",
+      red: "Bro",
       blue: "Bot",
     });
     expect(dailySeatNames({ red: one, blue: two }, 2)).toEqual({
       red: "Bot",
-      blue: "Human",
+      blue: "Bro",
     });
     expect(() => dailySeatNames({ red: one, blue: two }, 3)).toThrow(
       /neither seat/,
     );
   });
-  test("a seat with no kind is refused, never named Human (VR1, review 79)", () => {
+  test("two humans: the one that the list calls bro is Bro, the other keeps its colour", () => {
+    const one = { ...human, playerId: 1 };
+    const two = { ...human, playerId: 2 };
+    expect(dailySeatNames({ red: one, blue: two }, 1)).toEqual({
+      red: "Bro",
+      blue: "Blue",
+    });
+    expect(dailySeatNames({ red: one, blue: two }, 2)).toEqual({
+      red: "Red",
+      blue: "Bro",
+    });
+  });
+  test("a bot and a human: the human is bro, and no list says other", () => {
+    const seats = {
+      red: { ...bot, playerId: 1 },
+      blue: { ...human, playerId: 2 },
+    };
+    expect(() => dailySeatNames(seats, 1)).toThrow("the human is bro");
+  });
+  test("a seat with no kind is refused, never named Bro (VR1, review 79)", () => {
     expect(() => dailySeatNames({ red: {}, blue: bot })).toThrow(/no kind/);
     expect(() =>
       dailySeatNames({ red: human, blue: { configType: "robot" } }),
@@ -1536,11 +1554,11 @@ describe("a lab game's list (Wall Game PM, 2026-12-06; lab-game.mjs)", () => {
     );
     expect(validateEdl({ ...lab, bro: 3 }).ok).toBe(false);
   });
-  test("a site game takes no bro", () => {
-    expect(validateEdl({ ...base, bro: 1 }).errors).toContain(
-      "bro is only for a lab game (its seats are both bots)",
-    );
-    expect(validateEdl(base).ok).toBe(true);
+  test("a site game may name it, for two humans, as 1 or 2", () => {
+    expect(accept({ ...base, bro: 1 })).toMatchObject({ bro: 1 });
+    expect(validateEdl({ ...base, bro: "red" }).errors).toEqual([
+      'bro must be 1 or 2 (the playerId bro plays), got "red"',
+    ]);
   });
   test("no puzzle, no game link, no word lab", () => {
     expect(

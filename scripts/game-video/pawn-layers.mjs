@@ -71,8 +71,15 @@ export const mediaType = (header) =>
  * @param {string} src
  * @param {string} origin
  * @param {(url: string, init: RequestInit) => Promise<Response>} [fetchImpl]
+ * @param {((svg: string) => string) | null} [redraw] another drawing made
+ *   from the file's text (pawn-faces.mjs)
  */
-export const inlinePawn = async (src, origin, fetchImpl = fetch) => {
+export const inlinePawn = async (
+  src,
+  origin,
+  fetchImpl = fetch,
+  redraw = null,
+) => {
   if (!pawnOf(src, origin)) {
     throw new Error(
       `refused an image that is not a pawn file of ${origin}: ${String(src).slice(0, 120)}`,
@@ -88,7 +95,8 @@ export const inlinePawn = async (src, origin, fetchImpl = fetch) => {
   if (bytes.length > MAX_PAWN_BYTES) {
     throw new Error(`refused ${src}: ${bytes.length} bytes`);
   }
-  return `data:${type};base64,${bytes.toString("base64")}`;
+  const drawn = redraw ? Buffer.from(redraw(bytes.toString("utf8"))) : bytes;
+  return `data:${type};base64,${drawn.toString("base64")}`;
 };
 
 /**
@@ -112,15 +120,15 @@ export const newComposePage = async (browser, options) => {
  * @param {import("playwright-core").Page} page
  * @param {string} src
  * @param {string} file
- * @param {{ origin: string, size: number, fetchImpl?: (url: string, init: RequestInit) => Promise<Response> }} options
+ * @param {{ origin: string, size: number, fetchImpl?: (url: string, init: RequestInit) => Promise<Response>, redraw?: ((svg: string) => string) | null }} options
  */
 export const composePawn = async (
   page,
   src,
   file,
-  { origin, size, fetchImpl = fetch },
+  { origin, size, fetchImpl = fetch, redraw = null },
 ) => {
-  const data = await inlinePawn(src, origin, fetchImpl);
+  const data = await inlinePawn(src, origin, fetchImpl, redraw);
   await page.setContent(
     `<html><body style="margin:0;width:${Number(size)}px;height:${Number(size)}px;background:transparent"></body></html>`,
   );
