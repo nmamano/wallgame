@@ -1,3 +1,4 @@
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { WinOffer } from "@/hooks/use-win-offer";
 
@@ -34,10 +35,21 @@ export function WinOfferBlock({
         </h3>
         <Button
           size="sm"
-          className={`shrink-0 ${buttonClassName}`}
+          className={`relative shrink-0 ${buttonClassName}`}
           onClick={offer.handleSignUp}
+          disabled={offer.isLeaving}
+          aria-busy={offer.isLeaving}
         >
-          {copy.button}
+          {/* The words keep their place, and the icon is not the button's own
+              child (that changes the padding), so the button keeps its width. */}
+          <span className={offer.isLeaving ? "opacity-0" : undefined}>
+            {copy.button}
+          </span>
+          {offer.isLeaving && (
+            <span className="absolute">
+              <Loader2 className="animate-spin" aria-hidden="true" />
+            </span>
+          )}
         </Button>
       </div>
       <p className="text-xs leading-tight text-muted-foreground">{TEXT}</p>
