@@ -3,18 +3,20 @@
  * (task B), never to another site.
  *
  * No database and no Kinde call: /api/login and /api/register only build the
- * Kinde URL (see logout.test.ts for the same harness). The callback itself
+ * Kinde URL (see logout.test.ts for the same harness). A callback that works
  * needs a real Kinde code, so its two lines are covered through
- * `takeReturnPath` and `markSignedIn` on a bare Hono app.
+ * `takeReturnPath` and `markSignedIn` on a bare Hono app. One that fails is
+ * tested whole, with the real Kinde library.
  */
 
-import { describe, it, expect, beforeAll } from "bun:test";
+import { describe, it, expect, beforeAll, spyOn } from "bun:test";
 import { Hono } from "hono";
 import { LINK_GUEST_GAMES_COOKIE } from "../shared/contracts/user";
 import {
   markSignedIn,
   RETURN_COOKIE,
   safeReturnPath,
+  signInFailureReason,
   takeReturnPath,
 } from "../server/routes/auth-return";
 
@@ -153,5 +155,94 @@ describe("the callback's destination", () => {
       `${RETURN_COOKIE}=${encodeURIComponent("//evil.example")}`,
     );
     expect(forged.headers.get("location")).toBe("/");
+  });
+});
+
+describe("a sign-in that does not finish", () => {
+  const STATE = "state-value-1234";
+  const OTHER_STATE = "state-value-5678";
+
+  /** The callback's answer, and what it wrote to the log. */
+  const callback = async (query: string, cookie?: string) => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const response = await createApp().app.request(`/api/callback${query}`, {
+        headers: cookie ? { cookie } : {},
+      });
+      return { response, logged: log.mock.calls.flat().map(String) };
+    } finally {
+      log.mockRestore();
+    }
+  };
+
+  for (const [name, query, cookie, reason] of [
+    ["no parameters", "", undefined, '"no state cookie"'],
+    [
+      "the state cookie is gone",
+      `?code=abc&state=${STATE}`,
+      undefined,
+      '"no state cookie"',
+    ],
+    [
+      "the cookie is of another sign-in",
+      `?code=abc&state=${STATE}`,
+      `ac-state-key=${OTHER_STATE}`,
+      '"wrong state"',
+    ],
+    [
+      "the person cancels at Google",
+      `?error=access_denied&state=${STATE}`,
+      `ac-state-key=${STATE}`,
+      '"Authorization server reported an error: access_denied"',
+    ],
+  ] as const) {
+    it(`${name}: goes to the page with the sign-in links`, async () => {
+      const { response, logged } = await callback(query, cookie);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe("/profile");
+      // Not signed in: the page must not send the browser's id.
+      expect(
+        response.headers
+          .getSetCookie()
+          .some((line) => line.startsWith(`${LINK_GUEST_GAMES_COOKIE}=`)),
+      ).toBe(false);
+      expect(logged).toEqual([`[auth] sign-in not finished reason=${reason}`]);
+    });
+  }
+
+  it("goes there too when Kinde refuses the code or does not answer", async () => {
+    const { kindeClient } = await import("../server/kinde");
+    const exchange = spyOn(kindeClient, "handleRedirectToApp");
+    exchange.mockRejectedValue(new Error("fetch failed"));
+    try {
+      const { response, logged } = await callback(`?code=abc&state=${STATE}`);
+      expect(response.headers.get("location")).toBe("/profile");
+      expect(logged).toEqual([
+        '[auth] sign-in not finished reason="fetch failed"',
+      ]);
+    } finally {
+      exchange.mockRestore();
+    }
+  });
+
+  it("keeps text from the address on one short log line", async () => {
+    const { logged } = await callback(
+      `?error=${encodeURIComponent(`a\n[auth] fake line ${"x".repeat(5000)}`)}`,
+    );
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).not.toContain("\n");
+    expect(logged[0]?.length).toBeLessThan(300);
+  });
+
+  it("never puts the state or the client secret in the reason", () => {
+    for (const message of [
+      `Authentication flow: Received: ${STATE} | Expected: State not found`,
+      `Authentication flow: State mismatch. Received: ${STATE} | Expected: ${OTHER_STATE}`,
+      `Invalid client secret ${STATE}`,
+    ]) {
+      const reason = signInFailureReason(new Error(message));
+      expect(reason).not.toContain("state-value");
+      expect(reason.length).toBeGreaterThan(0);
+    }
   });
 });

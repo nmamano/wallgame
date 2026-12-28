@@ -81,6 +81,33 @@ export const takeReturnPath = (c: Context): string => {
 };
 
 /**
+ * Where the callback sends a person whose sign-in did not finish: the page
+ * with "Log in" and "Sign up", or their profile if they are signed in after
+ * all. Never /api/login itself: a sign-in that always fails would go round in
+ * a circle.
+ */
+export const SIGN_IN_PAGE = "/profile";
+
+/**
+ * Why a sign-in did not finish, for the log. The Kinde library writes the
+ * state and even the client secret into some of its messages, so those
+ * messages never go to the log themselves.
+ */
+export const signInFailureReason = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.startsWith("Authentication flow:")) {
+    return message.endsWith("Expected: State not found")
+      ? "no state cookie"
+      : "wrong state";
+  }
+  if (message.startsWith("Invalid client secret")) {
+    return "invalid client secret";
+  }
+  // Some of these hold text from the address (?error=...).
+  return message.slice(0, 200);
+};
+
+/**
  * Asks the page to send this browser's anonymous id once (task B). Set by
  * the callback after every sign-in, so a sign-up that starts on Kinde's own
  * "create account" link, or that a stray /api/login request follows, still

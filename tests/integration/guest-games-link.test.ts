@@ -154,7 +154,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await teardownEphemeralDb(container);
-});
+}, 60_000);
 
 describe("POST /api/me/guest-games", () => {
   it("refuses another origin and links nothing", async () => {
@@ -191,7 +191,7 @@ describe("POST /api/me/guest-games", () => {
       anonymousId: BROWSER,
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ linked: 2 });
+    expect(await response.json()).toEqual({ linked: 2, newAccount: true });
     expect(
       response.headers
         .getSetCookie()
@@ -215,7 +215,7 @@ describe("POST /api/me/guest-games", () => {
     const first = await seatUser("guest-1", 1);
     for (const anonymousId of [BROWSER, OTHER_BROWSER]) {
       const response = await link({ user: "auth-new-account", anonymousId });
-      expect(await response.json()).toEqual({ linked: 0 });
+      expect(await response.json()).toEqual({ linked: 0, newAccount: false });
     }
     expect(await seatUser("guest-1", 1)).toBe(first);
     expect(await seatUser("member-1", 2)).toBeNull();
@@ -224,7 +224,7 @@ describe("POST /api/me/guest-games", () => {
   it("a second sign-up on the same browser takes nothing from the first", async () => {
     const first = await seatUser("guest-1", 1);
     const response = await link({ user: "auth-second", anonymousId: BROWSER });
-    expect(await response.json()).toEqual({ linked: 0 });
+    expect(await response.json()).toEqual({ linked: 0, newAccount: true });
     expect(await seatUser("guest-1", 1)).toBe(first);
   });
 
@@ -234,7 +234,7 @@ describe("POST /api/me/guest-games", () => {
       user: "auth-old",
       anonymousId: OLD_ACCOUNT_BROWSER,
     });
-    expect(await response.json()).toEqual({ linked: 0 });
+    expect(await response.json()).toEqual({ linked: 0, newAccount: false });
     expect(await seatUser("old-account-guest", 1)).toBeNull();
   });
 
@@ -247,7 +247,7 @@ describe("POST /api/me/guest-games", () => {
       user: "auth-late-page",
       anonymousId: LATE_PAGE_BROWSER,
     });
-    expect(await response.json()).toEqual({ linked: 1 });
+    expect(await response.json()).toEqual({ linked: 1, newAccount: true });
     expect(await seatUser("late-page-guest", 1)).toBe(late);
   });
 
@@ -266,7 +266,7 @@ describe("POST /api/me/guest-games", () => {
       user: "auth-kinde-signup",
       anonymousId: KINDE_SIGNUP_BROWSER,
     });
-    expect(await response.json()).toEqual({ linked: 1 });
+    expect(await response.json()).toEqual({ linked: 1, newAccount: true });
     expect(await seatUser("kinde-signup-guest", 1)).not.toBeNull();
   });
 });

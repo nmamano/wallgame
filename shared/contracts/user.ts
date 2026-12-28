@@ -49,4 +49,9 @@ export const linkGuestGamesSchema = z.object({
 export interface LinkGuestGamesResponse {
   /** Seats newly linked to the account. */
   linked: number;
+  /**
+   * A sign-up has just finished: the account is younger than
+   * NEW_ACCOUNT_LINK_WINDOW_MS and had taken no guest games before this call.
+   */
+  newAccount: boolean;
 }
