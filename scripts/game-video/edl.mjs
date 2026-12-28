@@ -734,7 +734,6 @@ export const LINT_KINDS = {
   "callback-cover": "stops",
   "video-long": "warns",
   "puzzle-one-turn": "stops",
-  "puzzle-arrow": "warns",
   "puzzle-ask": "stops",
   "puzzle-ask-wall": "warns",
   "voice-no-speaker": "warns",
