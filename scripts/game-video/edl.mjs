@@ -176,7 +176,7 @@
  *            posted video uses it.
  *   narration
  *            optional: the AI narrator's lines (narration.mjs; C103, Nil,
- *            2026-12-18: "Voice A (the female one) on new videos"), 1 to 6
+ *            2026-12-18: "Voice A (the female one) on new videos"), 1 to 7
  *            of { ply, text, until?, offset?, speed?, pawn? }. `ply` is a 0-based
  *            ply, "vs" or "puzzle": the line's beat starts as that move
  *            lands (at the VS hit; as the puzzle's hold starts), and the

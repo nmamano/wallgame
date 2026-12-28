@@ -848,6 +848,10 @@ describe("the vet prompt of a special item takes its checks from the script", ()
       "  - the screen's four corners hold on the building in every frame",
     );
     expect(text).toContain("READING TIME");
+    // Nil, C102: the gym special's screen had the clash of C101 again.
+    expect(text.replace(/\s+/g, " ")).toContain(
+      "take frames 0.1 s apart: no wall lands while the camera moves.",
+    );
     expect(text).toContain("- NOTES: /s/notes.txt");
     expect(text).toContain("`VERDICT: pass` or `VERDICT: fail`");
     for (const game of ["EDL", "SHEET", "STORYBOARD", "PLAYERS", "THE GAME"]) {
