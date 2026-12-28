@@ -7,6 +7,7 @@ import { useTheme } from "./theme-provider";
 import { useQuery } from "@tanstack/react-query";
 import { userQueryOptions } from "@/lib/api";
 import { assetUrl } from "@/lib/asset-url";
+import { countAuthLinkClick } from "@/lib/auth-links";
 import { isEmbedded } from "@/lib/embedded-mode";
 
 export function Navigation() {
@@ -33,6 +34,10 @@ export function Navigation() {
       ? []
       : [{ label: isLoggedIn ? "Profile" : "Login", href: "/profile" }]),
   ];
+  const countClick = (href: string) => {
+    // `data` is there only when we know who this is.
+    if (href === "/profile" && data && !isLoggedIn) countAuthLinkClick("menu");
+  };
 
   // The icon buttons show no text, so a screen reader needs their name
   // (task 42c3ae3a, Lighthouse "buttons have no accessible name").
@@ -65,7 +70,11 @@ export function Navigation() {
           {/* Desktop Navigation */}
           <div className="hidden lg:flex items-center space-x-1">
             {navItems.map((item) => (
-              <Link key={item.href} to={item.href}>
+              <Link
+                key={item.href}
+                to={item.href}
+                onClick={() => countClick(item.href)}
+              >
                 <Button
                   variant={pathname === item.href ? "secondary" : "ghost"}
                   className="text-sm font-medium cursor-pointer"
@@ -118,7 +127,11 @@ export function Navigation() {
               <SheetContent side="right" className="w-64">
                 <nav className="flex flex-col space-y-2 mt-8">
                   {navItems.map((item) => (
-                    <Link key={item.href} to={item.href}>
+                    <Link
+                      key={item.href}
+                      to={item.href}
+                      onClick={() => countClick(item.href)}
+                    >
                       <Button
                         variant={pathname === item.href ? "secondary" : "ghost"}
                         className="w-full justify-start text-base cursor-pointer"

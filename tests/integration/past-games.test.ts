@@ -588,6 +588,95 @@ describe("past games persistence", () => {
   });
 });
 
+describe("past games by rating", () => {
+  /** The 32-bit column cannot hold it, and the filter must take it. */
+  const HUGE = Number.MAX_SAFE_INTEGER;
+
+  it("takes a minimum alone, a maximum alone, or both, of any size", async () => {
+    const config = {
+      timeControl: {
+        initialSeconds: 180,
+        incrementSeconds: 2,
+        preset: "rapid",
+      },
+      variant: "standard",
+      rated: false,
+      boardWidth: 9,
+      boardHeight: 9,
+    } satisfies PartialGameConfiguration;
+    const ratings = async (gameId: string, one: number, two: number | null) => {
+      for (const [playerOrder, ratingAtStart] of [
+        [1, one],
+        [2, two],
+      ] as const) {
+        await db
+          .update(gamePlayersTable)
+          .set({ ratingAtStart })
+          .where(
+            and(
+              eq(gamePlayersTable.gameId, gameId),
+              eq(gamePlayersTable.playerOrder, playerOrder),
+            ),
+          );
+      }
+    };
+    const low = await createCompletedGame({ config });
+    await ratings(low, 1200, null);
+    // No single player of this game is between 1300 and 1900.
+    const wide = await createCompletedGame({ config });
+    await ratings(wide, 1000, 2000);
+    const unrated = await createCompletedGame({ config });
+    await db
+      .update(gamePlayersTable)
+      .set({ ratingAtStart: null })
+      .where(eq(gamePlayersTable.gameId, unrated));
+
+    const cases: [query: string, expected: string[]][] = [
+      ["minElo=2", [low, wide]],
+      ["minElo=20", [low, wide]],
+      ["minElo=200", [low, wide]],
+      ["minElo=2000", [wide]],
+      ["minElo=2001", []],
+      ["maxElo=1100", [wide]],
+      ["maxElo=1200", [low, wide]],
+      ["maxElo=0", []],
+      ["minElo=1300&maxElo=1900", []],
+      ["minElo=1100&maxElo=1900", [low]],
+      [`minElo=${HUGE}`, []],
+      [`maxElo=${HUGE}`, [low, wide]],
+      ["minElo=2147483648", []],
+      ["maxElo=2147483648", [low, wide]],
+      ["", [low, wide, unrated]],
+    ];
+    for (const [query, expected] of cases) {
+      const list = await fetch(`${baseUrl}/api/games/past?${query}`);
+      expect([query, list.status]).toEqual([query, 200]);
+      const { games } = (await list.json()) as PastGamesResponse;
+      expect([query, games.map((game) => game.gameId).sort()]).toEqual([
+        query,
+        [...expected].sort(),
+      ]);
+      const plot = await fetch(`${baseUrl}/api/games/past/activity?${query}`);
+      expect([query, plot.status]).toEqual([query, 200]);
+      const { total } = (await plot.json()) as PastGamesActivityResponse;
+      expect([query, total]).toEqual([query, expected.length]);
+    }
+  });
+
+  it("refuses a number that is not a rating, without a server error", async () => {
+    for (const value of ["1e30", "99999999999999999999", "-1", "1.5", "x"]) {
+      for (const field of ["minElo", "maxElo"]) {
+        const url = `${baseUrl}/api/games/past?${field}=${value}`;
+        expect([field, value, (await fetch(url)).status]).toEqual([
+          field,
+          value,
+          400,
+        ]);
+      }
+    }
+  });
+});
+
 // ================================
 // --- Activity plot ---
 // ================================

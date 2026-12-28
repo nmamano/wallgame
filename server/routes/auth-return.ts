@@ -1,3 +1,4 @@
+import { KindeSDKError } from "@kinde-oss/kinde-typescript-sdk";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import {
@@ -78,6 +79,36 @@ export const takeReturnPath = (c: Context): string => {
   const path = safeReturnPath(getCookie(c, RETURN_COOKIE));
   deleteCookie(c, RETURN_COOKIE, { path: "/" });
   return path ?? "/";
+};
+
+/**
+ * Where the callback sends a person whose sign-in did not finish: the page
+ * with "Log in" and "Sign up", or their profile if they are signed in after
+ * all. Never /api/login itself: a sign-in that always fails would go round in
+ * a circle.
+ */
+export const SIGN_IN_PAGE = "/profile";
+
+/**
+ * Why a sign-in did not finish, for the log. The Kinde library writes a value
+ * into three kinds of message, and those messages never go to the log: the
+ * state, the client secret, and a whole token when it cannot check the token
+ * (also when Kinde's public keys do not load). The last kind is its own error
+ * class, which carries a code.
+ */
+export const signInFailureReason = (error: unknown): string => {
+  if (error instanceof KindeSDKError) return error.errorCode;
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.startsWith("Authentication flow:")) {
+    return message.endsWith("Expected: State not found")
+      ? "no state cookie"
+      : "wrong state";
+  }
+  if (message.startsWith("Invalid client secret")) {
+    return "invalid client secret";
+  }
+  // Some of these hold text from the address (?error=...).
+  return message.slice(0, 200);
 };
 
 /**

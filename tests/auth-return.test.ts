@@ -2,28 +2,61 @@
  * After a log-in or a sign-up the player goes back to the page they left
  * (task B), never to another site.
  *
- * No database and no Kinde call: /api/login and /api/register only build the
- * Kinde URL (see logout.test.ts for the same harness). The callback itself
- * needs a real Kinde code, so its two lines are covered through
- * `takeReturnPath` and `markSignedIn` on a bare Hono app.
+ * No database and no call to Kinde: /api/login and /api/register only build
+ * the Kinde URL (see logout.test.ts for the same harness). A callback that
+ * works needs a real Kinde code, so its two lines are covered through
+ * `takeReturnPath` and `markSignedIn` on a bare Hono app. One that fails is
+ * tested whole, with the real Kinde library against a local stand-in for Kinde.
  */
 
-import { describe, it, expect, beforeAll } from "bun:test";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterAll,
+  spyOn,
+} from "bun:test";
 import { Hono } from "hono";
 import { LINK_GUEST_GAMES_COOKIE } from "../shared/contracts/user";
 import {
   markSignedIn,
   RETURN_COOKIE,
   safeReturnPath,
+  signInFailureReason,
   takeReturnPath,
 } from "../server/routes/auth-return";
 
 let createApp: typeof import("../server/app").createApp;
 
+/** What the stand-in answers when the server exchanges a sign-in's code. */
+let tokenAnswer: () => Response;
+const refuseTheCode = () =>
+  Response.json({ error: "invalid_grant" }, { status: 400 });
+/** Its key address is always dead: 503. */
+const fakeKinde = Bun.serve({
+  port: 0,
+  fetch: (request) =>
+    new URL(request.url).pathname === "/oauth2/token"
+      ? tokenAnswer()
+      : new Response("unavailable", { status: 503 }),
+});
+
+beforeEach(() => {
+  tokenAnswer = refuseTheCode;
+});
+
+afterAll(async () => {
+  await fakeKinde.stop(true);
+});
+
 beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://inert:inert@127.0.0.1:5432/inert";
-  process.env.KINDE_DOMAIN ??= "https://example.kinde.com";
+  process.env.KINDE_DOMAIN = `http://localhost:${fakeKinde.port}`;
   process.env.KINDE_CLIENT_ID ??= "test-client-id";
+  // The library takes only 40 to 60 letters and digits.
+  process.env.KINDE_CLIENT_SECRET = "t".repeat(45);
   process.env.KINDE_REDIRECT_URI ??= "http://localhost:5173/api/callback";
   ({ createApp } = await import("../server/app"));
 });
@@ -153,5 +186,122 @@ describe("the callback's destination", () => {
       `${RETURN_COOKIE}=${encodeURIComponent("//evil.example")}`,
     );
     expect(forged.headers.get("location")).toBe("/");
+  });
+});
+
+describe("a sign-in that does not finish", () => {
+  const STATE = "state-value-1234";
+  const OTHER_STATE = "state-value-5678";
+
+  /** The callback's answer, and what it wrote to the log. */
+  const callback = async (query: string, cookie?: string) => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const response = await createApp().app.request(`/api/callback${query}`, {
+        headers: cookie ? { cookie } : {},
+      });
+      return { response, logged: log.mock.calls.flat().map(String) };
+    } finally {
+      log.mockRestore();
+    }
+  };
+
+  for (const [name, query, cookie, reason] of [
+    ["no parameters", "", undefined, '"no state cookie"'],
+    [
+      "the state cookie is gone",
+      `?code=abc&state=${STATE}`,
+      undefined,
+      '"no state cookie"',
+    ],
+    [
+      "the cookie is of another sign-in",
+      `?code=abc&state=${STATE}`,
+      `ac-state-key=${OTHER_STATE}`,
+      '"wrong state"',
+    ],
+    [
+      "the person cancels at Google",
+      `?error=access_denied&state=${STATE}`,
+      `ac-state-key=${STATE}`,
+      '"Authorization server reported an error: access_denied"',
+    ],
+  ] as const) {
+    it(`${name}: goes to the page with the sign-in links`, async () => {
+      const { response, logged } = await callback(query, cookie);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe("/profile");
+      // Not signed in: the page must not send the browser's id.
+      expect(
+        response.headers
+          .getSetCookie()
+          .some((line) => line.startsWith(`${LINK_GUEST_GAMES_COOKIE}=`)),
+      ).toBe(false);
+      expect(logged).toEqual([`[auth] sign-in not finished reason=${reason}`]);
+    });
+  }
+
+  it("goes there too when Kinde refuses the code", async () => {
+    const { response, logged } = await callback(
+      `?code=abc&state=${STATE}`,
+      `ac-state-key=${STATE}`,
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/profile");
+    expect(logged).toEqual([
+      "[auth] sign-in not finished reason=invalid_grant",
+    ]);
+  });
+
+  it("goes there too when Kinde's keys do not load, and logs no part of the token", async () => {
+    const part = (value: object) =>
+      Buffer.from(JSON.stringify(value)).toString("base64url");
+    const token = [
+      part({ alg: "RS256" }),
+      part({ sub: "kp_made_up", email: "made-up@example.com" }),
+      "signature",
+    ].join(".");
+    tokenAnswer = () =>
+      Response.json({
+        access_token: token,
+        id_token: token,
+        refresh_token: "refresh-made-up",
+      });
+    const { response, logged } = await callback(
+      `?code=abc&state=${STATE}`,
+      `ac-state-key=${STATE}`,
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/profile");
+    expect(logged).toEqual([
+      "[auth] sign-in not finished reason=INVALID_TOKEN_MEMORY_COMMIT",
+    ]);
+    // No sign-in without a checked token.
+    expect(
+      response.headers
+        .getSetCookie()
+        .filter((line) => /^(access|id)_token=[^;]/.test(line)),
+    ).toEqual([]);
+  });
+
+  it("keeps text from the address on one short log line", async () => {
+    const { logged } = await callback(
+      `?error=${encodeURIComponent(`a\n[auth] fake line ${"x".repeat(5000)}`)}`,
+    );
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).not.toContain("\n");
+    expect(logged[0]?.length).toBeLessThan(300);
+  });
+
+  it("never puts the state or the client secret in the reason", () => {
+    for (const message of [
+      `Authentication flow: Received: ${STATE} | Expected: State not found`,
+      `Authentication flow: State mismatch. Received: ${STATE} | Expected: ${OTHER_STATE}`,
+      `Invalid client secret ${STATE}`,
+    ]) {
+      const reason = signInFailureReason(new Error(message));
+      expect(reason).not.toContain("state-value");
+      expect(reason.length).toBeGreaterThan(0);
+    }
   });
 });

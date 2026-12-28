@@ -9,11 +9,14 @@ import {
   type LinkGuestGamesResponse,
   type MeResponse,
 } from "../../shared/contracts/user";
+import { formatFields } from "../log-line";
 import { createWsOriginCheck } from "../ws-origin";
 import {
   clearSignedIn,
   markSignedIn,
   rememberReturnPath,
+  SIGN_IN_PAGE,
+  signInFailureReason,
   takeReturnPath,
 } from "./auth-return";
 
@@ -48,7 +51,16 @@ export const authRoute = new Hono()
   .get("/callback", async (c) => {
     // Gets called every time the user logs in or registers.
     const url = new URL(c.req.url);
-    await kindeClient.handleRedirectToApp(sessionManager(c), url);
+    try {
+      await kindeClient.handleRedirectToApp(sessionManager(c), url);
+    } catch (error) {
+      // They cancelled at Google, came back to an old address, or Kinde did
+      // not answer. No database call is in here: its faults stay below.
+      console.error(
+        `[auth] sign-in not finished ${formatFields({ reason: signInFailureReason(error) })}`,
+      );
+      return c.redirect(SIGN_IN_PAGE);
+    }
 
     // Ensure user exists in our database
     // Note: getUserProfile might return null immediately after handleRedirectToApp
@@ -117,7 +129,10 @@ export const authRoute = new Hono()
         userId,
         ...result,
       });
-      return c.json<LinkGuestGamesResponse>({ linked: result.linked });
+      return c.json<LinkGuestGamesResponse>({
+        linked: result.linked,
+        newAccount: result.outcome === "linked",
+      });
     },
   )
   .get("/me", async (c) => {

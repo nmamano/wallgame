@@ -7,7 +7,22 @@
  * on at that moment.
  */
 
+import { browserSendEvent } from "./analytics";
 import { siteOrigin } from "./site-origin";
+
+/**
+ * What we count of the way to an account, beside the win offer's two events
+ * (account-nudge.ts): a click on a link of the way in, and a finished sign-up.
+ * `sign_up` is GA4's own name for the second. A log-in sends no event.
+ */
+export const AUTH_LINK_CLICK_EVENT = "auth_link_click";
+export const SIGN_UP_EVENT = "sign_up";
+
+/** "menu" is "Login" in the header, which opens the page with the other two. */
+export type CountedAuthLink = "menu" | "profile-login" | "profile-signup";
+
+export const countAuthLinkClick = (link: CountedAuthLink): void =>
+  browserSendEvent(AUTH_LINK_CLICK_EVENT, { link });
 
 export type AuthAction = "login" | "register";
 
