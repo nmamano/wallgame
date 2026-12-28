@@ -375,6 +375,60 @@
         line-height: 1;
         white-space: nowrap;
       }
+      /*
+        The bubble's tail points at its pawn, as in a comic (Wall Game
+        Director, 2026-12-28: on lab-2026-12-24-01 the laugh of the mouse on
+        a1 stood on b1, under the cat on b2, and read as the cat's). It
+        fills only the gap to the pawn's cell, so it can cross a wall there,
+        and the measured box (__beatBox) is the bubble without it. A dark
+        triangle from the border on, and a white one on it that starts
+        deeper in the bubble and opens the border (--tail-in: how deep).
+      */
+      #pawnBubble::before,
+      #pawnBubble::after {
+        content: "";
+        position: absolute;
+        width: var(--tail-w);
+        height: var(--tail-h);
+        clip-path: polygon(50% 0, 100% 100%, 0 100%);
+      }
+      #pawnBubble::before {
+        --tail-w: 0.62em;
+        --tail-h: 0.48em;
+        --tail-in: 0.02em;
+        background: #10182c;
+      }
+      #pawnBubble::after {
+        --tail-w: 0.56em;
+        --tail-h: 0.46em;
+        --tail-in: 0.12em;
+        background: #fff;
+      }
+      #pawnBubble[data-side="down"]::before,
+      #pawnBubble[data-side="down"]::after {
+        left: 50%;
+        bottom: calc(100% - var(--tail-in));
+        transform: translateX(-50%);
+      }
+      #pawnBubble[data-side="up"]::before,
+      #pawnBubble[data-side="up"]::after {
+        left: 50%;
+        top: calc(100% - var(--tail-in));
+        transform: translateX(-50%) rotate(180deg);
+      }
+      #pawnBubble[data-side="right"]::before,
+      #pawnBubble[data-side="right"]::after {
+        /* A quarter turn swaps the box's sides about its middle. */
+        left: calc(var(--tail-in) - (var(--tail-w) + var(--tail-h)) / 2);
+        top: 50%;
+        transform: translateY(-50%) rotate(-90deg);
+      }
+      #pawnBubble[data-side="left"]::before,
+      #pawnBubble[data-side="left"]::after {
+        right: calc(var(--tail-in) - (var(--tail-w) + var(--tail-h)) / 2);
+        top: 50%;
+        transform: translateY(-50%) rotate(90deg);
+      }
 
       /* ---------- the moment effects (daily look) ---------- */
       /*
@@ -2022,6 +2076,7 @@
         const bubble = $("pawnBubble");
         // Next to the mouse, on the side the renderer measured to be clear.
         const across = b.side === "left" || b.side === "right";
+        bubble.dataset.side = b.side;
         bubble.style.top = b.side === "down" ? "105%" : across ? "50%" : "auto";
         bubble.style.bottom = b.side === "up" ? "105%" : "auto";
         bubble.style.left =
