@@ -348,16 +348,20 @@ const buildPastGamesConditions = (args: PastGamesFilter): SQL[] => {
   }
 
   if (args.minElo != null || args.maxElo != null) {
-    const minElo = args.minElo ?? 0;
-    const maxElo = args.maxElo ?? Number.MAX_SAFE_INTEGER;
+    // Both limits are about the same player. bigint: the filter takes any whole
+    // number, and one that the integer column cannot hold is an error in a plain
+    // comparison.
+    const inRange = and(
+      sql`gp_elo.game_id = ${gamesTable.gameId}`,
+      args.minElo != null
+        ? sql`gp_elo.rating_at_start >= ${args.minElo}::bigint`
+        : undefined,
+      args.maxElo != null
+        ? sql`gp_elo.rating_at_start <= ${args.maxElo}::bigint`
+        : undefined,
+    );
     conditions.push(
-      sql`EXISTS (
-        SELECT 1 FROM ${gamePlayersTable} gp_elo
-        WHERE gp_elo.game_id = ${gamesTable.gameId}
-          AND gp_elo.rating_at_start IS NOT NULL
-          AND gp_elo.rating_at_start >= ${minElo}
-          AND gp_elo.rating_at_start <= ${maxElo}
-      )`,
+      sql`EXISTS (SELECT 1 FROM ${gamePlayersTable} gp_elo WHERE ${inRange})`,
     );
   }
 
