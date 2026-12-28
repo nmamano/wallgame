@@ -394,7 +394,7 @@ export const OVERLAYS = {
     text: "none",
     shows: "CAPTURE LOADING 99%",
     seconds: null,
-    size: { w: 0.95, h: 0.28 },
+    size: { w: 0.95, h: 0.21 },
     source: "drawn by us (stage.html)",
     claim: "None",
     likeness: "None",

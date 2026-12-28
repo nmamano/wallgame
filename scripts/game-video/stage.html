@@ -1022,7 +1022,10 @@
         background: rgba(10, 12, 20, 0.95);
         border: 3px solid #e2e8f0;
         color: #f8fafc;
-        font-size: calc(var(--board) * 0.068);
+        /* One line, also for the longer ERROR line: on two, the bar stood on
+           the panel's border (vet of v-2026-12-27-1, 2026-12-28). */
+        font-size: calc(var(--board) * 0.058);
+        white-space: nowrap;
         font-weight: 900;
         letter-spacing: 0.06em;
       }
