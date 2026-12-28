@@ -114,6 +114,7 @@ import {
   createBudgetReader,
   desktopName,
   planJob,
+  WAITS,
 } from "./desktop-budget.mjs";
 import {
   REVIEW_ACTION_PATH,
@@ -1275,7 +1276,7 @@ export const createDaily = ({
           });
       if (plan.wait) {
         for (const job of queue) {
-          progress.set(job.jobId, `waiting for the 4090: ${plan.wait}`);
+          progress.set(job.jobId, `${WAITS}${plan.wait}`);
         }
         budget.wake();
         return;

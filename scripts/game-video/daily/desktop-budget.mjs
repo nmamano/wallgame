@@ -44,6 +44,21 @@ export const READ_EVERY_MS = 20_000;
 export const BACKUP_WINDOW = { from: 10 * 60 + 15, to: 10 * 60 + 50 };
 
 /**
+ * How a job's progress line starts while the job waits for room: in the
+ * app's queue, or in desktop-run's own line (lineWait). crew.mjs prints it.
+ */
+export const WAITS = "waiting for the 4090: ";
+
+/**
+ * Why desktop-run holds a job in its line, from one line of its stderr, or
+ * null for any other line. desktop-run knows more than desktop-status (a
+ * reservation, another waiting job), so it can hold a job that the app
+ * started. Its end time is this box's clock, not UTC: left out.
+ */
+export const lineWait = (line) =>
+  /^desktop-run: waits \(until [^)]*\): (.+)$/.exec(line)?.[1] ?? null;
+
+/**
  * A job's desktop-run NAME: desktop-run allows a-z, 0-9 and -, and game
  * ids are mixed case. Its unit is job-<UTC time>-<NAME>.
  */

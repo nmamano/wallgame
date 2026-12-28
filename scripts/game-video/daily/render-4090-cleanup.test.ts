@@ -32,6 +32,7 @@ import {
   REMOTE_MAY_RUN,
   REMOTE_STARTED,
 } from "./render-4090.mjs";
+import { WAITS } from "./desktop-budget.mjs";
 import { PAWN_ART_PROBE, VERSION_PROBE } from "../capture-cache.mjs";
 import { testTmp } from "../test-tmp";
 
@@ -51,6 +52,7 @@ type Mode =
   | "fail"
   | "fail-nolog"
   | "start-fail"
+  | "in-line"
   | "lost-after-start"
   | "running";
 
@@ -107,6 +109,12 @@ exit $code
 set -e
 mode=${mode}
 if [[ $mode == start-fail ]]; then echo "desktop-run: no budget" >&2; exit 1; fi
+if [[ $mode == in-line ]]; then
+  echo "desktop-run: our own code only." >&2
+  echo "desktop-run: waits (until 10:13:30): threads: 6 of 12 held, it asks for 12. Running (threads/memory): reserved:lab-games" >&2
+  while [[ ! -e ${t}/room ]]; do sleep 0.05; done
+  echo "desktop-run: NOT STARTED: no room" >&2; exit 75
+fi
 j=${remote}/jobs/${UNIT}
 mkdir -p $j/tmp
 head -c 100000 /dev/zero > $j/tmp/chromium-profile
@@ -219,6 +227,26 @@ describe("render-4090.mjs deletes its folders on the 4090 at every end", () => {
     // Nothing runs, so no page opens: the app takes back the view.
     expect(r.stdout).not.toContain(REMOTE_STARTED);
     expect(r.stdout).not.toContain(REMOTE_MAY_RUN);
+  });
+
+  test("a job in desktop-run's line says why while it waits", async () => {
+    const job = setup("in-line");
+    const p = job.spawn();
+    const reader = p.stdout.getReader();
+    let seen = "";
+    // The fake holds the job until the reason is out: a late one hangs here.
+    while (!seen.includes(WAITS)) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      seen += new TextDecoder().decode(value);
+    }
+    expect(seen).toContain(
+      `[render] ${WAITS}threads: 6 of 12 held, it asks for 12. Running (threads/memory): reserved:lab-games\n`,
+    );
+    expect(seen).not.toContain("our own code only");
+    writeFileSync(join(job.t, "room"), "");
+    expect(await p.exited).toBe(1);
+    expect(existsSync(job.jobDir)).toBe(false);
   });
 
   test("the connection drops as desktop-run starts the job: it says the job may run", async () => {

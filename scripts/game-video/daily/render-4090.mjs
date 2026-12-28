@@ -134,8 +134,15 @@ import {
   statSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
+import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
-import { BUDGET, desktopName, memoryFor } from "./desktop-budget.mjs";
+import {
+  BUDGET,
+  desktopName,
+  lineWait,
+  memoryFor,
+  WAITS,
+} from "./desktop-budget.mjs";
 import { PAWN_ART_PROBE, VERSION_PROBE } from "../capture-cache.mjs";
 import { skinsKey } from "../edl.mjs";
 import { makeSpeech } from "../narration/narrate.mjs";
@@ -246,14 +253,20 @@ const arg = (name) => {
   return at === -1 ? undefined : process.argv[at + 1];
 };
 
-/** Run a command; resolve {code, stdout, stderr}. stdin is a path or null. */
-const run = (cmd, args, stdinPath = null) =>
+/**
+ * Run a command; resolve {code, stdout, stderr}. stdin is a path or null.
+ * `onStderrLine` gets each line of stderr as it comes.
+ */
+const run = (cmd, args, stdinPath = null, onStderrLine = null) =>
   new Promise((done) => {
     const child = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (c) => (stdout += c));
     child.stderr.on("data", (c) => (stderr += c));
+    if (onStderrLine) {
+      createInterface({ input: child.stderr }).on("line", onStderrLine);
+    }
     child.on("error", (err) => done({ code: -1, stdout, stderr: String(err) }));
     child.on("close", (code) => done({ code, stdout, stderr }));
     if (stdinPath) createReadStream(stdinPath).pipe(child.stdin);
@@ -530,35 +543,44 @@ const main = async () => {
   step("send");
 
   console.log("[render] starting the render on the 4090");
-  const desktop = await run(DESKTOP_RUN, [
-    desktopName(jobId),
-    String(workers),
-    memoryFor(workers),
-    "--",
-    `${home}/${BUN}`,
-    `${home}/${RENDER_KIT}/${RENDERER}`,
-    "--edl",
-    `${dir}/edl.json`,
-    "--out",
-    `${dir}/out.mp4`,
-    "--log",
-    `${dir}/render.log`,
-    "--encoder",
-    "nvenc",
-    "--workers",
-    String(workers),
-    "--cache",
-    cache,
-    ...(speech.length > 0 ? ["--narration-dir", narrationDir] : []),
-    ...(span ? ["--from-cache", "--plies", plies] : []),
-    ...(fullFromCache ? ["--from-cache"] : []),
-    ...(lint
-      ? captureLint
-        ? ["--lint", "--capture"]
-        : ["--from-cache", "--lint"]
-      : []),
-    ...(draft ? ["--draft"] : []),
-  ]);
+  const desktop = await run(
+    DESKTOP_RUN,
+    [
+      desktopName(jobId),
+      String(workers),
+      memoryFor(workers),
+      "--",
+      `${home}/${BUN}`,
+      `${home}/${RENDER_KIT}/${RENDERER}`,
+      "--edl",
+      `${dir}/edl.json`,
+      "--out",
+      `${dir}/out.mp4`,
+      "--log",
+      `${dir}/render.log`,
+      "--encoder",
+      "nvenc",
+      "--workers",
+      String(workers),
+      "--cache",
+      cache,
+      ...(speech.length > 0 ? ["--narration-dir", narrationDir] : []),
+      ...(span ? ["--from-cache", "--plies", plies] : []),
+      ...(fullFromCache ? ["--from-cache"] : []),
+      ...(lint
+        ? captureLint
+          ? ["--lint", "--capture"]
+          : ["--from-cache", "--lint"]
+        : []),
+      ...(draft ? ["--draft"] : []),
+    ],
+    null,
+    // Its line can hold the job for 10 minutes: say why while it does.
+    (line) => {
+      const why = lineWait(line);
+      if (why) console.log(`[render] ${WAITS}${why}`);
+    },
+  );
   const unit = DESKTOP_JOB.exec(desktop.stdout)?.[1];
   if (desktop.code !== 0 || !unit) {
     // desktop-run refuses a job, or systemd does, before it prints the

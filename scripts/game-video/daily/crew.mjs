@@ -387,6 +387,7 @@ import {
 import { validateEdl } from "../edl.mjs";
 import { TAKEN_VOICES } from "../narration.mjs";
 import { makeSpeech, PHONON_DIR, TTS_PYTHON } from "../narration/narrate.mjs";
+import { WAITS } from "./desktop-budget.mjs";
 import { ship } from "./ship.mjs";
 import { stripPlan, writeStrips } from "./strips.mjs";
 import { copyLines } from "./copy.mjs";
@@ -731,7 +732,7 @@ const lintRecord = async (
       `/api/daily/lint?id=${encodeURIComponent(lintId)}`,
     );
     if (rec.state === "failed" || rec.state === "done") return rec;
-    if (rec.state === "queued" && rec.progress && rec.progress !== said) {
+    if (rec.progress?.startsWith(WAITS) && rec.progress !== said) {
       say(`lint ${lintId}: ${rec.progress}`);
       said = rec.progress;
     }
@@ -1402,8 +1403,9 @@ const commands = {
           `/api/daily/preview?id=${encodeURIComponent(previewId)}`,
         );
         const name = path ? ` (${basename(path)})` : "";
-        // A queued preview that waits for the 4090 says why, once a reason.
-        if (p.state === "queued" && p.progress && p.progress !== said) {
+        // A preview that waits for the 4090 (in the app's queue, or already
+        // in desktop-run's line) says why, once a reason.
+        if (p.progress?.startsWith(WAITS) && p.progress !== said) {
           console.log(`${kind} ${previewId}${name}: ${p.progress}`);
           said = p.progress;
         }
