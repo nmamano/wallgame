@@ -55,6 +55,7 @@ import {
   edlSummary,
   saveFrameProblems,
   storyProblems,
+  broProblems,
   playerNames,
   CAPTION_STYLE_VERSION,
   textProblems,
@@ -6058,6 +6059,53 @@ describe("Nil's revise of v-2026-10-31-6: a call to action on every video, tick-
       "ply 22: tick-1 is retired by Nil (2026-10-31",
     );
     expect((await direct({})).status).toBe(200);
+  });
+});
+
+describe("a game of two bots is Bro against Bot (Nil, 2026-12-27, C116)", () => {
+  test("lint and direct refuse a new list of a site game that does not name bro's seat", async () => {
+    const dir = tempDir();
+    const stub = join(dir, "stub-render.cjs");
+    writeFileSync(stub, STUB_RENDER);
+    const base = await serve(dir, stub);
+    const [game] = REPORT.ranked;
+    const picked = await call(base, "/api/daily/pick", {
+      report: {
+        ...REPORT,
+        ranked: [
+          {
+            ...game,
+            seats: [
+              { playerOrder: 1, kind: "official bot", name: "Normal Bot" },
+              game.seats[1],
+            ],
+          },
+        ],
+      },
+    });
+    expect(picked.status).toBe(200);
+    const id = picked.body.id;
+    await call(base, "/api/daily/script-review", { item: id, ...SCRIPT_PASS });
+    const ending = (await dailyState(base)).suggestedEnding;
+    const list = { ...EDL, ending };
+    const direct = (edl: object) =>
+      call(base, "/api/daily/direct", { item: id, edl, noLint: true });
+    const refused = await direct(list);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain("name bro's seat");
+    const linted = await call<{ lintId: string }>(base, "/api/daily/lint", {
+      item: id,
+      edl: list,
+    });
+    const report = await fetch(
+      `${base}/api/daily/lint?id=${linted.body.lintId}`,
+    );
+    expect(await report.text()).toContain("name bro's seat");
+    expect((await direct({ ...list, bro: 1 })).status).toBe(200);
+  });
+
+  test("a game with a human needs no bro", () => {
+    expect(broProblems({}, candidateFromReport(REPORT, 1))).toEqual([]);
   });
 });
 

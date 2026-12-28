@@ -83,6 +83,7 @@ import {
 import { REMOTE_MAY_RUN, REMOTE_STARTED } from "./render-4090.mjs";
 import { resultProblems } from "./script.mjs";
 import {
+  broProblems,
   candidateFromReport,
   CAPTION_STYLE_VERSION,
   playerNames,
@@ -2077,6 +2078,7 @@ export const createDaily = ({
       ...saveFrameProblems(edl, item.candidate.beats),
       ...storyProblems(edl, item.candidate),
       ...resultProblems(item.candidate, passedScript(item)),
+      ...broProblems(edl, item.candidate),
       // Every new video ends on a call to action (Nil, 2026-10-31): the
       // director writes one per script (edl.mjs cta).
       ...(edl.cta

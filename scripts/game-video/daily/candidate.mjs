@@ -502,6 +502,23 @@ export const playerNames = (candidate) =>
   candidate.seats.filter((s) => s.kind !== "official bot").map((s) => s.name);
 
 /**
+ * Why a new list of a game of two bots is refused: it must name bro's seat,
+ * so that the video says "Bro" and "Bot", never "Red Bot" and "Blue Bot"
+ * (Nil, 2026-12-27, C116; Wall Game Director). The renderer does not ask
+ * for it on a site game, so a list from before still renders; a lab game's
+ * list is refused by edl.mjs.
+ * @param {{ bro?: number | null }} edl
+ * @param {{ seats: { kind: string }[] }} candidate
+ * @returns {string[]}
+ */
+export const broProblems = (edl, candidate) =>
+  candidate.seats.every((s) => s.kind === "official bot") && !edl.bro
+    ? [
+        'name bro\'s seat ("bro": 1 or 2, the player that bro plays): this is a game of two bots, and the video calls them Bro and Bot',
+      ]
+    : [];
+
+/**
  * Reasons any published text cannot go out: Growth's copy block (copy.mjs),
  * and the caption, payoff and stamps burned into the video. `texts` maps a name to
  * its text; `players` are playerNames of the game.

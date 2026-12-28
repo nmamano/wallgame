@@ -140,7 +140,9 @@
  *   bro      1 or 2, the playerId of the seat that the script calls bro.
  *            Required in a lab game (lab-game.mjs): that seat shows "Bro"
  *            and the other "Bot" (Nil, 2026-12-06, ask 652be74a: "label the
- *            games as bro vs bot"; Wall Game Director). In a game of two
+ *            games as bro vs bot"; Wall Game Director). The app requires
+ *            it in a new list of any other game of two bots too
+ *            (daily/candidate.mjs broProblems). In a game of two
  *            humans it makes that seat "Bro", and the other keeps its
  *            colour (Wall Game Director, 2026-12-27). A game of a human and
  *            a bot takes none: the human is bro. A lab
