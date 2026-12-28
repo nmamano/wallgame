@@ -58,12 +58,15 @@ export const WAITS = "waiting for the 4090: ";
 export const lineWait = (line) =>
   /^desktop-run: waits \(until [^)]*\): (.+)$/.exec(line)?.[1] ?? null;
 
+/** How the names of the app's jobs start: a reservation is for a prefix. */
+const NAME_PREFIX = "wg-video-";
+
 /**
  * A job's desktop-run NAME: desktop-run allows a-z, 0-9 and -, and game
  * ids are mixed case. Its unit is job-<UTC time>-<NAME>.
  */
 export const desktopName = (jobId) =>
-  `wg-video-${createHash("sha256").update(jobId).digest("hex").slice(0, 12)}`;
+  `${NAME_PREFIX}${createHash("sha256").update(jobId).digest("hex").slice(0, 12)}`;
 
 /**
  * desktop-status's output as facts. `jobs` are the running job units of
@@ -78,6 +81,16 @@ export const parseStatus = (text) => {
   const jobs = [...text.matchAll(/^ {2}job-(\S+)\.service running$/gm)].map(
     (m) => m[1],
   );
+  // Threads that a reservation keeps free and its jobs do not hold yet
+  // (Warden, 2026-12-28). One that is for our jobs too does not block them.
+  // No line: not known, and desktop-run has the last word at the start.
+  const reserved = /^(\d+) threads, \d+ GB(?: \((.*)\))?$/.exec(
+    value("reserved") ?? "",
+  );
+  const reservedFor = reserved?.[2] ?? null;
+  const ours = reservedFor
+    ?.split("; ")
+    .some((r) => r.split(" ")[0].split(",").includes(NAME_PREFIX));
   return {
     locked: value("win_locked") === "True",
     wait: budget.startsWith("WAIT") ? budget : null,
@@ -85,6 +98,8 @@ export const parseStatus = (text) => {
     maxThreads: Number(/^max (\d+) threads/.exec(budget)?.[1] ?? 0),
     wslFreeGb: free ? Number(free[1]) : null,
     vramFreeMib: gpu ? Number(gpu[3]) - Number(gpu[2]) : null,
+    reserved: reserved && !ours ? Number(reserved[1]) : 0,
+    reservedFor,
     jobs,
   };
 };
@@ -141,16 +156,15 @@ export const planJob = ({
     s.locked ? BUDGET.lockedThreads : BUDGET.unlockedThreads,
     s.maxThreads,
   );
-  const used = ownThreads + reading.others;
+  const used = ownThreads + reading.others + s.reserved;
+  const inUse = {
+    wait: `the 4090's budget is in use: ${used} of ${total} workers (${s.locked ? "screen locked" : "Nil may use the PC"})${s.reserved > 0 ? `, ${s.reserved} of them reserved: ${s.reservedFor}` : ""}`,
+  };
   const free = total - used;
   // A job that asks for a number (a lint: 1, it has no shoot) takes it
   // whenever that much is free.
   if (want !== undefined) {
-    return free >= want
-      ? { workers: want }
-      : {
-          wait: `the 4090's budget is in use: ${used} of ${total} workers (${s.locked ? "screen locked" : "Nil may use the PC"})`,
-        };
+    return free >= want ? { workers: want } : inUse;
   }
   // Alone, a job takes all it can; with company (running or waiting),
   // half, so that two run side by side.
@@ -159,11 +173,7 @@ export const planJob = ({
       ? Math.min(BUDGET.perJob, total)
       : Math.floor(total / 2);
   const workers = Math.min(share, free, BUDGET.perJob);
-  if (workers < BUDGET.minPerJob) {
-    return {
-      wait: `the 4090's budget is in use: ${used} of ${total} workers (${s.locked ? "screen locked" : "Nil may use the PC"})`,
-    };
-  }
+  if (workers < BUDGET.minPerJob) return inUse;
   return { workers };
 };
 

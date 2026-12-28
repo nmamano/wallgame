@@ -52,6 +52,8 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
       maxThreads: 12,
       wslFreeGb: 20,
       vramFreeMib: 24564 - 3270,
+      reserved: 0,
+      reservedFor: null,
       jobs: ["20261029T023345Z-cap1", "20261029T024001Z-wg-video-0123456789ab"],
     });
     const wait = FREE.replace(
@@ -97,6 +99,28 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     expect(plan(FREE, { others: 10 })).toEqual({
       wait: "the 4090's budget is in use: 10 of 12 workers (Nil may use the PC)",
     });
+  });
+
+  test("a reservation's free threads are not ours, unless it names our jobs", () => {
+    const line = (l: string) =>
+      `${FREE}held=0 of 12 threads, 0 of 16 GB memory\n${l}\n`;
+    const lab = line("reserved=6 threads, 4 GB (lab-games until 09:20Z)");
+    // 2026-12-28 09:03Z: a preview asked for all 12 and stood in the line.
+    expect(plan(lab)).toEqual({ workers: 6 });
+    expect(plan(lab, { ownThreads: 6, ownJobs: 1 })).toEqual({
+      wait: "the 4090's budget is in use: 12 of 12 workers (Nil may use the PC), 6 of them reserved: lab-games until 09:20Z",
+    });
+    expect(plan(line("reserved=0 threads, 0 GB"))).toEqual({ workers: 12 });
+    expect(
+      plan(line("reserved=4 threads, 6 GB (ve-,wg-video- until 13:00Z)")),
+    ).toEqual({ workers: 12 });
+    expect(
+      plan(
+        line(
+          "reserved=10 threads, 8 GB (lab-games until 09:20Z; ve-,wg-video- until 2026-12-29T13:00Z)",
+        ),
+      ),
+    ).toEqual({ workers: 12 });
   });
 
   test("a job waits on WAIT, low WSL memory, low VRAM, and an old or missing reading", () => {
