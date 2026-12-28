@@ -426,6 +426,33 @@ export const isMoment = (l: Pick<PlyLabel, "label" | "tags">): boolean =>
 export const MOMENT_GAIN = 2;
 
 /**
+ * A race gain this large ends a chase on the board (shutsOut): two plain
+ * two-step moves of the cat, so its next step back does not undo it. A
+ * judgement on few boards (5 of these moves in 1,029 games), not a measured
+ * rate.
+ */
+export const SHUT_OUT_GAIN = 4;
+
+/**
+ * A detour the engine cannot confirm (the Director, 2026-12-28, g0lamky7 ply
+ * 26: 3 -> 9 steps, the last time that cat came near). A mover above
+ * 1 - ENGINE_NOISE cannot gain more than the noise, so there the board
+ * decides: the cat was near and the walls throw it far back, and the move
+ * lost nothing the engine can tell. A gain of 2 there stays a wall-war move:
+ * the cat walks half of it back at once.
+ */
+const shutsOut = (
+  e: NonNullable<PlyFacts["engine"]>,
+  walkBefore: number | null,
+  gain: number,
+) =>
+  e.before >= 1 - ENGINE_NOISE &&
+  e.delta >= -ENGINE_NOISE &&
+  walkBefore !== null &&
+  walkBefore <= RACE_SAVE_WALK &&
+  gain >= SHUT_OUT_GAIN;
+
+/**
  * A move whose label the board shows by itself (C46, C56): not quiet, and not
  * an engine-only blunder or turn unless it also threatens (the cat steps into
  * reach) or makes a shown huh. Measured 2026-11-13 against the vision check
@@ -978,7 +1005,8 @@ export const labelGame = (facts: GameFacts): GameLabels => {
       if (theirRise >= minJump && theirRise >= ownRise) {
         // C36 B: a detour must move the race, not be a wall-war answer, and
         // move the engine by more than its noise (when there is an engine).
-        const engineAgrees = !f.engine || f.engine.delta > ENGINE_NOISE;
+        const engineAgrees =
+          !e || e.delta > ENGINE_NOISE || shutsOut(e, theirBefore, gains[ply]);
         if (gains[ply] >= MOMENT_GAIN && !answered(ply) && engineAgrees) {
           fit(ply, "detour", theirRise / 12, largest(yours, rise) ?? moved);
         } else tags[ply].push("detour");

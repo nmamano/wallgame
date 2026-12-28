@@ -1547,6 +1547,63 @@ describe("CASES from C16 on: what a move means (2026-11-01)", () => {
     expect(isMoment(fixtureLabels("G0Oa_TzU").plies[11])).toBe(false);
   });
 
+  describe("a detour above the engine's ceiling (the Director, 2026-12-28)", () => {
+    const { game, engine } = loadFixture("g0lamky7");
+    /** g0lamky7 with win chances for bro (P1) round ply 26. */
+    const at26 = (before: number, after: number) => {
+      const facts = gameFacts(game, engine, null, null);
+      facts.plies[26].engine = {
+        ...facts.plies[26].engine!,
+        before,
+        after,
+        delta: after - before,
+      };
+      return labelGame(facts).plies[26].label;
+    };
+
+    test("g0lamky7 26: the walls throw a near cat from 3 to 9 steps, a detour at 97%", () => {
+      const p = fixtureLabels("g0lamky7").plies[26];
+      expect(p.race.before.walks[2]).toBe(3);
+      expect(p.race.after.walks[2]).toBe(9);
+      expect(p.raceGain).toBe(4);
+      expect(p.label).toBe("detour");
+    });
+
+    test("below the ceiling the engine decides, and a move that costs more than its noise is none", () => {
+      expect(at26(0.94, 0.94)).toBe("detour");
+      expect(at26(0.92, 0.94)).toBe("quiet");
+      expect(at26(0.8, 0.9)).toBe("detour");
+      expect(at26(0.99, 0.9)).toBe("quiet");
+    });
+
+    test("yZ87-hUg 11: a gain of 2 at 100% stays a wall-war move", () => {
+      const p = fixtureLabels("yZ87-hUg").plies[11];
+      expect(p.raceGain).toBe(2);
+      expect(p.label).toBe("quiet");
+      expect(p.tags).toContain("detour");
+    });
+
+    test("a far cat stays quiet at the ceiling, whatever the gain", () => {
+      const facts = gameFacts(game, engine, null, null);
+      // The same move, with the cat 7 steps away before it and 13 after it.
+      for (const [ply, when] of [
+        [25, "after"],
+        [26, "before"],
+        [26, "after"],
+        [27, "before"],
+        [27, "after"],
+        [28, "before"],
+      ] as const) {
+        const cat = facts.plies[ply].hunts.find((h) => h.hunter.player === 2)!;
+        cat[when] = (cat[when] ?? 0) + 4;
+      }
+      const p = labelGame(facts).plies[26];
+      expect(p.race.before.walks[2]).toBe(7);
+      expect(p.raceGain).toBe(4);
+      expect(p.label).toBe("quiet");
+    });
+  });
+
   test("C37 YGlYwnRu 24: the bot's cat stopped by its own wall; nothing ends", () => {
     const l = fixtureLabels("YGlYwnRu");
     expect(l.plies[24].label).toBe("standoff");
