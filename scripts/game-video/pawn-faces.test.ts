@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { SCARED_STEPS, scaredMice, scaredMouse } from "./pawn-faces.mjs";
+import {
+  SCARED_STEPS,
+  calledScared,
+  scaredMice,
+  scaredMouse,
+} from "./pawn-faces.mjs";
 import { replayDistances } from "./race-replay";
 
 const PAWNS = join(import.meta.dir, "../../frontend/public/pawns");
@@ -41,6 +46,23 @@ describe("scaredMouse", () => {
     for (const other of others) {
       expect(() => scaredMouse(other)).toThrow("draw its scared face again");
     }
+  });
+});
+
+describe("calledScared", () => {
+  test("a scared event scares the mouse on its cell, on the board after its ply only", () => {
+    const pawns = [
+      { player: 1, type: "mouse", cell: "g4" },
+      { player: 2, type: "mouse", cell: "b3" },
+      { player: 2, type: "cat", cell: "g4" },
+    ];
+    const events = [
+      { kind: "scared", ply: 9, cell: "g4" },
+      { kind: "laugh", ply: 9, cell: "b3" },
+    ];
+    expect(calledScared(events, 10, pawns)).toEqual([1]);
+    expect(calledScared(events, 9, pawns)).toEqual([]);
+    expect(calledScared(events, 11, pawns)).toEqual([]);
   });
 });
 

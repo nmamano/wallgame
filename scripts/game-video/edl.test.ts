@@ -443,13 +443,36 @@ describe("the moment kinds", () => {
       ]),
     ).toContain("events[0]: a callback has no buildUp (its move lands first)");
     expect(errors([{ ...shock, at: "later" }])).toContain(
-      'events[0]: at must be one of build, land, walk (inside its ply\'s explain), got "later"',
+      "events[0]: at must be one of build, land, walk, word (a step of its ply's explain, or its trap's word), got \"later\"",
     );
     expect(errors([shock])).toContain(
       "the reactor-shock overlay on ply 12 opens at its explain's new walk, but ply 12 has no explain",
     );
     expect(errors([explain, shock, { ...shock, seat: "red" }])).toContain(
       'ply 12 has two overlays at "walk"; one of each',
+    );
+  });
+
+  test('a cover clip at "word" opens with the word of its ply\'s trap (Wall Game Director, 2026-12-28)', () => {
+    const trap = { ply: 12, kind: "trap", walls: [">b2"], text: "COOKED" };
+    const fire = {
+      ply: 12,
+      kind: "overlay",
+      form: "cover",
+      asset: "gs-fire",
+      at: "word",
+    };
+    const edl = accept({ ...base, events: [trap, fire] });
+    expect(edl.events[1]).toMatchObject({ at: "word", seconds: 1.5 });
+    const errors = (events: object[]) =>
+      (validateEdl({ ...base, events }).errors ?? []) as string[];
+    expect(errors([fire])).toContain(
+      "the gs-fire overlay on ply 12 opens with its trap's word, but ply 12 has no trap",
+    );
+    // A cut-out in a corner could stand under the word.
+    const shock = { ...fire, form: "clip", asset: "reactor-shock" };
+    expect(errors([trap, { ...shock, seat: "blue" }])).toContain(
+      'events[1]: only a cover clip opens with a trap\'s word; reactor-shock opens after it, with no "at"',
     );
   });
 

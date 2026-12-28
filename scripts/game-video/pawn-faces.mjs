@@ -38,6 +38,26 @@ export const scaredMice = (tracks, i) =>
   );
 
 /**
+ * The players whose mouse a list calls scared on this board: a "scared" event
+ * stands on its cell, however far the cat is (a box-in can come from far:
+ * Wall Game Director, 2026-12-28).
+ * @param {{ kind: string, ply: number, cell?: string }[]} events
+ * @param {number} i the board: an event on ply i - 1 plays on it
+ * @param {{ player: number, type: string, cell: string }[]} pawns on it
+ * @returns {number[]}
+ */
+export const calledScared = (events, i, pawns) =>
+  pawns
+    .filter(
+      (p) =>
+        p.type === "mouse" &&
+        events.some(
+          (e) => e.kind === "scared" && e.ply === i - 1 && e.cell === p.cell,
+        ),
+    )
+    .map((p) => p.player);
+
+/**
  * The ears, in the file's outline pass and in its fill pass: down a little
  * and turned back, away from the face.
  */

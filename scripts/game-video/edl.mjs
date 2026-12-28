@@ -244,7 +244,8 @@
  *             walks first, with the whole board in view (Wall Game
  *             Director, 2026-12-26). At most one lead zoom or freeze per
  *             ply.
- *     scared  the mouse on `cell` trembles and sweats, a "!" over it.
+ *     scared  the mouse on `cell` trembles and sweats, a "!" over it, with
+ *             the scared face (pawn-faces.mjs) however far the cat is.
  *     laugh   the pawn on `cell` laughs, a 😂 over it: a mouse a wall
  *             saved, or a cat that walked away from a free catch (C90).
  *     stamp   `text` stamps onto the middle of the board, and fades.
@@ -403,7 +404,11 @@
  *             until it closes; "land" opens it as the move lands, and the
  *             new walk waits until it closes; "walk" opens it as the new
  *             walk is fully drawn and its number shows, and the walk
- *             stays up until it closes. One of each a
+ *             stays up until it closes. On a ply with a trap, "word" opens
+ *             a cover clip as the last trap's word lands, under the word,
+ *             so the word stands in the clip (Wall Game Director,
+ *             2026-12-28: COOKED in the flames); it may hide no wall that
+ *             the trap names. One of each a
  *             ply, never a bar. In a fastForward range the only
  *             event allowed is one overlay (not the bar) on the range's
  *             first ply, with no seconds: it lasts the range, which must
@@ -791,8 +796,8 @@ export const EVENT_KINDS = [
   "knock",
 ];
 
-/** When an overlay on an explain's ply opens (`at`): see the header. */
-export const OVERLAY_ATS = ["build", "land", "walk"];
+/** When an overlay on the ply of an explain or a trap opens (`at`): header. */
+export const OVERLAY_ATS = ["build", "land", "walk", "word"];
 
 /** The fields each kind takes, besides ply, kind and sound. */
 const KIND_FIELDS = {
@@ -1650,10 +1655,15 @@ export const validateEdl = (raw) => {
     }
     if (ev.at !== undefined && !OVERLAY_ATS.includes(ev.at)) {
       fail(
-        `${where}: at must be one of ${OVERLAY_ATS.join(", ")} (inside its ply's explain), got ${JSON.stringify(ev.at)}`,
+        `${where}: at must be one of ${OVERLAY_ATS.join(", ")} (a step of its ply's explain, or its trap's word), got ${JSON.stringify(ev.at)}`,
       );
     } else if (ev.at !== undefined && asset.form === "bar") {
       fail(`${where}: a bar is the ending's; it takes no "at"`);
+    } else if (ev.at === "word" && asset.form !== "cover") {
+      // The word would stamp over a cut-out in a corner (overlaysOpenAfter).
+      fail(
+        `${where}: only a cover clip opens with a trap's word; ${ev.asset} opens after it, with no "at"`,
+      );
     }
     // A clip's last frame held still reads as a frozen video: cut it
     // shorter, never longer.
@@ -2097,12 +2107,19 @@ export const validateEdl = (raw) => {
   // explanation (a freeze, a lead zoom or a path) beside it.
   // An overlay timed inside an explain (`at`): its ply has one, not a
   // callback, and one overlay for each time.
+  // Or timed with its ply's trap's word, and one of those too.
   for (const o of filled.filter((x) => x.kind === "overlay" && x.at)) {
     const explain = filled.find((x) => x.kind === "explain" && x.ply === o.ply);
     const moment = { build: "build-up", land: "landing", walk: "new walk" }[
       o.at
     ];
-    if (!explain || explain.callback) {
+    if (o.at === "word") {
+      if (!filled.some((x) => x.kind === "trap" && x.ply === o.ply)) {
+        fail(
+          `the ${o.asset} overlay on ply ${o.ply} opens with its trap's word, but ply ${o.ply} has no trap`,
+        );
+      }
+    } else if (!explain || explain.callback) {
       fail(
         `the ${o.asset} overlay on ply ${o.ply} opens at its explain's ${moment}, but ply ${o.ply} has ${explain ? "a callback" : "no explain"}`,
       );

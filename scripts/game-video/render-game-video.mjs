@@ -82,7 +82,7 @@ import {
   newComposePage,
   pawnOf,
 } from "./pawn-layers.mjs";
-import { scaredMice, scaredMouse } from "./pawn-faces.mjs";
+import { calledScared, scaredMice, scaredMouse } from "./pawn-faces.mjs";
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
 import {
   isLabGame,
@@ -3837,7 +3837,13 @@ const pawnsOn = (i) => {
 const pawnKey = (p) => `p${p.player}-${p.type}`;
 /** The players whose mouse is scared on each board (pawn-faces.mjs). */
 const SCARED_MICE = REPLAYED
-  ? REPLAYED.states.map((_, i) => scaredMice(REPLAYED.tracks, i))
+  ? REPLAYED.states.map((_, i) => {
+      const on = pawnsOn(i).map((p) => ({ ...p, cell: termOfCell(p.cell) }));
+      return new Set([
+        ...scaredMice(REPLAYED.tracks, i),
+        ...calledScared(EVENTS, i, on),
+      ]);
+    })
   : [];
 const isScared = (p, i) =>
   p.type === "mouse" && Boolean(SCARED_MICE[i]?.has(p.player));
@@ -5997,8 +6003,8 @@ const renderStyle = async (styleName) => {
     eventsAt(plyIndex).filter(
       (e) => e.kind === "overlay" && e.form !== "bar" && !e.at,
     );
-  /** The overlays a ply's explain opens itself (edl.mjs `at`). */
-  const explainOverlays = (plyIndex, at) =>
+  /** The overlays a ply's explain or trap opens itself (edl.mjs `at`). */
+  const timedOverlays = (plyIndex, at) =>
     eventsAt(plyIndex).filter((e) => e.kind === "overlay" && e.at === at);
   /**
    * The landing event a ply's overlays open after, or null: they open as
@@ -6084,11 +6090,11 @@ const renderStyle = async (styleName) => {
   const openPlyOverlays = async (ply, plyIndex) => {
     const overlays = plyOverlays(plyIndex);
     const live = liveOverlay();
-    // So do they for one the ply's explain opened (edl.mjs `at`): on the
-    // last ply the death card follows the clip of the new walk.
-    const ownExplain = live?.ev.at !== undefined && live.ev.ply === plyIndex;
-    if (overlays.length > 0 && (live?.asset.draw === "loading" || ownExplain)) {
-      if (!ownExplain) startLoadingError(live, ply);
+    // So do they for one the ply's explain or trap opened (edl.mjs `at`): on
+    // the last ply the death card follows the clip of the new walk.
+    const timed = live?.ev.at !== undefined && live.ev.ply === plyIndex;
+    if (overlays.length > 0 && (live?.asset.draw === "loading" || timed)) {
+      if (!timed) startLoadingError(live, ply);
       const rest = live.end === null ? 0 : live.end - elapsed;
       if (rest > 0.5 / FPS) {
         await emit(playState(ply), rest, { kind: "move", ply: plyIndex });
@@ -6271,10 +6277,19 @@ const renderStyle = async (styleName) => {
   /**
    * What a frame shows in play, as boxes in the board as the camera shows
    * it: the cells the last move's pawns left and reached, its walls, the
-   * closest hunt's hunter and target, a path's cells and a cell effect's
-   * cell.
+   * closest hunt's hunter and target, a path's cells, a cell effect's cell
+   * and the walls of a trap while it names them.
    */
   const inPlay = (state) => {
+    const wallBox = (/** @type {string} */ t) => {
+      const [top, left, bottom, right] = termBox(t);
+      return {
+        x0: GRID.x(left),
+        y0: GRID.y(top),
+        x1: GRID.x(right),
+        y1: GRID.y(bottom),
+      };
+    };
     const b = boardIndexOf.get(state.board);
     const spots = (i) => pawnSpots.get(i) ?? [];
     const same = (p, q) =>
@@ -6290,20 +6305,16 @@ const renderStyle = async (styleName) => {
     const walls = String(history[b - 1]?.notation ?? "")
       .split(".")
       .filter((t) => t.startsWith(">") || t.startsWith("^"))
-      .map((t) => {
-        const [top, left, bottom, right] = termBox(t);
-        return {
-          x0: GRID.x(left),
-          y0: GRID.y(top),
-          x1: GRID.x(right),
-          y1: GRID.y(bottom),
-        };
-      });
+      .map(wallBox);
     /** @type {[string, { x0: number, y0: number, x1: number, y1: number }][]} */
     const named = [
       ...pawns.map((p) => ["the move's pawn", around(p)]),
       ...closestHuntAt(b).map((c) => ["the closest hunt", around(cellAt(c))]),
       ...walls.map((w) => ["a new wall", w]),
+      ...(state.trap?.terms ?? []).map((t) => [
+        "a wall of the trap",
+        wallBox(t),
+      ]),
       ...(state.path?.lines ?? []).flatMap((l) =>
         l.points.map((p) => ["a path", around(p)]),
       ),
@@ -8168,7 +8179,7 @@ const renderStyle = async (styleName) => {
     }
     if (ev.kind === "trap") {
       return {
-        trap: { t, ...litWalls(ev.walls, ply) },
+        trap: { t, terms: ev.walls, ...litWalls(ev.walls, ply) },
         midStamp:
           t >= TRAP_STAMP_AT
             ? {
@@ -8421,7 +8432,7 @@ const renderStyle = async (styleName) => {
       fully back out (BUILD_OUT_SECONDS) before the move lands, so the move
       lands on the whole board.
     */
-    const buildOverlays = build ? explainOverlays(plyIndex, "build") : [];
+    const buildOverlays = build ? timedOverlays(plyIndex, "build") : [];
     if (build) {
       buildOverlays.forEach(openOverlay);
       const buildLive = buildOverlays.length ? liveOverlay() : null;
@@ -8503,8 +8514,8 @@ const renderStyle = async (styleName) => {
       );
     }
     const landed = elapsed;
-    explainOverlays(plyIndex, "land").forEach(openOverlay);
-    const landLive = explainOverlays(plyIndex, "land").length
+    timedOverlays(plyIndex, "land").forEach(openOverlay);
+    const landLive = timedOverlays(plyIndex, "land").length
       ? liveOverlay()
       : null;
     const landFrames = Math.max(
@@ -8558,8 +8569,8 @@ const renderStyle = async (styleName) => {
       // number shows, and the walk stays up until it closes, so the
       // reaction plays over what it reacts to (Wall Game Director,
       // 2026-11-01, as "land" holds the landing).
-      if (i === drawnAt && explainOverlays(plyIndex, "walk").length) {
-        explainOverlays(plyIndex, "walk").forEach(openOverlay);
+      if (i === drawnAt && timedOverlays(plyIndex, "walk").length) {
+        timedOverlays(plyIndex, "walk").forEach(openOverlay);
         const walkLive = liveOverlay();
         const until =
           walkLive?.end == null
@@ -9382,8 +9393,14 @@ const renderStyle = async (styleName) => {
               : ev.kind === "knock"
                 ? Math.round((KNOCK_RUN_UP + SOUND_HITS[ev.sound].at(-1)) * FPS)
                 : Math.round(frames / 2);
+      // A cover clip that opens with the word of the ply's last trap.
+      const withWord =
+        ev === landing.findLast((e) => e.kind === "trap")
+          ? timedOverlays(plyIndex, "word")
+          : [];
       for (let i = 0; i < frames; i += 1) {
         if (i === stillAt) stillNext = label;
+        if (i === Math.ceil(TRAP_STAMP_AT * FPS)) withWord.forEach(openOverlay);
         const extra = momentState(ev, ply, i / FPS, seconds, i);
         await emit(playState(ply, extra), 1 / FPS, {
           kind: `beat-${ev.kind}`,
