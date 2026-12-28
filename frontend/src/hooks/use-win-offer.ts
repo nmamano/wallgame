@@ -6,7 +6,7 @@ import {
   type WinOfferTrigger,
 } from "@/lib/account-nudge";
 import { browserSendEvent } from "@/lib/analytics";
-import { authHref } from "@/lib/auth-links";
+import { authHref, whenStillHere } from "@/lib/auth-links";
 import { browserStorage } from "@/lib/browser-storage";
 import { isEmbedded } from "@/lib/embedded-mode";
 
@@ -14,6 +14,11 @@ import { isEmbedded } from "@/lib/embedded-mode";
 export interface WinOffer {
   trigger: WinOfferTrigger;
   handleSignUp: () => void;
+  /**
+   * The browser is on its way to the sign-up form, which takes some seconds on
+   * a phone. A second tap would start the trip again.
+   */
+  isLeaving: boolean;
 }
 
 /**
@@ -37,6 +42,7 @@ export function useWinOffer({
     gameId: string;
     trigger: WinOfferTrigger;
   } | null>(null);
+  const [isLeaving, setIsLeaving] = useState(false);
 
   useEffect(() => {
     if (shown?.gameId === gameId) return;
@@ -57,7 +63,10 @@ export function useWinOffer({
   const offerTrigger = shown.trigger;
   return {
     trigger: offerTrigger,
+    isLeaving,
     handleSignUp: () => {
+      setIsLeaving(true);
+      whenStillHere(() => setIsLeaving(false));
       // Before the navigation: the assignment below can tear the page
       // down before a queued request leaves.
       browserSendEvent(NUDGE_SIGNUP_CLICK_EVENT, { trigger: offerTrigger });
