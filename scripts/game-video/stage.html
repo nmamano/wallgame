@@ -1960,6 +1960,9 @@
        *       the crop moves in,
        *       under: the cell's own colour, under the crop: the strip its
        *       motion uncovers shows the cell, not the still pawn,
+       *       behind: only when an arrow ends or passes under the pawn: the
+       *       screenshot without the pawn, in the place of 'under'; board
+       *       then has the pawn alone, so the arrow stays still,
        *       side: where the bubble goes, up | right | left | down, chosen
        *       by the renderer away from the other pawns }
        */
@@ -1999,13 +2002,18 @@
         fx.style.width = px + "px";
         fx.style.height = px + "px";
         const inset = ((b.size - b.cellSize) / 2) * W;
-        $("pawnWin").style.inset = inset + "px";
-        $("pawnWin").style.background = b.under;
+        const win = $("pawnWin");
         const crop = $("pawnCrop");
-        crop.style.backgroundImage = "url('" + b.board + "')";
-        crop.style.backgroundSize = W + "px " + W + "px";
-        crop.style.backgroundPosition =
-          -(left + inset) + "px " + -(top + inset) + "px";
+        win.style.inset = inset + "px";
+        win.style.background = b.under;
+        const cut = (el, board) => {
+          el.style.backgroundImage = "url('" + board + "')";
+          el.style.backgroundSize = W + "px " + W + "px";
+          el.style.backgroundPosition =
+            -(left + inset) + "px " + -(top + inset) + "px";
+        };
+        if (b.behind) cut(win, b.behind);
+        cut(crop, b.board);
 
         const phase = b.t * 30;
         const bubble = $("pawnBubble");

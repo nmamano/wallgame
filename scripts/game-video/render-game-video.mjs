@@ -295,6 +295,8 @@ import {
   boardSteps,
   loadPictures,
   paintBoard,
+  pawnStep,
+  pawnsOnArrows,
 } from "./turn-boards.mjs";
 import {
   allocateFrameRanges,
@@ -4034,6 +4036,8 @@ const stepArrow = (s, way = null) => {
 const pageFrames = [...boardFrames];
 /** Each pawn's art as a file (TURN_BOARDS), by faceKey. */
 const PAWN_FILES = new Map();
+/** The events that shake or tap a pawn in its cell (stage.html paintBeat). */
+const SHAKING = ["scared", "laugh", "knock"];
 /**
  * The board pictures in the look of C111 (turn-boards.mjs), and
  * `boardFrames` with the strong arrows. null without an edit list;
@@ -4041,8 +4045,10 @@ const PAWN_FILES = new Map();
  * mends (turn-art); {stop}: why no capture can (turn-pawn). A board with a
  * scared mouse is drawn again also after a move of walls. `calm`: the same
  * position with every mouse's own face, for the opening and under a laugh
- * (Wall Game Director, 2026-12-27).
- * @type {{ plain: string[], gone: string[], calm: string[] } | { recapture: string } | { stop: string } | null}
+ * (Wall Game Director, 2026-12-27). `loose`: for each event that
+ * shakes a pawn (SHAKING), by the cell of a pawn on an arrow, the board
+ * without that pawn and the pawn alone, so that the arrow stays still.
+ * @type {{ plain: string[], gone: string[], calm: string[], loose: Map<object, Map<string, { behind: string, pawn: string }>> } | { recapture: string } | { stop: string } | null}
  */
 const TURN_LOOK = await (async () => {
   if (!REPLAYED) return null;
@@ -4098,10 +4104,17 @@ const TURN_LOOK = await (async () => {
     const each = (cells) => [
       ...new Map(cells.map((c) => [c.join(), c])).values(),
     ];
-    const paint = async (name, board, what) => {
-      const png = await page.evaluate(paintBoard, {
+    const save = async (name, board, steps, bare = false) => {
+      const png = await page.evaluate(paintBoard, { board, steps, bare });
+      const file = join(WORK, `board-${name}-${board}.png`);
+      writeFileSync(file, Buffer.from(png, "base64"));
+      return file;
+    };
+    const paint = (name, board, what) =>
+      save(
+        name,
         board,
-        steps: boardSteps({
+        boardSteps({
           clean,
           at: cellAt,
           cell: { x: GRID.cellX, y: GRID.cellX },
@@ -4113,11 +4126,7 @@ const TURN_LOOK = await (async () => {
           stood: (b) => drawn(pawns[b], null),
           ...what,
         }),
-      });
-      const file = join(WORK, `board-${name}-${board}.png`);
-      writeFileSync(file, Buffer.from(png, "base64"));
-      return file;
-    };
+      );
     const shown = new Set(
       Array.from({ length: last + 1 }, (_, i) => i).filter(
         (i) => i >= START_PLY - 1 && i <= LAST_BOARD,
@@ -4127,6 +4136,7 @@ const TURN_LOOK = await (async () => {
     const gone = [];
     const arrow = [];
     const calm = [];
+    const loose = new Map();
     for (let i = 0; i <= last; i += 1) {
       const ways = { cells: clean.cells(i), gaps: clean.gaps(i) };
       const moved = i > 0 && routes[i].length > 0;
@@ -4162,6 +4172,30 @@ const TURN_LOOK = await (async () => {
             arrows: i === START_PLY ? [] : arrows,
           });
         }
+        for (const ev of moved ? EDL.events : []) {
+          if (ev.ply !== i - 1 || !SHAKING.includes(ev.kind)) continue;
+          const pictures = new Map();
+          for (const p of pawnsOnArrows(shows.cells, on)) {
+            const term = termOfCell(p.cell);
+            const others = on.filter((q) => q !== p);
+            // A mouse that laughs is not scared while it does.
+            const [alone] = drawn([p], ev.kind === "laugh" ? null : i);
+            pictures.set(term, {
+              behind: await paint(`behind-${term}`, i, {
+                ...shows,
+                pawns: drawn(others, i),
+                arrows,
+              }),
+              pawn: await save(
+                `${ev.kind}-${term}`,
+                i,
+                [pawnStep(alone)],
+                true,
+              ),
+            });
+          }
+          loose.set(ev, pictures);
+        }
       }
       const next = TURN_STEPS[i] ?? [];
       if (next.length > 0 && shown.has(i)) {
@@ -4183,7 +4217,7 @@ const TURN_LOOK = await (async () => {
       // The video opens on this position: its viewer saw no move to it.
       if (f) boardFrames[i] = i === START_PLY ? plain[i] : f;
     });
-    return { plain, gone, calm };
+    return { plain, gone, calm, loose };
   } finally {
     await page.close();
   }
@@ -7722,6 +7756,16 @@ const renderStyle = async (styleName) => {
     laugh: LAUGH_SECONDS,
   };
   /**
+   * What a beat moves when an arrow ends or passes under its pawn: the pawn
+   * alone, over the board without it. {} elsewhere: the whole cell moves.
+   */
+  const shakenPawn = (ev, term) => {
+    const pictures = TURN_BOARDS?.loose.get(ev)?.get(term);
+    return pictures
+      ? { board: fileUrl(pictures.pawn), behind: fileUrl(pictures.behind) }
+      : {};
+  };
+  /**
    * What the stage paints for a mark beside a cell's pawn on board `ply`,
    * its time left out: a scared or laughing mouse's beat (paintBeat) or a
    * react, blunder or brilliant mark (paintCellFx), on `side`. One builder
@@ -7742,6 +7786,7 @@ const renderStyle = async (styleName) => {
             cell: at,
             size,
             cellSize: GRID.cellX,
+            ...shakenPawn(ev, ev.cell),
             under: cellColours.get(ev),
             side,
           },
@@ -8158,6 +8203,7 @@ const renderStyle = async (styleName) => {
           cell: cellAtTerm(knock.cat),
           size: GRID.pitchX,
           cellSize: GRID.cellX,
+          ...shakenPawn(ev, knock.cat),
           under: cellColours.get(ev),
           side: "up",
           t,

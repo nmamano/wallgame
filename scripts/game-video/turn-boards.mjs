@@ -28,6 +28,14 @@ export const LABEL_CELL = 48;
  */
 export const LABEL_CORNER = { x: 10, y: 13 };
 
+const box = (p, w, h) => [p.x - w / 2, p.y - h / 2, w, h];
+const picture = ({ src, x, y, w, h }) => ({ src, box: box({ x, y }, w, h) });
+/**
+ * The step that draws one pawn at its place.
+ * @param {{ src: string, x: number, y: number, w: number, h: number }} p
+ */
+export const pawnStep = (p) => ({ do: "pawn", ...picture(p) });
+
 /**
  * The drawing steps of one board's picture, in shares of the picture.
  * `at` places a cell's middle, `cell` is a cell's size, `pitch` the way to
@@ -59,8 +67,6 @@ export const boardSteps = ({
   faces,
   stood,
 }) => {
-  const box = (p, w, h) => [p.x - w / 2, p.y - h / 2, w, h];
-  const picture = ({ src, x, y, w, h }) => ({ src, box: box({ x, y }, w, h) });
   const on = new Set(cells.map((c) => c.join()));
   return [
     ...cells.map((c) => {
@@ -97,15 +103,33 @@ export const boardSteps = ({
         cell: box(at(p.cell), cell.x, cell.y),
       })),
     ...arrows.map((svg) => ({ do: "svg", svg })),
-    ...pawns
-      .filter((p) => on.has(p.cell.join()))
-      .map((p) => ({ do: "pawn", ...picture(p) })),
+    ...pawns.filter((p) => on.has(p.cell.join())).map(pawnStep),
   ];
 };
 
 /**
+ * The pawns that a beat may shake alone on a board whose arrow ends or passes
+ * under them: those on a cleaned cell, each the only one there. A shaking cell
+ * took the arrow's tip with it, so the arrow broke (5Y3J ply 9, seen
+ * 2026-12-28).
+ * @template {{ cell: number[] }} P
+ * @param {number[][]} cells the board's cleaned cells
+ * @param {P[]} pawns
+ * @returns {P[]}
+ */
+export const pawnsOnArrows = (cells, pawns) => {
+  const cleaned = new Set(cells.map((c) => c.join()));
+  return pawns.filter(
+    (p) =>
+      cleaned.has(p.cell.join()) &&
+      pawns.filter((q) => q.cell.join() === p.cell.join()).length === 1,
+  );
+};
+
+/**
  * In the page: load the pictures once ({ name: data URL }), then paint each
- * board's steps over its captured picture; returns its PNG in base64.
+ * board's steps over its captured picture (`bare`: over nothing); returns its
+ * PNG in base64.
  */
 export const loadPictures = async (urls) => {
   const load = async (url) => {
@@ -121,7 +145,7 @@ export const loadPictures = async (urls) => {
     ),
   );
 };
-export const paintBoard = async ({ board, steps }) => {
+export const paintBoard = async ({ board, steps, bare = false }) => {
   const pictures = window.__pictures;
   const base = pictures.get(`board${board}`);
   const [W, H] = [base.naturalWidth, base.naturalHeight];
@@ -130,7 +154,7 @@ export const paintBoard = async ({ board, steps }) => {
   canvas.height = H;
   const g = canvas.getContext("2d");
   g.imageSmoothingQuality = "high";
-  g.drawImage(base, 0, 0);
+  if (!bare) g.drawImage(base, 0, 0);
   for (const s of steps) {
     if (s.do === "svg") {
       const img = new Image();

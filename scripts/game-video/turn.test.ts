@@ -20,7 +20,12 @@ import {
   stepsAt,
   turnSeconds,
 } from "./turn.mjs";
-import { LABEL_CORNER, boardSteps } from "./turn-boards.mjs";
+import {
+  LABEL_CORNER,
+  boardSteps,
+  pawnStep,
+  pawnsOnArrows,
+} from "./turn-boards.mjs";
 
 const close = (a: number[], b: number[]) =>
   a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 9));
@@ -334,6 +339,27 @@ describe("the clean board pictures", () => {
       label: [0.02, 0.03],
       stood: [{ src: "mouse1", box: [0.2, 0.2, 0.6, 0.6] }],
     });
+  });
+
+  test("a beat shakes a pawn alone where an arrow ends: not a pawn off the arrow's way, nor one of a pair", () => {
+    const pawn = (n: number, src: string) => ({
+      ...{ cell: cell(n), src, x: n + 0.5, y: 0.5 },
+      ...{ w: 0.6, h: 0.6 },
+    });
+    const [mouse, cat, far] = [pawn(1, "mouse"), pawn(2, "cat"), pawn(5, "x")];
+    const cells = [cell(0), cell(1), cell(2)];
+    expect(pawnsOnArrows(cells, [mouse, cat, far])).toEqual([mouse, cat]);
+    expect(pawnsOnArrows(cells, [mouse, cat, pawn(2, "mouse2")])).toEqual([
+      mouse,
+    ]);
+    // Alone, it is drawn as on its board.
+    const steps = boardSteps({
+      ...{ clean, cells, gaps: [], arrows: [], faces: [], pawns: [mouse] },
+      at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
+      ...{ cell: { x: 0.8, y: 0.8 }, pitch: { x: 1, y: 1 } },
+      ...{ label: { x: 0.02, y: 0.03 }, stood: () => [] },
+    });
+    expect(steps.at(-1)).toEqual(pawnStep(mouse));
   });
 
   test("the corner kept for a cell's label holds the tallest letter, and no small pawn", () => {
