@@ -2,14 +2,22 @@
  * After a log-in or a sign-up the player goes back to the page they left
  * (task B), never to another site.
  *
- * No database and no Kinde call: /api/login and /api/register only build the
- * Kinde URL (see logout.test.ts for the same harness). A callback that works
- * needs a real Kinde code, so its two lines are covered through
+ * No database and no call to Kinde: /api/login and /api/register only build
+ * the Kinde URL (see logout.test.ts for the same harness). A callback that
+ * works needs a real Kinde code, so its two lines are covered through
  * `takeReturnPath` and `markSignedIn` on a bare Hono app. One that fails is
- * tested whole, with the real Kinde library.
+ * tested whole, with the real Kinde library against a local stand-in for Kinde.
  */
 
-import { describe, it, expect, beforeAll, spyOn } from "bun:test";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterAll,
+  spyOn,
+} from "bun:test";
 import { Hono } from "hono";
 import { LINK_GUEST_GAMES_COOKIE } from "../shared/contracts/user";
 import {
@@ -22,10 +30,33 @@ import {
 
 let createApp: typeof import("../server/app").createApp;
 
+/** What the stand-in answers when the server exchanges a sign-in's code. */
+let tokenAnswer: () => Response;
+const refuseTheCode = () =>
+  Response.json({ error: "invalid_grant" }, { status: 400 });
+/** Its key address is always dead: 503. */
+const fakeKinde = Bun.serve({
+  port: 0,
+  fetch: (request) =>
+    new URL(request.url).pathname === "/oauth2/token"
+      ? tokenAnswer()
+      : new Response("unavailable", { status: 503 }),
+});
+
+beforeEach(() => {
+  tokenAnswer = refuseTheCode;
+});
+
+afterAll(async () => {
+  await fakeKinde.stop(true);
+});
+
 beforeAll(async () => {
   process.env.DATABASE_URL = "postgres://inert:inert@127.0.0.1:5432/inert";
-  process.env.KINDE_DOMAIN ??= "https://example.kinde.com";
+  process.env.KINDE_DOMAIN = `http://localhost:${fakeKinde.port}`;
   process.env.KINDE_CLIENT_ID ??= "test-client-id";
+  // The library takes only 40 to 60 letters and digits.
+  process.env.KINDE_CLIENT_SECRET = "t".repeat(45);
   process.env.KINDE_REDIRECT_URI ??= "http://localhost:5173/api/callback";
   ({ createApp } = await import("../server/app"));
 });
@@ -210,19 +241,47 @@ describe("a sign-in that does not finish", () => {
     });
   }
 
-  it("goes there too when Kinde refuses the code or does not answer", async () => {
-    const { kindeClient } = await import("../server/kinde");
-    const exchange = spyOn(kindeClient, "handleRedirectToApp");
-    exchange.mockRejectedValue(new Error("fetch failed"));
-    try {
-      const { response, logged } = await callback(`?code=abc&state=${STATE}`);
-      expect(response.headers.get("location")).toBe("/profile");
-      expect(logged).toEqual([
-        '[auth] sign-in not finished reason="fetch failed"',
-      ]);
-    } finally {
-      exchange.mockRestore();
-    }
+  it("goes there too when Kinde refuses the code", async () => {
+    const { response, logged } = await callback(
+      `?code=abc&state=${STATE}`,
+      `ac-state-key=${STATE}`,
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/profile");
+    expect(logged).toEqual([
+      "[auth] sign-in not finished reason=invalid_grant",
+    ]);
+  });
+
+  it("goes there too when Kinde's keys do not load, and logs no part of the token", async () => {
+    const part = (value: object) =>
+      Buffer.from(JSON.stringify(value)).toString("base64url");
+    const token = [
+      part({ alg: "RS256" }),
+      part({ sub: "kp_made_up", email: "made-up@example.com" }),
+      "signature",
+    ].join(".");
+    tokenAnswer = () =>
+      Response.json({
+        access_token: token,
+        id_token: token,
+        refresh_token: "refresh-made-up",
+      });
+    const { response, logged } = await callback(
+      `?code=abc&state=${STATE}`,
+      `ac-state-key=${STATE}`,
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/profile");
+    expect(logged).toEqual([
+      "[auth] sign-in not finished reason=INVALID_TOKEN_MEMORY_COMMIT",
+    ]);
+    // No sign-in without a checked token.
+    expect(
+      response.headers
+        .getSetCookie()
+        .filter((line) => /^(access|id)_token=[^;]/.test(line)),
+    ).toEqual([]);
   });
 
   it("keeps text from the address on one short log line", async () => {
