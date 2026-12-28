@@ -114,6 +114,13 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     expect(
       plan(line("reserved=4 threads, 6 GB (ve-,wg-video- until 13:00Z)")),
     ).toEqual({ workers: 12 });
+    // desktop-run matches a job's name by prefix (VR1, review 251 N1).
+    expect(plan(line("reserved=4 threads, 6 GB (wg- until 13:00Z)"))).toEqual({
+      workers: 12,
+    });
+    expect(
+      plan(line("reserved=6 threads, 6 GB (wg-gate- until 13:00Z)")),
+    ).toEqual({ workers: 6 });
     expect(
       plan(
         line(

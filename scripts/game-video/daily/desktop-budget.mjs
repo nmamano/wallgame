@@ -88,9 +88,13 @@ export const parseStatus = (text) => {
     value("reserved") ?? "",
   );
   const reservedFor = reserved?.[2] ?? null;
-  const ours = reservedFor
-    ?.split("; ")
-    .some((r) => r.split(" ")[0].split(",").includes(NAME_PREFIX));
+  const ours = reservedFor?.split("; ").some((r) =>
+    // As desktop-run matches a name: a shorter prefix is ours too.
+    r
+      .split(" ")[0]
+      .split(",")
+      .some((x) => x !== "" && NAME_PREFIX.startsWith(x)),
+  );
   return {
     locked: value("win_locked") === "True",
     wait: budget.startsWith("WAIT") ? budget : null,
