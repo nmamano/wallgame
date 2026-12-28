@@ -1463,6 +1463,18 @@ export const PORTRAIT_DRAWS = ["reactor"];
 export const REACTOR_ROLES = { shock: "prey", laugh: "prey", stare: "hunter" };
 
 /**
+ * Whether a reactor shows its pawn with the scared face of the board
+ * (pawn-faces.mjs): a shocked mouse does (Wall Game Director, 2026-12-28,
+ * on Nil's C115, "i still don't see mouse faces being scared near cat": the
+ * big mouse was calm beside its scared self on the board). A laugh keeps the
+ * mouse's own face, and no other animal has a scared drawing.
+ * @param {{ motion?: string }} asset
+ * @param {string} type the pawn it shows
+ */
+export const reactorScared = (asset, type) =>
+  asset.motion === "shock" && type === "mouse";
+
+/**
  * The role of a reactor asset: "prey" or "hunter".
  * @param {{ draw: string, motion?: string }} asset
  * @returns {"prey" | "hunter"}

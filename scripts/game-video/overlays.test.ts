@@ -20,6 +20,7 @@ import {
   placeOverlay,
   overlayWords,
   reactorRole,
+  reactorScared,
   readingSeconds,
   outlineCrop,
   parsePawn,
@@ -373,6 +374,14 @@ describe("the pawn a reactor shows (Nil, 2026-10-29: cats are pursuers)", () => 
   test("a stare is the hunting seat's cat", () => {
     expect(reactorRole(OVERLAYS["reactor-stare"])).toBe("hunter");
     expect(reactorRole(OVERLAYS["do-something"])).toBe("hunter");
+  });
+  test("only a shocked mouse has the scared face (C115)", () => {
+    const scared = Object.entries(OVERLAYS)
+      .filter(([, a]) => a.draw === "reactor" && reactorScared(a, "mouse"))
+      .map(([name]) => name);
+    expect(scared).toEqual(["reactor-shock"]);
+    // An animal with no scared drawing (Animal Cycle) keeps its own face.
+    expect(reactorScared(OVERLAYS["reactor-shock"], "cat")).toBe(false);
   });
   test("every reactor asset has a role, and nothing else has one", () => {
     for (const asset of Object.values(OVERLAYS)) {

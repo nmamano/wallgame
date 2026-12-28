@@ -150,6 +150,7 @@ import {
   offBoardPlace,
   placesOf,
   reactorRole,
+  reactorScared,
   loadingPercent,
   NO_REACH,
   COVER_HIDE_SHARE,
@@ -2772,7 +2773,7 @@ if (EDL) {
   /** @type {Map<string, { url: string } | { stop: string } | { recapture: string }>} */
   const prey = new Map();
   let page = null;
-  const preyArt = async (player, seat, type) => {
+  const preyArt = async (player, seat, type, scared = false) => {
     if (!pawnArt) {
       return {
         recapture: `this game's capture was made before the board's pawn art was kept, so it has no ${type} to show: the render must capture the game live (one view; direct marks the list so)`,
@@ -2785,8 +2786,11 @@ if (EDL) {
       };
     }
     page ??= await newComposePage(browser, portraitPageOptions);
-    const file = join(WORK, `prey-p${player}-${type}.png`);
-    await composePawn(page, hits[0].src, file);
+    const file = join(
+      WORK,
+      `prey-p${player}-${type}${scared ? "-scared" : ""}.png`,
+    );
+    await composePawn(page, hits[0].src, file, scared ? scaredMouse : null);
     return { url: fileUrl(file) };
   };
   for (const ev of EDL.events) {
@@ -2860,9 +2864,10 @@ if (EDL) {
       });
       continue;
     }
-    const key = `${player}:${kind.type}`;
+    const scared = reactorScared(OVERLAYS[ev.asset], kind.type);
+    const key = `${player}:${kind.type}${scared ? ":scared" : ""}`;
     if (!prey.has(key))
-      prey.set(key, await preyArt(player, ev.seat, kind.type));
+      prey.set(key, await preyArt(player, ev.seat, kind.type, scared));
     const art = prey.get(key);
     REACTOR_ART.set(
       ev,
