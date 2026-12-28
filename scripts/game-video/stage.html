@@ -392,6 +392,10 @@
         height: var(--tail-h);
         clip-path: polygon(50% 0, 100% 100%, 0 100%);
       }
+      #pawnBubble:not([data-side])::before,
+      #pawnBubble:not([data-side])::after {
+        display: none;
+      }
       #pawnBubble::before {
         --tail-w: 0.62em;
         --tail-h: 0.48em;
@@ -2076,7 +2080,6 @@
         const bubble = $("pawnBubble");
         // Next to the mouse, on the side the renderer measured to be clear.
         const across = b.side === "left" || b.side === "right";
-        bubble.dataset.side = b.side;
         bubble.style.top = b.side === "down" ? "105%" : across ? "50%" : "auto";
         bubble.style.bottom = b.side === "up" ? "105%" : "auto";
         bubble.style.left =
@@ -2085,6 +2088,12 @@
         bubble.style.fontSize = px * 0.42 + "px";
         bubble.style.padding = "0.18em 0.42em";
         const pop = punch(span(b.t, 0, 0.18));
+        // The tail comes out as the bubble lands: on the larger bubble of the
+        // pop's first frames its tip was over the pawn's face (VR1, review
+        // 252 N1). Growing from the tip instead would move the box that picks
+        // the bubble's side (__beatBox).
+        if (pop <= 1) bubble.dataset.side = b.side;
+        else delete bubble.dataset.side;
         bubble.style.transform =
           (across ? "translateY(-50%)" : "translateX(-50%)") +
           " scale(" +
