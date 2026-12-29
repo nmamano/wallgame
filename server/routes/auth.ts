@@ -43,8 +43,10 @@ export const authRoute = new Hono()
     try {
       await kindeClient.handleRedirectToApp(fresh, url);
     } catch (error) {
-      // They cancelled at Google, came back to an old address, or Kinde did
-      // not answer. No database call is in here: its faults stay below.
+      // They came back to an old address, or Kinde refused the sign-in or did
+      // not answer. A cancel at Google does not come here: Kinde shows a page
+      // of its own (tested 2026-12-29). No database call is in here: its
+      // faults stay below.
       console.error(
         `[auth] sign-in not finished ${formatFields({ reason: signInFailureReason(error) })}`,
       );
