@@ -5,8 +5,12 @@ import type { PagePoint } from "./local-game.ts";
 
 const APP_ID = "io.wallgame.app";
 
-const [device] = await _android.devices();
-if (!device) throw new Error("no Android device is connected");
+const connect = async () => {
+  const [found] = await _android.devices();
+  if (!found) throw new Error("no Android device is connected");
+  return found;
+};
+let device = await connect();
 /**
  * Where the web view starts on the screen, below the status bar. Each line of
  * Android's view tree has the view's place in its parent, as "left,top-", so
@@ -30,6 +34,10 @@ const webViewCorner = (viewTree: string) => {
 };
 
 export const closeApp = () => device.shell(`am force-stop ${APP_ID}`);
+/** Also brings the app back when it runs already. */
+const showApp = () => device.shell(`am start -W -n ${APP_ID}/.MainActivity`);
+const appPage = async () =>
+  (await device.webView({ pkg: APP_ID }, { timeout: 60_000 })).page();
 
 /**
  * Starts the app from nothing and returns its page. The app must be a debug
@@ -37,9 +45,8 @@ export const closeApp = () => device.shell(`am force-stop ${APP_ID}`);
  */
 export const startApp = async (folder: string) => {
   await closeApp();
-  await device.shell(`am start -W -n ${APP_ID}/.MainActivity`);
-  const view = await device.webView({ pkg: APP_ID }, { timeout: 60_000 });
-  const page = await view.page();
+  await showApp();
+  const page = await appPage();
   page.setDefaultTimeout(30_000);
   const { left, top } = webViewCorner(
     String(await device.shell(`dumpsys activity ${APP_ID}`)),
@@ -58,3 +65,17 @@ export const startApp = async (folder: string) => {
 };
 
 export const disconnect = () => device.close();
+
+/**
+ * The person presses "Home" and comes back after `ms`. The page from before is
+ * lost: Playwright keeps each page that it holds "visible", so it must let go,
+ * and the page itself must note what happens.
+ */
+export const leaveAndComeBack = async (ms: number) => {
+  await disconnect();
+  device = await connect();
+  await device.shell("input keyevent KEYCODE_HOME");
+  await new Promise((done) => setTimeout(done, ms));
+  await showApp();
+  return appPage();
+};

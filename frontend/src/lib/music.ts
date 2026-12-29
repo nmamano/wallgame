@@ -5,6 +5,7 @@
  * - Sequential playlist with automatic track advancement
  * - Preloads next track for seamless transitions
  * - Reacts to musicEnabled policy changes
+ * - Silent while the phone app is not on the screen
  * - Isolated error handling (failed tracks are skipped)
  * - Proper cleanup on teardown
  */
@@ -26,7 +27,9 @@ export class MusicController {
   private currentAudio: HTMLAudioElement | null = null;
   private nextAudio: HTMLAudioElement | null = null;
   private currentIndex: number;
+  /** The music is wanted. While the page is hidden, nothing sounds all the same. */
   private isPlaying = false;
+  private isHidden = false;
   private isTornDown = false;
 
   /**
@@ -87,12 +90,29 @@ export class MusicController {
 
     this.isPlaying = true;
     if (this.currentAudio?.paused) {
-      void this.currentAudio.play().catch(() => {
+      this.playAudio(this.currentAudio, () => {
         // Audio play failed (likely autoplay policy), skip to next
         this.advanceTrack();
       });
     } else if (!this.currentAudio) {
       this.playCurrentTrack();
+    }
+  }
+
+  /**
+   * Silent while hidden. When shown again, music that is wanted goes on at the
+   * same place.
+   */
+  setHidden(hidden: boolean): void {
+    this.isHidden = hidden;
+    if (!this.currentAudio) return;
+    if (hidden) {
+      this.currentAudio.pause();
+    } else if (this.isPlaying) {
+      this.playAudio(this.currentAudio, () => {
+        // Blocked: the music switch can start it again.
+        this.pause();
+      });
     }
   }
 
@@ -137,7 +157,7 @@ export class MusicController {
       this.advanceTrack();
     };
 
-    void this.currentAudio.play().catch(() => {
+    this.playAudio(this.currentAudio, () => {
       // Autoplay blocked - this is expected before user interaction
       // The track will start when user interacts with the page
       // We keep isPlaying=true so we can retry later
@@ -193,7 +213,7 @@ export class MusicController {
         this.advanceTrack();
       };
 
-      void this.currentAudio.play().catch(() => {
+      this.playAudio(this.currentAudio, () => {
         // Autoplay blocked — do NOT call advanceTrack() here, as it would
         // create an infinite microtask loop (every track will also be blocked).
         // Instead, pause and let onPolicyChange/resume retry later.
@@ -206,6 +226,16 @@ export class MusicController {
       // No preloaded audio, create new
       this.playCurrentTrack();
     }
+  }
+
+  /** Each start of a sound goes through here. */
+  private playAudio(audio: HTMLAudioElement, onBlocked: () => void): void {
+    if (this.isHidden) return;
+    audio.play().catch((error: unknown) => {
+      // pause() came before the sound began. That is no block.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      onBlocked();
+    });
   }
 
   private createAudioElement(src: string): HTMLAudioElement {

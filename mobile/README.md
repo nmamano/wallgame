@@ -19,6 +19,7 @@ its reasons: `info/mobile-apps.md`.
 - `android/`, `ios/`: the native projects. Capacitor made them; we keep them in
   git and change them by hand.
 - `test/`, `ios-ui-test/`: one local game by touch, and the proof of the updates
-  with good and bad builds, on both phones. The workflow
+  with good and bad builds, on both phones. On Android also: the song stops
+  while the app is off the screen. The workflow
   `.github/workflows/mobile.yml` runs it on an emulator and a simulator, on a
   push to a `mobile/*` branch or by hand.
