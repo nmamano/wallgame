@@ -15,7 +15,7 @@ export const Route = createFileRoute("/privacy")({
  * its words and loses its links to other sites (lib/embedded-mode.ts).
  */
 const privacyContent = (embedded: boolean) => `
-_Last updated: December 30, 2026_
+_Last updated: December 31, 2026_
 
 Wall Game is a free board game website at wallgame.io, made by Nil Mamano. This page tells you what data the site keeps, why it keeps it, and who else gets it.
 
@@ -29,7 +29,7 @@ You can play without an account. Then:
 
 ## If you make an account
 
-An account gives you a rating and keeps your progress. Kinde, our sign-in service, does the login. Kinde keeps the email address or the login account that you use. Our database does not keep your email address. It keeps:
+An account gives you a rating and keeps your progress. Kinde, our sign-in service, does the login. Kinde keeps the email address or the login account that you use. If you choose "Continue with Google", Google gives Kinde your name, your email address and your profile picture, and Kinde keeps them too. We use them only for the sign-in. Our database does not keep your email address, your Google name or your picture. It keeps:
 
 - an account id from Kinde,
 - the display name that you choose,
