@@ -330,8 +330,9 @@ export const RARE_WINDOW = 4;
 export const ONE_IN_THREE_PICTURES = ["reactor-shock", "gs-squidward-bm"];
 /**
  * The overlays that are no picture of the rule: the two that every such
- * moment has (the capture's loading bar, the ending bar), and the resign
- * flag (a resigned game has no other card).
+ * moment had or has (the capture's loading bar, retired 2026-12-28 but still
+ * in the lists of older videos; the ending bar), and the resign flag (a
+ * resigned game has no other card).
  */
 export const UNCOUNTED_PICTURES = [
   "capture-loading",

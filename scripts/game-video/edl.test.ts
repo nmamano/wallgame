@@ -1727,9 +1727,6 @@ describe("the overlay event", () => {
     // "{blue} left": a name (2 words) and 1 word read in 2.1 s, more than
     // the asset's 1.8.
     expect(accept(overlay(toast)).events[0]).toMatchObject({ seconds: 2.1 });
-    expect(
-      accept(overlay({ form: "panel", asset: "capture-loading" })).events[0],
-    ).toMatchObject({ seconds: null });
     expect(errorsOf(overlay({ ...toast, form: "panel" }))).toEqual([
       'events[0]: chat-toast is a clip; form must be "clip"',
     ]);
@@ -1741,10 +1738,23 @@ describe("the overlay event", () => {
     ]);
     expect(
       errorsOf(
-        overlay({ form: "panel", asset: "capture-loading", seconds: 2 }),
+        overlay({
+          form: "bar",
+          asset: "ending-caption",
+          text: "gg",
+          seconds: 2,
+        }),
       ),
+    ).toContain(
+      "events[0]: ending-caption lasts as long as its moment; it takes no seconds",
+    );
+  });
+
+  test("the capture loading bar is retired", () => {
+    expect(
+      errorsOf(overlay({ form: "panel", asset: "capture-loading" })),
     ).toEqual([
-      "events[0]: capture-loading lasts as long as its moment; it takes no seconds",
+      'events[0]: capture-loading is retired by Nil (2026-12-28, C118: "i dont like the error capture failed meme"); name another picture',
     ]);
   });
 
@@ -1834,11 +1844,6 @@ describe("the overlay event", () => {
     expect(errorsOf(overlay({ ...clip, seconds: 3 }, ff(3, 13)))[0]).toContain(
       "lasts the range",
     );
-    expect(
-      errorsOf(
-        overlay({ form: "panel", asset: "capture-loading" }, ff(3, 8)),
-      )[0],
-    ).toContain("lasts the range");
     const two = {
       ...overlay(clip, ff(3, 15)),
       events: [

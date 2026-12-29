@@ -628,7 +628,7 @@ export function handAt(h, t) {
  * to its move's landing. `free`: from when the frames before the landing
  * show a plain position; `pictures`: the overlays' windows ({ start, end },
  * end null while open). A picture that ends by about the landing goes
- * first; one that stays up through the move (a loading bar, a fast-forward's
+ * first; one that stays up through the move (a fast-forward's
  * picture) lies over the hand.
  * @param {{
  *   landed: number, free: number,

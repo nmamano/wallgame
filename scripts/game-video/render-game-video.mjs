@@ -151,7 +151,6 @@ import {
   placesOf,
   reactorRole,
   reactorScared,
-  loadingPercent,
   NO_REACH,
   COVER_HIDE_SHARE,
   COVER_PLACE,
@@ -1212,20 +1211,6 @@ const CALLBACK_GONE_SECONDS = 1.0;
  * target: no gap over 0.4 s from the VS hit to the first move).
  */
 const SETTLE_AT = 0.45;
-/**
- * An overlay (edl.mjs "overlay") fades out over its last
- * TEXT_TIMING.overlayFade (overlays.mjs); the capture loading bar shows
- * LOADING_ERROR_LINE after the save lands, for LOADING_ERROR_SECONDS: the
- * save's hit on the panel (stage.html ERROR_HIT_SECONDS), the line's
- * reading time and the fade, then it closes. It was 0.9 s, and its 3 words
- * need 2.1 s (vet of v-2026-10-31-16: shown fully for 0.7 s).
- */
-const LOADING_ERROR_LINE = "ERROR: CAPTURE FAILED";
-const LOADING_ERROR_HIT_SECONDS = 0.3;
-const LOADING_ERROR_SECONDS =
-  LOADING_ERROR_HIT_SECONDS +
-  readingSeconds({}, LOADING_ERROR_LINE) +
-  TEXT_TIMING.overlayFade;
 const TRAP_STAMP_AT = 0.55;
 const FREEZE_PUSH = 0.25;
 const FREEZE_SCALE = 1.6;
@@ -4858,8 +4843,6 @@ if (EDL && !RACE_DISTANCES && EVENTS.some((e) => e.kind === "race")) {
 /**
  * The facts each overlay event reads from the game (overlays.mjs), keyed by
  * the event, so a render that cannot draw one stops before any frame:
- *   loading  the player whose hunter is closest after the move (the mover
- *            on a tie), and the board where its steps first rise (the save).
  *   compare  the player whose steps rose most with the move: before, after.
  *   sequence the clip's frames as file URLs, checked against the hashes the
  *            registry pins (overlay-clips.mjs loadClip), and its fps.
@@ -4957,34 +4940,18 @@ for (const ev of EVENTS.filter((e) => e.kind === "overlay")) {
       process.exit(2);
     }
   }
-  if ((draw === "loading" || draw === "compare") && !RACE_DISTANCES) {
+  if (draw === "compare" && !RACE_DISTANCES) {
     console.error(
       `the ${ev.asset} overlay on ply ${ev.ply} reads the race counter, and ${replay.state.config.variant} shows none`,
     );
     await browser.close();
     process.exit(2);
   }
-  const at = ev.ply + 1;
-  if (draw === "loading") {
-    const d = RACE_DISTANCES[at];
-    const mover = REPLAYED.movers[ev.ply];
-    const other = mover === 1 ? 2 : 1;
-    const player = d[other] < d[mover] ? other : mover;
-    let rise = null;
-    for (let b = at + 1; b < RACE_DISTANCES.length && rise === null; b += 1) {
-      if (RACE_DISTANCES[b][player] > RACE_DISTANCES[b - 1][player]) rise = b;
-    }
-    if (rise === null) {
-      console.error(
-        `the capture loading bar on ply ${ev.ply} waits for a save, and the steps of the closest hunter never rise after it`,
-      );
-      await browser.close();
-      process.exit(2);
-    }
-    OVERLAY_FACTS.set(ev, { player, rise });
-  }
   if (draw === "compare") {
-    const [before, after] = [RACE_DISTANCES[ev.ply], RACE_DISTANCES[at]];
+    const [before, after] = [
+      RACE_DISTANCES[ev.ply],
+      RACE_DISTANCES[ev.ply + 1],
+    ];
     const player = [1, 2]
       .filter((id) => after[id] > before[id])
       .sort((a, b) => after[b] - before[b] - (after[a] - before[a]))[0];
@@ -5878,8 +5845,8 @@ const renderStyle = async (styleName) => {
       );
   /**
    * Open the overlay `ev` as its move lands. It closes after its seconds;
-   * the loading bar after the save (overlayFrame); a fast-forward's overlay
-   * when the move after its range lands; any of them when the ending starts.
+   * a fast-forward's overlay when the move after its range lands; any of
+   * them when the ending starts.
    */
   const openOverlay = (ev) => {
     const live = liveOverlay();
@@ -5998,33 +5965,15 @@ const renderStyle = async (styleName) => {
     }
   };
   /**
-   * The loading bar's ERROR starts on the first frame of the save's board
-   * (OVERLAY_FACTS rise), and the bar closes LOADING_ERROR_SECONDS later.
-   */
-  const startLoadingError = (w, boardIndex) => {
-    if (
-      w.asset.draw === "loading" &&
-      w.end === null &&
-      boardIndex >= OVERLAY_FACTS.get(w.ev).rise
-    ) {
-      w.end = elapsed + LOADING_ERROR_SECONDS;
-      w.errorAt = elapsed;
-    }
-  };
-  /**
-   * Open the overlays of a ply. On the save's ply, the loading bar shows
-   * its ERROR: they wait until it closes, so the ERROR is read in full and
-   * one overlay shows at a time (v-2026-10-31-4 ply 13-14 stopped with
-   * overlay-overlap).
+   * Open the overlays of a ply. They wait for one that the ply's explain or
+   * trap opened (edl.mjs `at`), so one overlay shows at a time: on the last
+   * ply the death card follows the clip of the new walk.
    */
   const openPlyOverlays = async (ply, plyIndex) => {
     const overlays = plyOverlays(plyIndex);
     const live = liveOverlay();
-    // So do they for one the ply's explain or trap opened (edl.mjs `at`): on
-    // the last ply the death card follows the clip of the new walk.
     const timed = live?.ev.at !== undefined && live.ev.ply === plyIndex;
-    if (overlays.length > 0 && (live?.asset.draw === "loading" || timed)) {
-      if (!timed) startLoadingError(live, ply);
+    if (overlays.length > 0 && timed) {
       const rest = live.end === null ? 0 : live.end - elapsed;
       if (rest > 0.5 / FPS) {
         await emit(playState(ply), rest, { kind: "move", ply: plyIndex });
@@ -6051,7 +6000,6 @@ const renderStyle = async (styleName) => {
       return null;
     }
     const facts = OVERLAY_FACTS.get(w.ev);
-    startLoadingError(w, b);
     const o = {
       draw: w.asset.draw,
       form: w.asset.form,
@@ -6069,20 +6017,6 @@ const renderStyle = async (styleName) => {
             // reactor-capture).
             portrait: REACTOR_ART.get(w.ev)?.url ?? null,
             motion: w.asset.motion ?? null,
-          }
-        : {}),
-      ...(w.asset.draw === "loading"
-        ? {
-            hex: side(facts.player).hex,
-            // After the save, the last percent before it, which the ERROR
-            // drains; `error.t` is the seconds since the save showed.
-            percent: loadingPercent(
-              RACE_DISTANCES[Math.min(b, facts.rise - 1)][facts.player],
-            ),
-            error:
-              b >= facts.rise
-                ? { t: elapsed - w.errorAt, text: LOADING_ERROR_LINE }
-                : null,
           }
         : {}),
       ...(w.asset.draw === "sequence"
@@ -6400,8 +6334,8 @@ const renderStyle = async (styleName) => {
   };
   /**
    * One frame of `w` for each different thing it shows, without its time,
-   * fade and place (Video Reviewer 1, review 29: the loading bar shows two
-   * texts in one window, so one frame is not enough).
+   * fade and place (Video Reviewer 1, review 29: a window can show
+   * more than one thing, so one frame is not enough).
    */
   const distinctFrames = (w) => {
     const shown = new Map();
@@ -6411,7 +6345,6 @@ const renderStyle = async (styleName) => {
         t: 0,
         alpha: 0,
         place: 0,
-        error: Boolean(f.o.error),
         // A clip's frames hold no text: one is enough.
         src: 0,
       });
@@ -6520,16 +6453,7 @@ const renderStyle = async (styleName) => {
         w.asset.form === "bar" && winnerId !== null
           ? Math.max(TEXT_TIMING.overlayPop, endingTimings[style.ending].flash)
           : TEXT_TIMING.overlayPop;
-      /*
-        The loading bar's words are read before the save turns it to ERROR
-        (its ERROR has LOADING_ERROR_SECONDS of its own): v-2026-11-01-3
-        ply 25 showed "CAPTURE LOADING 98%" fully 1.2 s, and its whole
-        window, ERROR included, passed (render vet, 2026-11-01).
-      */
-      const fullFor =
-        w.asset.draw === "loading" && w.errorAt !== undefined
-          ? w.errorAt - w.start - comesIn
-          : showsFor - comesIn - TEXT_TIMING.overlayFade;
+      const fullFor = showsFor - comesIn - TEXT_TIMING.overlayFade;
       if (fullFor + 0.5 / FPS < read) {
         fault(
           "reading-time",
@@ -7275,9 +7199,8 @@ const renderStyle = async (styleName) => {
   };
   /**
    * A picture that opened on a threat's move is about that danger, so it
-   * ends before the save lands (SCRIPT.md); its fade may run into it. The
-   * loading bar has no `seconds`: it stays for its ERROR (vet of
-   * v-2026-11-05-5; board task b380724b).
+   * ends before the save lands (SCRIPT.md); its fade may run into it (board
+   * task b380724b).
    */
   const dangerOverSave = (plyIndex) => {
     const live = liveOverlay();
@@ -9577,7 +9500,7 @@ const renderStyle = async (styleName) => {
         overlayReadsCounter: [
           liveOverlay()?.asset.draw,
           ...plyOverlays(plyIndex).map((e) => OVERLAYS[e.asset].draw),
-        ].some((draw) => draw === "loading" || draw === "compare"),
+        ].includes("compare"),
       })
     ) {
       racePending = ply;

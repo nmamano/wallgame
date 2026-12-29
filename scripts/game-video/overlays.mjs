@@ -6,8 +6,8 @@
  *
  *   clip   a small thing in a free corner of the board: a cut-out (a
  *          reactor, the compare numbers) or a toast.
- *   panel  a band across the board, as tall as its content (the loading
- *          bar), at the top, the bottom, or any height between.
+ *   panel  a band across the board, as tall as its content (a card's
+ *          band), at the top, the bottom, or any height between.
  *   cover  a clip over the whole board, scaled to fill it (object-fit:
  *          cover): speed lines, confetti, a stage curtain (Nil's meme pack,
  *          Wall Game PM, 2026-10-31). Its box is every pawn's, so what it
@@ -54,9 +54,6 @@
  *   draw     how the stage draws it:
  *            toast    a game-chat toast: the EDL's `text`, with {red} and
  *                     {blue} put in as the seats' names (dailySeatNames);
- *            loading  "CAPTURE LOADING" and a bar at 96..99% as the closest
- *                     hunter's steps fall; ERROR when they rise (the save).
- *                     It lasts until that rise, so the EDL sets no seconds;
  *            compare  a side's steps before the move and after it, as a
  *                     cut-out: "2 -> 12" big and outlined, one small "steps
  *                     to catch" line under it, no box (Nil, 2026-10-28: a
@@ -137,7 +134,7 @@
  *            sample with as many words ("2 12 STEPS TO CATCH"), for the
  *            reading time (readingSeconds).
  *   seconds  how long it shows where the EDL sets none (null: the asset
- *            decides, as the loading bar does). The EDL's default is this
+ *            decides, as the ending's bar does). The EDL's default is this
  *            or the text's reading time, whichever is longer.
  *   size     a clip's box, or a panel's band, as fractions of the board's
  *            width and height.
@@ -341,7 +338,6 @@ const SCREAM_OUTLINE = [
  *   form: "clip" | "panel" | "bar" | "cover",
  *   draw:
  *     | "toast"
- *     | "loading"
  *     | "compare"
  *     | "reactor"
  *     | "whitebar"
@@ -375,6 +371,17 @@ const SCREAM_OUTLINE = [
  *   rating: string | null,
  * }} OverlayAsset
  */
+/**
+ * The overlays Nil retired: no list may show one, whatever its moment
+ * (edl.mjs validateEdl). Each with the reason, for the message. The videos
+ * posted with one keep it: a posted video is not rendered again.
+ * @type {Record<string, string>}
+ */
+export const RETIRED_OVERLAYS = {
+  "capture-loading":
+    'retired by Nil (2026-12-28, C118: "i dont like the error capture failed meme")',
+};
+
 /** @type {Record<string, OverlayAsset>} */
 export const OVERLAYS = {
   "chat-toast": {
@@ -383,18 +390,6 @@ export const OVERLAYS = {
     text: "required",
     seconds: 1.8,
     size: { w: 0.78, h: 0.15 },
-    source: "drawn by us (stage.html)",
-    claim: "None",
-    likeness: "None",
-    rating: null,
-  },
-  "capture-loading": {
-    form: "panel",
-    draw: "loading",
-    text: "none",
-    shows: "CAPTURE LOADING 99%",
-    seconds: null,
-    size: { w: 0.95, h: 0.21 },
     source: "drawn by us (stage.html)",
     claim: "None",
     likeness: "None",
@@ -2187,12 +2182,3 @@ export const placeAround = (
     onWall: false,
   };
 };
-
-/**
- * The loading bar's percent for a hunter `steps` from its target: 99% one
- * step away, one less per step further, never under 96% (the model video's
- * "96%... 98%... 99%").
- * @param {number} steps
- */
-export const loadingPercent = (steps) =>
-  Math.max(96, Math.min(99, 100 - Math.max(1, steps)));

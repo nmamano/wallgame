@@ -376,8 +376,7 @@
  *             ply with a trap: after the trap's word; on a ply with a
  *             death card: after the ply's marks) and shows for
  *             `seconds` (default the asset's, or its words' reading time
- *             if longer; the capture loading bar lasts until the save and
- *             takes none). An overlay with words shows at least their
+ *             if longer). An overlay with words shows at least their
  *             reading time, READ_BASE_SECONDS + READ_WORD_SECONDS a word
  *             (overlays.mjs readingSeconds): a shorter `seconds` is
  *             refused, and the renderer stops if the ending, a
@@ -429,6 +428,7 @@ import { MEME_SOUNDS, memeFamily } from "./meme-sounds.mjs";
 import { MUSIC_TRACKS } from "./music-tracks.mjs";
 import {
   OVERLAYS,
+  RETIRED_OVERLAYS,
   OVERLAY_FORMS,
   OVERLAY_NAME_TOKENS,
   OVERLAY_TEXT_CHARS,
@@ -1531,6 +1531,11 @@ export const validateEdl = (raw) => {
 
   /** An overlay event's asset, form, text and seconds (overlays.mjs). */
   const checkOverlay = (ev, out, where) => {
+    if (Object.hasOwn(RETIRED_OVERLAYS, ev.asset)) {
+      return fail(
+        `${where}: ${ev.asset} is ${RETIRED_OVERLAYS[ev.asset]}; name another picture`,
+      );
+    }
     if (!Object.hasOwn(OVERLAYS, ev.asset)) {
       return fail(
         `${where}: asset must be one of ${Object.keys(OVERLAYS).join(", ")}, got ${JSON.stringify(ev.asset)}`,
@@ -2090,12 +2095,9 @@ export const validateEdl = (raw) => {
         `events[${i}]: the fastForward range ${r.fromPly}-${r.toPly} has an overlay already; it shows one`,
       );
     }
-    if (
-      (events[i].seconds ?? undefined) !== undefined ||
-      OVERLAYS[e.asset]?.seconds === null
-    ) {
+    if ((events[i].seconds ?? undefined) !== undefined) {
       fail(
-        `events[${i}]: a fast-forward's overlay lasts the range, so it takes no seconds, and ${e.asset} cannot`,
+        `events[${i}]: a fast-forward's overlay lasts the range, so it takes no seconds`,
       );
     }
     const onScreen = (r.toPly - r.fromPly + 1) * r.secondsPerMove;

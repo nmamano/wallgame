@@ -1071,34 +1071,6 @@
         height: 100%;
         overflow: visible;
       }
-      #overlay.loading {
-        flex-direction: column;
-        justify-content: center;
-        gap: 0.5em;
-        padding: 0 7%;
-        border-radius: 0.5em;
-        background: rgba(10, 12, 20, 0.95);
-        border: 3px solid #e2e8f0;
-        color: #f8fafc;
-        /* One line, also for the longer ERROR line: on two, the bar stood on
-           the panel's border (vet of v-2026-12-27-1, 2026-12-28). */
-        font-size: calc(var(--board) * 0.058);
-        white-space: nowrap;
-        font-weight: 900;
-        letter-spacing: 0.06em;
-      }
-      #overlay.loading .bar {
-        height: 1.2em;
-        border: 3px solid #f8fafc;
-        padding: 3px;
-      }
-      #overlay.loading .fill {
-        height: 100%;
-      }
-      #overlay.loading.error {
-        color: #ef4444;
-        border-color: #ef4444;
-      }
       /* The compare cut-out: "2 -> 12" big in the side's colour, outlined,
          and one small line under it, no box (Nil, 2026-10-28: a cut-out
          is "better than the cards because it's like a cutout, not a huge
@@ -2935,7 +2907,6 @@
        * while it shows) or the left margin's. An overlay with a tint greys
        * the board under it (the camera, so the capture picture too).
        */
-      const ERROR_HIT_SECONDS = 0.3;
       const OVERLAY_FIT_FLOOR = 0.6;
       /*
         The left margin (overlays.mjs OffPlace): from MARGIN_EDGE px off the
@@ -3492,19 +3463,7 @@
           tail.style.opacity = pop * o.alpha;
           show(tail, true);
         }
-        // The save hits the loading bar: over ERROR_HIT_SECONDS the panel
-        // shakes side to side, dying out, and the bar drains (Wall Game
-        // Director, 2026-10-28: the save lands on screen, not only in text).
-        const hit = o.error ? span(o.error.t, 0, ERROR_HIT_SECONDS) : 0;
-        const shake = o.error
-          ? 3 * (1 - hit) * Math.sin(o.error.t * Math.PI * 2 * 14)
-          : 0;
-        el.style.transform =
-          "translateX(" +
-          shake +
-          "%) scale(" +
-          (cover ? 1 : 0.85 + 0.15 * pop) +
-          ")";
+        el.style.transform = "scale(" + (cover ? 1 : 0.85 + 0.15 * pop) + ")";
         el.style.fontSize = "";
         // A clip at its small size (overlays.mjs `small`) or in the margin
         // draws its content scaled with its box, before the fit measures it.
@@ -3749,18 +3708,6 @@
             (emo ? '<div class="emo">' + emo + "</div>" : "") +
             "</div>" +
             (o.text ? '<div class="label">' + esc(o.text) + "</div>" : "");
-        } else if (o.draw === "loading") {
-          el.className = "loading" + (o.error ? " error" : "");
-          el.innerHTML =
-            "<div>" +
-            (o.error
-              ? esc(o.error.text)
-              : "CAPTURE LOADING " + o.percent + "%") +
-            '</div><div class="bar"><div class="fill" style="width:' +
-            o.percent * (1 - easeOut3(hit)) +
-            "%;background:" +
-            (o.error ? "#ef4444" : esc(o.hex)) +
-            '"></div></div>';
         } else if (o.draw === "compare") {
           const n = (v) =>
             '<span style="color:' + esc(o.hex) + '">' + esc(v) + "</span>";

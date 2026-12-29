@@ -14,7 +14,6 @@ import {
   riskLevel,
   takesSeat,
   coveredBy,
-  loadingPercent,
   overlayPlaces,
   placeName,
   placeOverlay,
@@ -128,7 +127,7 @@ describe("overlays", () => {
   });
 
   test("a panel is a band: top, bottom, then every height; none free, null", () => {
-    const panel = OVERLAYS["capture-loading"];
+    const panel = { form: "panel" as const, size: { w: 0.95, h: 0.21 } };
     expect(place(panel, [])?.where).toBe("top");
     expect(place(panel, [cell(0.4, 0.1)])?.where).toBe("bottom");
     // Pawns near both edges: the band between them (Nil, 2026-10-28: an
@@ -302,7 +301,6 @@ describe("overlays", () => {
     expect(readingSeconds(toast, undefined)).toBe(0);
     // The words the stage draws count too.
     expect(readingSeconds(OVERLAYS["path-compare"], undefined)).toBe(2.7);
-    expect(readingSeconds(OVERLAYS["capture-loading"], undefined)).toBe(2.1);
   });
 
   test("coveredBy gives the boxes a place overlaps", () => {
@@ -355,12 +353,6 @@ describe("overlays", () => {
     expect(
       boxOnScreen(cell(0.875, 0.875), { scale: 2, x: 0, y: 0 }),
     ).toBeNull();
-  });
-
-  test("the loading bar runs 96..99% as the hunter closes in", () => {
-    expect([6, 4, 3, 2, 1, 0].map(loadingPercent)).toEqual([
-      96, 96, 97, 98, 99, 99,
-    ]);
   });
 });
 
