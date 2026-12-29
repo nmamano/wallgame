@@ -282,7 +282,8 @@ describe("the glide and the arrow", () => {
     ];
     expect(comesFrom([left, middle])).toBe("left");
     expect(comesFrom([middle, left])).toBe("right");
-    expect(comesFrom([left, middle, { x: 0.2, y: 0.7 }])).toBe(null);
+    expect(comesFrom([left, middle, { x: 0.2, y: 0.7 }])).toBe("above");
+    expect(comesFrom([left, middle, { x: 0.2, y: 0.3 }])).toBe("below");
     expect(comesFrom([{ x: 0, y: 0.3 }, left, middle])).toBe("left");
   });
 

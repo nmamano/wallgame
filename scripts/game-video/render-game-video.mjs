@@ -104,7 +104,9 @@ import {
   CAPTURE_POUNCE,
   CAPTURE_POUNCE_ARROW,
   CAPTURE_POUNCE_SECONDS,
+  catcherOnArrow,
   catcherSides,
+  layoutOn,
 } from "./capture-look.mjs";
 import { homedir } from "node:os";
 import {
@@ -293,7 +295,6 @@ import {
   catchLast,
   outsideFirst,
   cleanPlan,
-  comesFrom,
   everyCell,
   glideSpot,
   grownWall,
@@ -3969,7 +3970,7 @@ const CAPTURE_PLACE = (() => {
   const [catcher, caught] =
     CATCH.moved === CATCH.hunter ? [moved, waiting] : [waiting, moved];
   const s = GRID.cellX;
-  const cellBox = { x: at.x - s / 2, y: at.y - s / 2, w: s, h: s };
+  const cellBox = { x: at.x - s / 2, y: at.y - s / 2, size: s };
   // The side the last move came from, the catcher's or the caught's.
   const from =
     moved.x < at.x - GRID.pitchX * 0.3
@@ -3977,19 +3978,6 @@ const CAPTURE_PLACE = (() => {
       : moved.x > at.x + GRID.pitchX * 0.3
         ? "right"
         : null;
-  // A layout in the board image, mirrored on x for a catcher on the left.
-  const layoutOn = (layout, mirrored) =>
-    Object.fromEntries(
-      Object.entries(layout).map(([k, b]) => [
-        k,
-        {
-          x: cellBox.x + (mirrored ? 1 - b.x - b.w : b.x) * s,
-          y: cellBox.y + b.y * s,
-          w: b.w * s,
-          h: b.h * s,
-        },
-      ]),
-    );
   // What a layout would cover outside the capture cell, by name: the
   // walls of the last board, the other pawns as the page drew them, and
   // the board's edge.
@@ -4027,7 +4015,7 @@ const CAPTURE_PLACE = (() => {
   const sides = catcherSides({ from, walkIn: CATCH.moved !== CATCH.hunter });
   const tried = sides.map((side) => ({
     side,
-    why: refusal(layoutOn(CAPTURE_POUNCE, side === "left")),
+    why: refusal(layoutOn(CAPTURE_POUNCE, side, cellBox)),
   }));
   const pounce = tried.find((t) => t.why === null);
   const side = pounce ? pounce.side : sides[0];
@@ -4041,7 +4029,7 @@ const CAPTURE_PLACE = (() => {
     s,
     catcher,
     caught,
-    boxes: layoutOn(pounce ? CAPTURE_POUNCE : CAPTURE_INSIDE, side === "left"),
+    boxes: layoutOn(pounce ? CAPTURE_POUNCE : CAPTURE_INSIDE, side, cellBox),
     side: pounce ? side : null,
   };
 })();
@@ -4052,7 +4040,7 @@ const stepArrow = (s, way = null) => {
   // The catch's picture stands where the arrow would end.
   const tight =
     Boolean(s.waiting && CAPTURE_PLACE?.side) &&
-    CAPTURE_PLACE.side === comesFrom(s.points);
+    catcherOnArrow(CAPTURE_PLACE.side, s.points);
   const oneCell = s.points.length === 2;
   return arrowSvg({
     points:

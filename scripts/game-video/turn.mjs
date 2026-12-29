@@ -295,14 +295,14 @@ export const arrowSvg = ({
 };
 
 /**
- * The side that a step's last leg comes from, or null when it is from above or
- * below.
+ * The side that a step's last leg comes from.
  * @param {Point[]} points
- * @returns {"left" | "right" | null}
+ * @returns {"left" | "right" | "above" | "below"}
  */
 export const comesFrom = (points) => {
   const [from, to] = points.slice(-2);
-  if (Math.abs(to.x - from.x) <= Math.abs(to.y - from.y)) return null;
+  if (Math.abs(to.x - from.x) <= Math.abs(to.y - from.y))
+    return from.y < to.y ? "above" : "below";
   return from.x < to.x ? "left" : "right";
 };
 
