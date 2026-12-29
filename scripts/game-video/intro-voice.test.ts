@@ -105,6 +105,29 @@ describe("sideWords", () => {
     expect(words?.second).toBeGreaterThan(1);
     expect(words?.second).toBeLessThan(1.3);
   });
+  test("a side's words can start before its name, and never end before they start", () => {
+    // The sentence's end is the longest pause, and near the comma's place
+    // there is none (a take of the marlowe voice, VR1 255 N1).
+    const words = sideWords(
+      "red is bro, blue is the bot. catch the other mouse to win.",
+      NAMES,
+      speech(4.4, [
+        [0.88, 1.08],
+        [2.08, 2.8],
+      ]),
+    );
+    close(words, { firstEnd: 0.88, second: 1.08, secondEnd: 2.08 });
+  });
+  test("no pause but the sentence's end: still in order", () => {
+    const words = sideWords(
+      "red is bro, blue is the bot. catch the other mouse to win.",
+      NAMES,
+      speech(4.4, [[2.08, 2.8]]),
+    );
+    expect(words?.guessed).toBe(true);
+    expect(words?.second).toBeLessThan(2.08);
+    expect(words?.firstEnd).toBeLessThanOrEqual(words?.second ?? 0);
+  });
   test("null when the line has no part for each side", () => {
     for (const text of [
       "each cat hunts the other mouse.",

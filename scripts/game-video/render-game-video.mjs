@@ -5390,13 +5390,16 @@ const renderStyle = async (styleName) => {
     const order = introOrder(...INTRO_WALKS.map((w) => w.player), dailyName);
     const walks = order.map(walkOf);
     const names = order.map(dailyName);
-    const lines = NARRATION.filter((line) => line.ply === "vs");
-    for (const line of lines) {
-      if (firstNamed(line.text, names) !== 1) continue;
+    const lines = NARRATION.filter((line) => line.ply === "vs").sort(
+      (a, b) => (a.offset ?? 0) - (b.offset ?? 0),
+    );
+    // Only the first line that names a side: a later one may name either.
+    const naming = lines.find((line) => firstNamed(line.text, names) !== null);
+    if (naming && firstNamed(naming.text, names) === 1) {
       fault(
         "intro-order",
         null,
-        `the "vs" line "${line.text}" names ${names[1]} first, but the opening draws ${names[0]}'s path first: name ${names[0]} first`,
+        `the "vs" line "${naming.text}" names ${names[1]} first, but the opening draws ${names[0]}'s path first: name ${names[0]} first`,
       );
     }
     const timed = (plan) => walks.map((w, k) => ({ ...w, ...plan[k] }));

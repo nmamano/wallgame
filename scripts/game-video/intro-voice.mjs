@@ -50,9 +50,14 @@ const parts = (text, names) => {
   const sentence = text.match(/^[^.!?]*/)[0];
   const [a, b] = names.map((n) => mention(sentence, n, "(?!'s)"));
   if (a < 0 || b <= a) return null;
+  // The words of the second side can start before its name ("red is bro,
+  // blue is the bot"): they start after the comma between the two.
+  const comma = sentence.lastIndexOf(",", b);
+  const second =
+    comma > a ? comma + 1 + sentence.slice(comma + 1).search(/\S/) : b;
   return {
-    firstEnd: sentence.slice(0, b).trimEnd().length,
-    second: b,
+    firstEnd: sentence.slice(0, second).trimEnd().length,
+    second,
     secondEnd: sentence.length,
   };
 };
@@ -82,6 +87,7 @@ const pauseNear = (pauses, at) => {
  * @param {string} text
  * @param {string[]} names the sides in the order of their walks
  * @param {Buffer} wav
+ * @returns {{ firstEnd: number, second: number, secondEnd: number, guessed: boolean } | null}
  */
 export const sideWords = (text, names, wav) => {
   const p = parts(text, names);
@@ -97,7 +103,12 @@ export const sideWords = (text, names, wav) => {
   // The comma, from the end of the sentence: the letters of one sentence
   // give its time closer than those of the whole line.
   const inSentence = (letter) => (letter / p.secondEnd) * secondEnd;
-  const comma = pauseNear(pauses, inSentence(p.firstEnd));
+  // Inside the sentence only, so the second side's words never end before
+  // they start.
+  const comma = pauseNear(
+    pauses.filter((q) => q.end < secondEnd),
+    inSentence(p.firstEnd),
+  );
   return {
     firstEnd: comma?.start ?? inSentence(p.firstEnd),
     second: comma?.end ?? inSentence(p.second),
