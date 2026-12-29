@@ -5,9 +5,10 @@
  *
  * THE TILES. storyboard.ts --tiles shoots each position of the game alone:
  * tile-ply-<N>.png is the position after ply N (tile-start.png before any
- * move), with that ply's walls and pawn move in yellow and the race counter
- * ("steps red N · blue M") under the board. A move at ply k is shown by
- * the tile before it (tile-ply-<k-1>, or tile-start) and tile-ply-<k>.
+ * move), with a yellow outline round that ply's walls, a yellow dashed line
+ * for its pawn move, and the race counter ("steps red N · blue M") under the
+ * board. A move at ply k is shown by the tile before it (tile-ply-<k-1>, or
+ * tile-start) and tile-ply-<k>.
  *
  * THE MODEL. One headless `claude -p` call per game, Opus 5.5, with
  * --strict-mcp-config and --setting-sources project, and only the Read tool,
@@ -226,10 +227,10 @@ const tileBefore = (ply: number) =>
 const prompt = (s: GameSemantics, plies: number[]): string =>
   `You check whether a viewer of a short Wall Game video can SEE what a move means.
 Wall Game: each player has a cat and a mouse; a cat wins by reaching the other player's mouse. Walls make paths longer.
-The players are Red and Blue: each one's pawns, and the walls of its earlier moves, have its colour. The images are board tiles in this folder. tile-ply-N.png is the position after ply N; tile-start.png is the start. In a tile, the walls and the pawn move of that ply are drawn in YELLOW, whoever made them: a new wall of Red is yellow in its after tile, not red, and a new wall of Blue is yellow, not blue. And the line under the board reads "steps red N · blue M": each side's cat's shortest walk to its target.
+The players are Red and Blue: each one's pawns and walls have its colour. A brown wall was there from the start of the game. The images are board tiles in this folder. tile-ply-N.png is the position after ply N; tile-start.png is the start. In a tile, the walls of that ply have a yellow outline around their player's colour, and a yellow dashed line shows its pawn move. The line under the board reads "steps red N · blue M": each side's cat's shortest walk to its target.
 
 For each move below, Read its two tiles (before and after). Then answer:
-- seen: true when a viewer who looks at the two tiles for two seconds can see "what a viewer should see": the new walls (yellow in the after tile) where the claim says they matter, the pawns where it says, the change in the step counter. false when there is nothing to see but the engine's verdict, when it takes careful counting to believe, or when the picture shows something else.
+- seen: true when a viewer who looks at the two tiles for two seconds can see "what a viewer should see": the new walls (yellow outline in the after tile) where the claim says they matter, the pawns where it says, the change in the step counter. false when there is nothing to see but the engine's verdict, when it takes careful counting to believe, or when the picture shows something else.
 - reason: at most 20 words, what is or is not visible.
 Do not judge whether the move is good; judge only what the pictures show.
 

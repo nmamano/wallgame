@@ -1216,10 +1216,10 @@ describe("the players are Red and Blue (cycle 20, 2026-12-28)", () => {
       );
   });
 
-  test("the image check says that this ply's walls are yellow (VR1 H2)", () => {
+  test("the image check says how a tile shows this ply's walls (VR1 H2; storyboard.ts: the player's colour in a yellow outline)", () => {
     const { vision } = textsOf("g0lamky7");
     expect(vision).toContain(
-      "a new wall of Red is yellow in its after tile, not red",
+      "the walls of that ply have a yellow outline around their player's colour",
     );
     expect(vision).toContain('reads "steps red N · blue M"');
   });
@@ -2773,10 +2773,13 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
 describe("C114 lab-2026-12-25-10: the approved story's beats (Nil, 2026-12-26: 'a master piece')", () => {
   const l = fixtureLabels("lab-2026-12-25-10");
 
-  test("31: a cat 1 step from the prey is a threat; 32: one wall and one step save and threaten; 34: the capture", () => {
+  test("31: the bot's turn, with a threat in it; 32: one wall and one step punish, save and threaten; 34: the capture", () => {
+    // The bot's own mistake: bro's chance goes from 4% to 95%.
+    expect(l.plies[31].label).toBe("turn");
     expect(l.plies[31].tags).toContain("threat");
     expect(l.plies[31].race.after.walks[2]).toBe(1);
-    for (const tag of ["save", "threat", "strong-threat"] as const)
+    expect(l.plies[32].label).toBe("punish");
+    for (const tag of ["save", "threat", "strong-threat", "race-save"] as const)
       expect(l.plies[32].tags).toContain(tag);
     expect(l.plies[32].race.after.walks).toEqual({ 1: 2, 2: 3 });
     expect(l.plies[34].label).toBe("capture");
