@@ -285,11 +285,17 @@ export function ActionsPanel({ live, endgame }: ActionsPanelProps) {
         <div className="h-[64px] lg:h-[84px] rounded-lg border border-dashed border-border/60 p-2 lg:p-2.5 overflow-hidden flex flex-col justify-center">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] lg:text-xs text-muted-foreground truncate">
-                {isReadOnlyView
-                  ? spectatorStatusText
-                  : rematchStatusText || "Match concluded"}
-              </span>
+              {rematchState.refusal ? (
+                <span className="text-[10px] lg:text-xs leading-tight lg:leading-tight text-red-500">
+                  {rematchState.refusal}
+                </span>
+              ) : (
+                <span className="text-[10px] lg:text-xs text-muted-foreground truncate">
+                  {isReadOnlyView
+                    ? spectatorStatusText
+                    : rematchStatusText || "Match concluded"}
+                </span>
+              )}
               <Button
                 size="sm"
                 variant="ghost"

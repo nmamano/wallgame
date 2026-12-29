@@ -179,7 +179,7 @@ export function useOnlineGameSession({
         if (response.kind === "not-found") {
           setIsMultiplayerMatch(false);
           setMatchShareUrl(undefined);
-          setMatchError("Game not found.");
+          setMatchError(null);
           if (gameHandshake) {
             updateGameHandshake(null);
           }
