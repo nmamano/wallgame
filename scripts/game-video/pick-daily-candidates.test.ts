@@ -90,10 +90,10 @@ describe("--lab: lab games of our bots as candidates (Wall Game PM, 2026-12-06)"
 
   test("the report builder takes a lab folder: same entry, source lab, no game page", () => {
     const dir = TEST_TMP.dir("lab-");
-    writeFileSync(
-      join(dir, "lab-2026-12-06-1.json"),
-      JSON.stringify(labFile()),
-    );
+    // One name on both seats, as in most lab games.
+    const twins = labFile();
+    twins.matchStatus.players[0].displayName = "Normal Bot";
+    writeFileSync(join(dir, "lab-2026-12-06-1.json"), JSON.stringify(twins));
     const out = join(TEST_TMP.dir("out-"), "lab-2026-12-06.json");
     const run = Bun.spawnSync({
       cmd: [
@@ -113,7 +113,14 @@ describe("--lab: lab games of our bots as candidates (Wall Game PM, 2026-12-06)"
     expect(run.stdout.toString()).not.toContain("wallgame.io/game/lab-");
     const report = JSON.parse(readFileSync(out, "utf8")) as {
       source: unknown;
-      ranked: { gameId: string; source: string; moves: string[] }[];
+      ranked: {
+        gameId: string;
+        source: string;
+        moves: string[];
+        picks: { mover: number; description: string }[];
+        beats: { description: string }[];
+        escapes: { description: string }[];
+      }[];
     };
     expect(report.source).toEqual({ kind: "lab", dir });
     expect(report.ranked).toHaveLength(1);
@@ -121,6 +128,15 @@ describe("--lab: lab games of our bots as candidates (Wall Game PM, 2026-12-06)"
       gameId: "lab-2026-12-06-1",
       source: "lab",
     });
+    // The sentences tell the sides apart: player 1 of two bots is red.
+    const [{ picks, beats, escapes }] = report.ranked;
+    expect(picks.length).toBeGreaterThan(0);
+    for (const { mover, description } of picks) {
+      expect(description).toStartWith(mover === 1 ? "Red's " : "Blue's ");
+    }
+    for (const { description } of [...picks, ...beats, ...escapes]) {
+      expect(description).not.toContain("Bot");
+    }
     expect(report.ranked[0].moves).toEqual(
       labFile().state.history.map((h) => h.notation),
     );

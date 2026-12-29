@@ -382,6 +382,7 @@ import { fileURLToPath } from "node:url";
 import {
   CAPTION_STYLE_VERSION,
   candidateFromReport,
+  broLine,
   resultLine,
 } from "./candidate.mjs";
 import { validateEdl } from "../edl.mjs";
@@ -834,7 +835,8 @@ const itemLines = (k, progress = null) => {
     ),
     ...(g
       ? [
-          `game ${g.gameId}: ${g.seats.map((x) => x.name).join(" vs ")}, ${g.movesCount} plies`,
+          `game ${g.gameId}: ${seatsLine(g)}, ${g.movesCount} plies`,
+          ...broLine(g, k.edl?.doc),
           resultLine(g),
           ...g.facts,
         ]
@@ -1880,6 +1882,10 @@ const commands = {
         `- LIST: ${edl ?? (isSpecial(c) ? `none: a special item, a video made outside the renderer, of the posted ${c.source.specialFrom}` : "none yet (the script comes first)")}`,
         `- RULES: ${rules()}`,
         `- PLAYERS: ${seatsLine(c.candidate)}`,
+        ...broLine(
+          c.candidate,
+          edl && JSON.parse(readFileSync(edl, "utf8")),
+        ).map((l) => `  ${l}`),
         "- FACTS (plies 0-based in the director lines):",
         ...c.candidate.facts.map((f) => `  - ${f}`),
         ...directorLines(c.candidate).map((l) => `  - ${l}`),
@@ -2029,6 +2035,7 @@ const commands = {
         `- RULES: ${rules()}`,
         `- SILENCE (the render's measure of the final track): ${c.render.quality?.silence?.note ?? "not measured (a render before the measure)"}`,
         `- PLAYERS: ${seatsLine(c.candidate)}`,
+        ...broLine(c.candidate, c.edl.doc).map((l) => `  ${l}`),
         "- THE GAME (the winner and how):",
         ...c.candidate.facts.map((f) => `  - ${f}`),
         revises.length

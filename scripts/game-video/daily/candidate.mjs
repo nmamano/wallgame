@@ -19,7 +19,13 @@
  * letters, digits, spaces and . ' - _ , so a change upstream cannot put a link
  * or a mention in a post.
  */
-import { ENDINGS, fastForwardTag, SKIN_PIECES, SKIN_SEATS } from "../edl.mjs";
+import {
+  dailySideNames,
+  ENDINGS,
+  fastForwardTag,
+  SKIN_PIECES,
+  SKIN_SEATS,
+} from "../edl.mjs";
 import { siteMoveNumber } from "../site-move.mjs";
 
 /**
@@ -332,14 +338,41 @@ const checkResult = (gameId, result) => {
 };
 
 /**
+ * What the facts call each player, by player order (dailySideNames).
+ * @param {{ seats: { playerOrder: number, kind: string }[] }} candidate
+ */
+export const sideNames = (candidate) => {
+  const isBot = (player) =>
+    candidate.seats.find((s) => s.playerOrder === player)?.kind ===
+    "official bot";
+  return dailySideNames({ 1: isBot(1), 2: isBot(2) });
+};
+
+/**
+ * Who bro is, for a list that names his seat (a game of two bots): the
+ * facts say Red and Blue, and the video says BRO and BOT (C116).
+ * @param {{ seats: { playerOrder: number, kind: string }[] }} candidate
+ * @param {{ bro?: number | null } | null | undefined} edl
+ * @returns {string[]} one line, or none
+ */
+export const broLine = (candidate, edl) => {
+  if (!edl?.bro) return [];
+  const names = sideNames(candidate);
+  const is = (player) =>
+    `${names[player].toLowerCase()} = ${player === edl.bro ? "BRO" : "BOT"}`;
+  const red = names[1] === "Red" ? 1 : 2;
+  return [`In the video: ${is(red)}, ${is(3 - red)}`];
+};
+
+/**
  * The game's stored result in one line, for crew.mjs status.
- * @param {{ seats: { playerOrder: number, name: string }[], result?: { winner: number, reason: string } | null }} candidate
+ * @param {{ seats: { playerOrder: number, name: string, kind: string }[], result?: { winner: number, reason: string } | null }} candidate
  */
 export const resultLine = (candidate) => {
   const r = candidate.result;
   if (!r) return "result: not stored (picked from a report before 2026-10-31)";
   const name = candidate.seats.find((s) => s.playerOrder === r.winner)?.name;
-  return `result (stored): ${name} (player ${r.winner}) wins by ${r.reason}`;
+  return `result (stored): ${sideNames(candidate)[r.winner]} (${name}, player ${r.winner}) wins by ${r.reason}`;
 };
 
 export const candidateFromReport = (report, rank = 1) => {
@@ -461,17 +494,16 @@ export const candidateFromReport = (report, rank = 1) => {
   // The race's end is not the result: under the one-move rule a capture
   // could end in a draw (FkQKb63y, 2026-10-31). The stored winner first.
   const winner = base.result?.winner ?? raceWinner(base.distances);
-  const name = (player) =>
-    base.seats.find((s) => s.playerOrder === player)?.name;
+  const names = sideNames(base);
   // A close call's sentence says "the mouse is safe"; the game can still be
   // lost a few moves later, and the story must follow the end. Moves count
   // as wallgame.io's move list does (site-move.mjs).
   const lastMove = siteMoveNumber(base.movesCount - 1);
   const outcome = (b, ply, what) =>
     winner === b.hunter.player
-      ? ` ${name(winner)} still wins at move ${lastMove}, ${lastMove - siteMoveNumber(ply)} moves after the ${what}.`
+      ? ` ${names[winner]} still wins at move ${lastMove}, ${lastMove - siteMoveNumber(ply)} moves after the ${what}.`
       : winner === b.prey.player
-        ? ` ${name(winner)} wins at move ${lastMove}.`
+        ? ` ${names[winner]} wins at move ${lastMove}.`
         : "";
   return {
     ...base,

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   checkEdlAgainstGame,
   dailySeatColors,
+  dailySideNames,
   dailySeatNames,
   DEFAULT_FREEZE_HOLD_SECONDS,
   DEFAULT_PATH_HOLD_SECONDS,
@@ -1295,6 +1296,14 @@ describe("dailySeatColors", () => {
     expect(dailySeatColors({ 1: true, 2: true })).toEqual({
       1: "red",
       2: "blue",
+    });
+    expect(dailySideNames({ 1: false, 2: true })).toEqual({
+      1: "Blue",
+      2: "Red",
+    });
+    expect(dailySideNames({ 1: true, 2: true })).toEqual({
+      1: "Red",
+      2: "Blue",
     });
   });
 });

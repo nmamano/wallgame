@@ -465,6 +465,19 @@ export const EDL_VERSION = 1;
  */
 export const dailySeatColors = (isBot) =>
   isBot[2] && !isBot[1] ? { 1: "blue", 2: "red" } : { 1: "red", 2: "blue" };
+/**
+ * What the facts of a game call its players: their colour in the video
+ * (dailySeatColors), never the seat's name, which can be the same on both
+ * sides ("Normal Bot's cat gets 1 square from Normal Bot's mouse"; Wall Game
+ * Director, 2026-12-28).
+ *
+ * @param {{ 1: boolean, 2: boolean }} isBot
+ * @returns {{ 1: "Red" | "Blue", 2: "Red" | "Blue" }}
+ */
+export const dailySideNames = (isBot) =>
+  dailySeatColors(isBot)[1] === "red"
+    ? { 1: "Red", 2: "Blue" }
+    : { 1: "Blue", 2: "Red" };
 export const ENDINGS = ["replay", "gg", "ko"];
 
 /** The most characters a call to action (`cta`) may have. */

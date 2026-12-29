@@ -80,7 +80,7 @@ import {
   type StoredGameSummary,
   type Swing,
 } from "./daily-candidates";
-import { dailySeatColors } from "./edl.mjs";
+import { dailySeatColors, dailySideNames } from "./edl.mjs";
 import { siteMove } from "./site-move.mjs";
 import {
   EngineLink,
@@ -454,10 +454,11 @@ const main = async () => {
           continue;
         }
         const { movers, distances } = replay;
-        const colors = dailySeatColors({
+        const isBot = {
           1: verdict.seatKinds[0] === "official bot",
           2: verdict.seatKinds[1] === "official bot",
-        });
+        };
+        const colors = dailySeatColors(isBot);
         const seats = [...game.seats]
           .sort((a, b) => a.playerOrder - b.playerOrder)
           .map((s, i) => ({
@@ -469,7 +470,7 @@ const main = async () => {
                 : s.displayName,
             rating: s.ratingAtStart,
           }));
-        const names = { 1: seats[0].name, 2: seats[1].name };
+        const names = dailySideNames(isBot);
         const minJump = minJumpFor(game.variant as Variant);
         const calls = closeCallsOf(replay, moves);
         const candidate: Candidate = {

@@ -55,6 +55,7 @@ import {
   edlSummary,
   saveFrameProblems,
   storyProblems,
+  broLine,
   broProblems,
   playerNames,
   CAPTION_STYLE_VERSION,
@@ -1927,7 +1928,7 @@ describe("Growth's copy block", () => {
       beats: DescribedCloseCall[];
     };
     expect(c.facts[0]).toBe(
-      `Move 5: ${CLOSE_CALL.description} Guest Tuatara wins at move 21.`,
+      `Move 5: ${CLOSE_CALL.description} Blue wins at move 21.`,
     );
     expect(c.facts[1]).toMatch(/^Move 12: /);
     expect(c.beats[0].danger.preyCell).toBe("g4");
@@ -1963,7 +1964,7 @@ describe("Growth's copy block", () => {
     };
     expect(c.facts[0]).toMatch(/^Move 5: /);
     expect(c.facts[1]).toBe(
-      `Move 8: ${ESCAPE.description} Guest Tuatara wins at move 21.`,
+      `Move 8: ${ESCAPE.description} Blue wins at move 21.`,
     );
     expect(c.facts[2]).toMatch(/^Move 12: /);
     expect(c.escapes[0]).toMatchObject({
@@ -1974,7 +1975,7 @@ describe("Growth's copy block", () => {
     });
     // The hunter still wins: the fact counts the moves after the escape.
     expect(candidateFromReport(report({ 1: 3, 2: 0 }), 1).facts[1]).toMatch(
-      /the cat must walk 4 \(move 8\)\. Ruby still wins at move 21, 13 moves after the escape\.$/,
+      /the cat must walk 4 \(move 8\)\. Red still wins at move 21, 13 moves after the escape\.$/,
     );
     // A report from before escapes has none.
     expect(candidateFromReport(REPORT, 1).escapes).toEqual([]);
@@ -2030,12 +2031,12 @@ describe("Growth's copy block", () => {
         },
       ],
     });
-    // Ruby (player 2) hunts; the guest's mouse is the prey.
+    // Ruby (player 2, red) hunts; the guest's mouse (blue) is the prey.
     expect(candidateFromReport(report({ 1: 3, 2: 0 }), 1).facts[0]).toMatch(
-      /the mouse is safe\. Ruby still wins at move 21, 16 moves after the save\.$/,
+      /the mouse is safe\. Red still wins at move 21, 16 moves after the save\.$/,
     );
     expect(candidateFromReport(report({ 1: 0, 2: 4 }), 1).facts[0]).toMatch(
-      /the mouse is safe\. Guest Tuatara wins at move 21\.$/,
+      /the mouse is safe\. Blue wins at move 21\.$/,
     );
     // A resign: no walk ends at 0, so nothing is said.
     expect(candidateFromReport(report({ 1: 3, 2: 4 }), 1).facts[0]).toMatch(
@@ -5892,7 +5893,7 @@ describe("the stored result: a game with no winner makes no video (FkQKb63y, 202
     );
     expect(won.result).toEqual({ winner: 2, reason: "capture" });
     expect(resultLine(won)).toBe(
-      "result (stored): Ruby (player 2) wins by capture",
+      "result (stored): Red (Ruby, player 2) wins by capture",
     );
     expect(resultLine(candidateFromReport(REPORT, 1))).toContain("not stored");
     expect(() =>
@@ -5910,7 +5911,7 @@ describe("the stored result: a game with no winner makes no video (FkQKb63y, 202
       ],
     };
     expect(candidateFromReport(report, 1).facts[0]).toMatch(
-      /Ruby still wins at move 21/,
+      / Red still wins at move 21/,
     );
   });
 
@@ -6106,6 +6107,21 @@ describe("a game of two bots is Bro against Bot (Nil, 2026-12-27, C116)", () => 
 
   test("a game with a human needs no bro", () => {
     expect(broProblems({}, candidateFromReport(REPORT, 1))).toEqual([]);
+    // The facts say Red and Blue: which of them the video calls bro.
+    const bots = {
+      seats: [1, 2].map((playerOrder) => ({
+        playerOrder,
+        kind: "official bot",
+      })),
+    };
+    expect(broLine(bots, { bro: 1 })).toEqual([
+      "In the video: red = BRO, blue = BOT",
+    ]);
+    expect(broLine(bots, { bro: 2 })).toEqual([
+      "In the video: red = BOT, blue = BRO",
+    ]);
+    expect(broLine(bots, {})).toEqual([]);
+    expect(broLine(bots, null)).toEqual([]);
   });
 });
 
