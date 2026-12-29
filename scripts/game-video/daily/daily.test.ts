@@ -6108,12 +6108,10 @@ describe("a game of two bots is Bro against Bot (Nil, 2026-12-27, C116)", () => 
   test("a game with a human needs no bro", () => {
     expect(broProblems({}, candidateFromReport(REPORT, 1))).toEqual([]);
     // The facts say Red and Blue: which of them the video calls bro.
-    const bots = {
-      seats: [1, 2].map((playerOrder) => ({
-        playerOrder,
-        kind: "official bot",
-      })),
-    };
+    const seats = (...kinds: string[]) => ({
+      seats: kinds.map((kind, i) => ({ playerOrder: i + 1, kind })),
+    });
+    const bots = seats("official bot", "official bot");
     expect(broLine(bots, { bro: 1 })).toEqual([
       "In the video: red = BRO, blue = BOT",
     ]);
@@ -6122,6 +6120,16 @@ describe("a game of two bots is Bro against Bot (Nil, 2026-12-27, C116)", () => 
     ]);
     expect(broLine(bots, {})).toEqual([]);
     expect(broLine(bots, null)).toEqual([]);
+    // Of two humans, the other one keeps his colour (C116).
+    const humans = seats("guest", "member");
+    expect(broLine(humans, { bro: 1 })).toEqual([
+      "In the video: red = BRO, blue = BLUE",
+    ]);
+    expect(broLine(humans, { bro: 2 })).toEqual([
+      "In the video: red = RED, blue = BRO",
+    ]);
+    // The render refuses this list; the status must still load.
+    expect(broLine(seats("guest", "official bot"), { bro: 1 })).toEqual([]);
   });
 });
 

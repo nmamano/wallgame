@@ -20,6 +20,7 @@
  * or a mention in a post.
  */
 import {
+  dailySeatNames,
   dailySideNames,
   ENDINGS,
   fastForwardTag,
@@ -349,19 +350,31 @@ export const sideNames = (candidate) => {
 };
 
 /**
- * Who bro is, for a list that names his seat (a game of two bots): the
- * facts say Red and Blue, and the video says BRO and BOT (C116).
+ * Who bro is, for a list that names his seat (a game of two bots or of two
+ * humans): the facts say Red and Blue, and the video says BRO and BOT, or
+ * BRO and the colour of the other human (C116). The names are the video's
+ * own (dailySeatNames). Of a bot and a human the human is bro and the render
+ * refuses a list that names one, so that list gets no line here.
  * @param {{ seats: { playerOrder: number, kind: string }[] }} candidate
  * @param {{ bro?: number | null } | null | undefined} edl
  * @returns {string[]} one line, or none
  */
 export const broLine = (candidate, edl) => {
   if (!edl?.bro) return [];
-  const names = sideNames(candidate);
-  const is = (player) =>
-    `${names[player].toLowerCase()} = ${player === edl.bro ? "BRO" : "BOT"}`;
-  const red = names[1] === "Red" ? 1 : 2;
-  return [`In the video: ${is(red)}, ${is(3 - red)}`];
+  const seats = candidate.seats.map((s) => ({
+    playerId: s.playerOrder,
+    configType: s.kind === "official bot" ? "bot" : "human",
+  }));
+  if (seats[0].configType !== seats[1].configType) return [];
+  const sides = sideNames(candidate);
+  const seatOf = (side) => seats.find((s) => sides[s.playerId] === side);
+  const names = dailySeatNames(
+    { red: seatOf("Red"), blue: seatOf("Blue") },
+    edl.bro,
+  );
+  return [
+    `In the video: red = ${names.red.toUpperCase()}, blue = ${names.blue.toUpperCase()}`,
+  ];
 };
 
 /**
