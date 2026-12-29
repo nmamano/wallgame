@@ -123,7 +123,7 @@ import { ONE_ACTION_USED } from "@/components/end-turn-button";
 import { isEmbedded } from "@/lib/embedded-mode";
 import { ratedSeatPrompt } from "@/lib/rated-seat-prompt";
 import { currentSitePath } from "@/lib/auth-links";
-import { siteOrigin } from "@/lib/site-origin";
+import { appBuild, siteOrigin } from "@/lib/site-origin";
 
 export interface LocalPreferences {
   pawnColor: PlayerColor;
@@ -316,8 +316,16 @@ export function useGamePageController(gameId: string) {
   useEffect(() => {
     const controller = new MusicController(musicEnabledRef);
     musicControllerRef.current = controller;
+    // In the app, no song goes on after "Home" or with the screen off.
+    const followScreen = () =>
+      controller.setHidden(document.visibilityState === "hidden");
+    if (appBuild()) {
+      followScreen();
+      document.addEventListener("visibilitychange", followScreen);
+    }
 
     return () => {
+      document.removeEventListener("visibilitychange", followScreen);
       controller.teardown();
       musicControllerRef.current = null;
     };
