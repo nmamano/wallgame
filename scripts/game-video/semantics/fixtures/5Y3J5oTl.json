@@ -1,0 +1,140 @@
+{
+  "note": "C115: the guest is lost anyway (2%) at ply 19 and races on, 2 steps from the bot's cat. No gift, but the board looks like one. Engine: dw-transformer scan of rank-2026-12-27 (4090).",
+  "game": {
+    "gameId": "5Y3J5oTl",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": {
+          "cat": [3, 1],
+          "mouse": [5, 1]
+        },
+        "p2": {
+          "cat": [3, 6],
+          "mouse": [5, 6]
+        }
+      },
+      "walls": [
+        {
+          "cell": [1, 2],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [1, 5],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [3, 1],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [3, 5],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [6, 2],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [6, 4],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [7, 1],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [7, 3],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [7, 4],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [7, 5],
+          "orientation": "vertical"
+        }
+      ]
+    },
+    "moves": [
+      ">f6.^g4",
+      ">f8.>f7",
+      "Cc4",
+      "Ch4",
+      ">c1.Cd4",
+      "Cf4",
+      "Cf4",
+      ">f4.>f3",
+      "Cf2",
+      "^g2.Mg4",
+      "Ch2",
+      "Cd4",
+      "Cg3",
+      "Mh5",
+      "Ch4",
+      "Mg6",
+      "Cg5",
+      "Mh7",
+      "Cg6.>c4",
+      "Cc3",
+      "Ch7"
+    ],
+    "seats": [
+      {
+        "playerOrder": 1,
+        "kind": "official bot",
+        "name": "Normal Bot"
+      },
+      {
+        "playerOrder": 2,
+        "kind": "guest",
+        "name": "Guest Salmon"
+      }
+    ],
+    "result": {
+      "winner": 1,
+      "reason": "capture"
+    }
+  },
+  "engine": {
+    "botId": "dw-transformer",
+    "evaluationsP1": [
+      0.32517802715301514, 0.22051650285720825, 0.5372636914253235,
+      0.5786553621292114, 0.6385594606399536, 0.5948386788368225,
+      0.8326452970504761, 0.8784331679344177, 0.8996550440788269,
+      0.921039342880249, 0.9070228934288025, 0.9381946921348572,
+      0.9665610790252686, 0.9395876526832581, 0.892220139503479,
+      0.9560673236846924, 0.9461449980735779, 0.8904650211334229,
+      0.9073231816291809, 0.95365971326828, 0.9985678195953369,
+      0.9980039596557617
+    ],
+    "bestMoves": [
+      ">f6.^g4",
+      "^a4.^b4",
+      "Cc4",
+      ">c4.^c3",
+      ">c1.Cd4",
+      ">d4.^d3",
+      "Cf4",
+      ">f4.^f3",
+      "Cf2",
+      ">g2.^g2",
+      "Ch2",
+      "Cd4",
+      "Ch3.>c4",
+      "^g3.Cc4",
+      "Ch4",
+      "Mg5.>g5",
+      "Ch5.>c4",
+      ">g6.^g5",
+      "Cg6.^h6",
+      "Mh8.Cd5",
+      "Ch7",
+      "Cb3"
+    ],
+    "finalFromResult": false
+  }
+}

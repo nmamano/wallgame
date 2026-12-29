@@ -1,0 +1,126 @@
+{
+  "note": "C115 (Nil, 2026-12-27; the Director dropped the game for it): Normal Bot v a guest. At ply 20 the guest's cat is 2 steps from the bot's mouse; the bot moves its own cat and falls from 80% to 0%. Engine: dw-transformer scan of rank-2026-12-26 (4090).",
+  "game": {
+    "gameId": "C4oPAKAl",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": {
+          "cat": [2, 1],
+          "mouse": [3, 0]
+        },
+        "p2": {
+          "cat": [2, 6],
+          "mouse": [3, 7]
+        }
+      },
+      "walls": [
+        {
+          "cell": [1, 1],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [1, 2],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [1, 4],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [1, 6],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [4, 1],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [4, 5],
+          "orientation": "vertical"
+        }
+      ]
+    },
+    "moves": [
+      "Cd6",
+      "Ce6",
+      ">c8.>c6",
+      "Cd5",
+      ">c5.^d4",
+      "Ce4",
+      "Cf6",
+      "Mg4",
+      "Cg5",
+      "^g4.Cd4",
+      ">c4.^d3",
+      "Ce3",
+      "^g5.^h5",
+      "Cc3",
+      "Ch4",
+      ">g4.>g3",
+      "Ch2",
+      "Ca3",
+      "^a3.^h4",
+      "Cb4",
+      "Cg3",
+      "Ca5"
+    ],
+    "seats": [
+      {
+        "playerOrder": 1,
+        "kind": "official bot",
+        "name": "Normal Bot"
+      },
+      {
+        "playerOrder": 2,
+        "kind": "guest",
+        "name": "Guest Marmot"
+      }
+    ],
+    "result": {
+      "winner": 2,
+      "reason": "capture"
+    }
+  },
+  "engine": {
+    "botId": "dw-transformer",
+    "evaluationsP1": [
+      0.5444265007972717, 0.6047627925872803, 0.5906609892845154,
+      0.6442373394966125, 0.6930981278419495, 0.7405798435211182,
+      0.7134581208229065, 0.7444196939468384, 0.7509456276893616,
+      0.6982002258300781, 0.7001606822013855, 0.5483390688896179,
+      0.7477635741233826, 0.6778672337532043, 0.8799919486045837,
+      -0.48774462938308716, 0.497191458940506, -0.5774148106575012,
+      0.45669496059417725, 0.5238185524940491, 0.6049849390983582,
+      -0.9943215250968933, -0.9980029463768005
+    ],
+    "bestMoves": [
+      "Cd6",
+      ">e6.>e5",
+      ">c8.>c6",
+      ">e6.>e5",
+      ">c5.^d4",
+      "Ce4",
+      ">d4.^e3",
+      ">f6.>f5",
+      ">d4.^e3",
+      "^g4.^h4",
+      "^g3.^h3",
+      ">f5.^h4",
+      "^g5.^h5",
+      ">g5.Cd3",
+      ">f5.>f3",
+      ">g4.^h3",
+      ">f3.^h4",
+      "^a5.^g2",
+      "^a3.^h4",
+      "^f2.^g2",
+      ">a4.^b4",
+      "Ca5",
+      "Cg4"
+    ],
+    "finalFromResult": false
+  }
+}

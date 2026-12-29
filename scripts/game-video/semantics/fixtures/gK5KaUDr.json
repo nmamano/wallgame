@@ -1,0 +1,129 @@
+{
+  "note": "VR1, 2026-12-27: two moves of the caught side could stop the catch; the big mistake is ply 21 (73% -> 9%), not 23 (20% -> 1%). Engine: dw-transformer scan of rank-2026-12-27 (4090).",
+  "game": {
+    "gameId": "gK5KaUDr",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": {
+          "cat": [1, 1],
+          "mouse": [5, 1]
+        },
+        "p2": {
+          "cat": [1, 6],
+          "mouse": [5, 6]
+        }
+      },
+      "walls": [
+        {
+          "cell": [2, 1],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [2, 6],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [4, 3],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [6, 3],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [6, 4],
+          "orientation": "horizontal"
+        }
+      ]
+    },
+    "moves": [
+      "Cc6",
+      ">c6.^c5",
+      "Cb5",
+      ">b5.^b4",
+      ">f7.^d4",
+      ">a5.>c7",
+      "Ca6",
+      ">c8.Ch7",
+      "Ca4",
+      "Ch5",
+      "Cc4",
+      "Cg4",
+      ">f4.^g3",
+      "Cf5",
+      "Cd3",
+      ">c5.>d3",
+      "Cc2",
+      "Mf4",
+      "Ce2",
+      "Cf3",
+      "Cf3",
+      "Mg5",
+      "Cf5",
+      ">f5.Mg6",
+      "Cg6"
+    ],
+    "seats": [
+      {
+        "playerOrder": 1,
+        "kind": "official bot",
+        "name": "Normal Bot"
+      },
+      {
+        "playerOrder": 2,
+        "kind": "guest",
+        "name": "Guest Kiwi"
+      }
+    ],
+    "result": {
+      "winner": 1,
+      "reason": "capture"
+    }
+  },
+  "engine": {
+    "botId": "dw-transformer",
+    "evaluationsP1": [
+      -0.043287310749292374, -0.20159924030303955, 0.4213831424713135,
+      0.1897571086883545, -0.002055923920124769, -0.07054119557142258,
+      0.29710596799850464, -0.28575634956359863, 0.5126581192016602,
+      0.5457985401153564, 0.5524100661277771, 0.6363205313682556,
+      0.6332472562789917, 0.6248392462730408, 0.6051467061042786,
+      -0.04927876964211464, 0.5876799821853638, 0.6679987907409668,
+      0.5903353691101074, 0.5836859345436096, 0.8017359972000122,
+      -0.4638136923313141, 0.8244454860687256, 0.6008296012878418,
+      0.9844609498977661, 1
+    ],
+    "bestMoves": [
+      ">c5.>f7",
+      "Cf6",
+      ">f7.^d4",
+      ">b5.^b4",
+      ">c5.>f7",
+      ">f8.Ch7",
+      ">c5.^a6",
+      "^a4.^d7",
+      "^c4.^h6",
+      "Ch6.^h6",
+      ">g5.^h4",
+      "Cg4",
+      ">f4.^g3",
+      ">f3.>f2",
+      "^c4.^f4",
+      ">f3.Cf4",
+      "Cc2",
+      ">c2.^c1",
+      "^e4.^f4",
+      ">e2.^e1",
+      "^h3.Cf2",
+      "^e3.^f3",
+      ">e2.^h6",
+      ">f5.Cf2",
+      "Cg6",
+      "Mf6"
+    ],
+    "finalFromResult": false
+  }
+}

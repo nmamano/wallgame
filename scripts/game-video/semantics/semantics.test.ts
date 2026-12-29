@@ -2702,6 +2702,19 @@ describe("cycle 16: the story skeleton (C84 families, the Director 2026-12-15/16
   });
 });
 
+describe("C114 lab-2026-12-25-10: the approved story's beats (Nil, 2026-12-26: 'a master piece')", () => {
+  const l = fixtureLabels("lab-2026-12-25-10");
+
+  test("31: a cat 1 step from the prey is a threat; 32: one wall and one step save and threaten; 34: the capture", () => {
+    expect(l.plies[31].tags).toContain("threat");
+    expect(l.plies[31].race.after.walks[2]).toBe(1);
+    for (const tag of ["save", "threat", "strong-threat"] as const)
+      expect(l.plies[32].tags).toContain(tag);
+    expect(l.plies[32].race.after.walks).toEqual({ 1: 2, 2: 3 });
+    expect(l.plies[34].label).toBe("capture");
+  });
+});
+
 describe("cycle 19: a mistake that leaves the mover's mouse in reach (2026-12-26)", () => {
   /**
    * P1 brings its cat to 2 from P2's mouse (ply 0); P2 moves its own cat
@@ -2770,6 +2783,42 @@ describe("cycle 19: a mistake that leaves the mover's mouse in reach (2026-12-26
     expect(
       claimOf({ facts, labels: l, sentences: null, seen: null }, 24),
     ).toContain("before the move and still after it, and the move does not");
+  });
+
+  /** The pick marks of a stored game, and their line. */
+  const fixtureMarks = (gameId: string) => {
+    const { game, engine } = loadFixture(gameId);
+    const facts = gameFacts(game, engine, null, null);
+    const m = pickMarks(facts, labelGame(facts));
+    return { m, line: pickMarkLine(m) };
+  };
+
+  test("C115 C4oPAKAl 20: the bot is at 80%, walks past the guest's cat, and the game is OUT", () => {
+    const { m, line } = fixtureMarks("C4oPAKAl");
+    expect(m.givenAway).toMatchObject({ ply: 20, best: ">a4.^b4" });
+    expect(marksOut(m)).toBe(true);
+    expect(line).toContain("the loser gives the game away at ply 20");
+  });
+
+  test.each([
+    ["5Y3J5oTl", 19],
+    ["8i_AQQeh", 27],
+  ])(
+    "C115 %s %i: lost anyway (2%%), so not OUT, but the board looks like a gift",
+    (gameId, ply) => {
+      const { m, line } = fixtureMarks(gameId);
+      expect(m.givenAway).toBeNull();
+      expect(m.leftAtEnd?.ply).toBe(ply);
+      expect(marksOut(m)).toBe(false);
+      expect(line).toContain("the loser, lost anyway (2% -> 0%) leaves its");
+      expect(line).toContain("the board looks like a gift");
+    },
+  );
+
+  test("gK5KaUDr: of two gifts the mark names the one that cost more (VR1, 2026-12-27)", () => {
+    const { m } = fixtureMarks("gK5KaUDr");
+    expect(m.givenAway?.ply).toBe(21);
+    expect(marksOut(m)).toBe(true);
   });
 
   const marks = (g: GameFacts) => {

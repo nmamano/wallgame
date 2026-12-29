@@ -1456,15 +1456,18 @@ const answerableAtEnd = (facts: GameFacts): GivenAway[] => {
 /**
  * The gift at the end: OUT (marksOut). Measured 2026-12-27 on 985 stored
  * games that end with a capture: 62, and in all 62 the engine's move takes
- * the mouse out of reach. In 61 it is the last move before the catch.
+ * the mouse out of reach. With two such moves it names the one that cost
+ * more (gK5KaUDr: ply 21, 73% -> 9%, not 23, 20% -> 1%).
  */
 export const givenAway = (facts: GameFacts): GivenAway | null =>
-  answerableAtEnd(facts).find(
-    (g) =>
-      g.best !== null &&
-      g.before >= GIFT_MIN_CHANCE &&
-      g.before - g.after >= GIFT_DROP,
-  ) ?? null;
+  answerableAtEnd(facts)
+    .filter(
+      (g) =>
+        g.best !== null &&
+        g.before >= GIFT_MIN_CHANCE &&
+        g.before - g.after >= GIFT_DROP,
+    )
+    .sort((x, y) => y.before - y.after - (x.before - x.after))[0] ?? null;
 
 /**
  * The same picture from a side that is lost anyway: its last move leaves the

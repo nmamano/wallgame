@@ -1,0 +1,142 @@
+{
+  "note": "C115: Normal Bot is lost anyway (2%) at ply 27 and leaves its mouse 2 steps from the guest's cat. The Director dropped the game, because the board looks like a gift. Engine: dw-transformer scan of rank-2026-12-26 (4090).",
+  "game": {
+    "gameId": "8i_AQQeh",
+    "variant": "standard",
+    "boardWidth": 8,
+    "boardHeight": 8,
+    "initialState": {
+      "pawns": {
+        "p1": {
+          "cat": [5, 0],
+          "mouse": [5, 1]
+        },
+        "p2": {
+          "cat": [5, 7],
+          "mouse": [5, 6]
+        }
+      },
+      "walls": [
+        {
+          "cell": [4, 0],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [4, 3],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [4, 4],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [4, 6],
+          "orientation": "vertical"
+        },
+        {
+          "cell": [5, 1],
+          "orientation": "horizontal"
+        },
+        {
+          "cell": [5, 6],
+          "orientation": "horizontal"
+        }
+      ]
+    },
+    "moves": [
+      "Cc3",
+      "Cf3",
+      "Ce3",
+      ">f3.>f2",
+      "Ma4",
+      "Cd3",
+      "Cf4",
+      "^f3.^h4",
+      "Ce3",
+      "^a4.^e2",
+      ">c3.Cf3",
+      ">d3.^f2",
+      "Ce4",
+      "Cc2",
+      ">b2.^c2",
+      "Cb1",
+      "^b1.Ma3",
+      "Ca2",
+      "Mc3",
+      "Cb3",
+      ">b3.Cd4",
+      ">d4.>d2",
+      "Cd2",
+      "Ca2",
+      "Ce1",
+      "Cb1",
+      "Cg1",
+      "Cd1",
+      "Cg3"
+    ],
+    "seats": [
+      {
+        "playerOrder": 1,
+        "kind": "guest",
+        "name": "Guest Hoopoe"
+      },
+      {
+        "playerOrder": 2,
+        "kind": "official bot",
+        "name": "Normal Bot"
+      }
+    ],
+    "result": {
+      "winner": 1,
+      "reason": "capture"
+    }
+  },
+  "engine": {
+    "botId": "dw-transformer",
+    "evaluationsP1": [
+      0.4996914565563202, -0.1849224716424942, -0.31149181723594666,
+      -0.1453973799943924, 0.47742828726768494, -0.5883024334907532,
+      0.4940277636051178, -0.5132436752319336, -0.5162710547447205,
+      -0.3982448875904083, -0.4990575909614563, -0.6559025049209595,
+      -0.5940422415733337, -0.7296416759490967, -0.8401687741279602,
+      -0.7963604927062988, -0.8430291414260864, -0.8794280886650085,
+      -0.7239420413970947, -0.9075120091438293, 0.5438134074211121,
+      0.7332219481468201, 0.7726247310638428, 0.7919805645942688,
+      0.8904744982719421, 0.8905336260795593, 0.9515337944030762,
+      0.9612691402435303, 0.9971033334732056, 1
+    ],
+    "bestMoves": [
+      ">g3.^h2",
+      "Cf3",
+      ">b3.^b2",
+      ">f3.^e2",
+      "^h3.Ce2",
+      ">f1.>g5",
+      "^a3.^h4",
+      "^f3.^h4",
+      "Ce3",
+      "^a4.^e2",
+      ">c3.>c2",
+      ">d3.^f2",
+      ">c4.^d2",
+      "Cc2",
+      ">a3.>b2",
+      "Cc1.^c3",
+      ">a1.^b1",
+      ">b3.Ca1",
+      ">a2.^a2",
+      "^c3.Ca3",
+      ">b3.>c4",
+      ">d4.>d2",
+      "Cd2",
+      ">e1.^d1",
+      "Ce1",
+      ">e1.^g1",
+      "Cg1",
+      "^g1.Cc1",
+      "Cg3",
+      "Mg2"
+    ],
+    "finalFromResult": false
+  }
+}
