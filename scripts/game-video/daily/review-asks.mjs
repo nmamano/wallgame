@@ -470,6 +470,12 @@ export const applyFixYes = async ({
   const no = (why) => {
     throw new StepRefused(`ask ${askId}: ${why}`);
   };
+  // So "Post it as it is" can never be named as the yes to a fix.
+  if (!/^fix\b.*\bpost\b/i.test(answer)) {
+    no(
+      `--answer is the option that says to fix it and then post it ("Fix ..., then post it"), not ${JSON.stringify(answer)}`,
+    );
+  }
   const ask = await office.read(askId);
   if (!ask || ask.id !== askId) no("the office returned another ask");
   if (ask.app || ask.agentId !== DIRECTOR_AGENT_ID) {
@@ -487,10 +493,18 @@ export const applyFixYes = async ({
   if (words !== answer) {
     no(`he answered ${JSON.stringify(words)}, not ${JSON.stringify(answer)}`);
   }
-  const caption = wordsOf(store.item(itemId).caption);
-  if (!caption || !` ${wordsOf(ask.prompt)} `.includes(` ${caption} `)) {
+  const text = ` ${wordsOf(ask.prompt)} `;
+  const named = (item) => {
+    const caption = wordsOf(item.caption);
+    return caption !== "" && text.includes(` ${caption} `);
+  };
+  if (!named(store.item(itemId))) {
     no(`its text does not name ${itemId} by its caption`);
   }
+  const other = store
+    .items({ states: ["approved"] })
+    .find((it) => it.id !== itemId && named(it));
+  if (other) no(`its text also names ${other.id}: it must name one video`);
   store.reviseApproved(itemId, {
     askId,
     asked: ask.prompt,

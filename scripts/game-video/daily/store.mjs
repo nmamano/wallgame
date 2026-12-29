@@ -2079,14 +2079,6 @@ export const openStore = (dataDir) => {
     },
 
     /**
-     * Keep an approved item from posting, approval kept (Wall Game PM,
-     * 2026-10-31: a render fault, a ghost walk through a wall, in 7
-     * approved videos; Nil decides about the approvals). The hold binds the
-     * approved video: a new render that Nil approves has other bytes, so it
-     * is not held (isHeld). A withdraw and a new approval of the same video
-     * keep it held.
-     */
-    /**
      * Nil's yes to a fix of a video he approved and no slot took yet, on an
      * ask of the director (Nil, 2026-12-29, ask 851ca6cb on v-2026-12-26-2:
      * "Fix both, then post it"). It is his revise: the approval of the old
@@ -2216,6 +2208,14 @@ export const openStore = (dataDir) => {
       });
     },
 
+    /**
+     * Keep an approved item from posting, approval kept (Wall Game PM,
+     * 2026-10-31: a render fault, a ghost walk through a wall, in 7
+     * approved videos; Nil decides about the approvals). The hold binds the
+     * approved video: a new render that Nil approves has other bytes, so it
+     * is not held (isHeld). A withdraw and a new approval of the same video
+     * keep it held.
+     */
     hold(id, why, by) {
       const reason = String(why ?? "").trim();
       if (!reason) refuse("hold needs the reason");

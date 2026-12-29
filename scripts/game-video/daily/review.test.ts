@@ -2489,7 +2489,18 @@ describe("Nil's yes to a fix of a video he approved, on the director's own ask (
         /he answered "Post it as it is"/,
         apply(env, {}, { closed: { ...REPLY, answer: "Post it as it is" } }),
       ],
-      [/he answered/, apply(env, {}, { answer: "Post it as it is" })],
+      // Named as the yes by mistake: refused even where he chose it.
+      [
+        /not "Post it as it is"/,
+        apply(
+          env,
+          {},
+          {
+            closed: { ...REPLY, answer: "Post it as it is" },
+            answer: "Post it as it is",
+          },
+        ),
+      ],
       [
         /does not name/,
         apply(env, { prompt: 'Fix "bro thought he was safer"?' }),
@@ -2501,6 +2512,36 @@ describe("Nil's yes to a fix of a video he approved, on the director's own ask (
     ];
     for (const [why, call] of refused) expect(await refusal(call)).toMatch(why);
     expect(JSON.stringify(itemOf(env.store))).toBe(before);
+  });
+
+  test("one ask is for one video: not a second approved one with its caption, and never used again", async () => {
+    const env = await approved();
+    const OTHER = "v-2026-10-28-2";
+    const file = (id: string) => join(env.store.dirs.items, `${id}.json`);
+    const twin = JSON.parse(readFileSync(file(ID), "utf8")) as object;
+    const put = (caption: string) =>
+      writeFileSync(
+        file(OTHER),
+        JSON.stringify({ ...twin, id: OTHER, gameId: "GAME2", caption }),
+      );
+    put("bro thought he was safe 😭");
+    expect(await refusal(apply(env))).toMatch(`also names ${OTHER}`);
+    put("another video");
+    expect(await refusal(apply(env))).toBeNull();
+    // Its yes is spent: the other video cannot use it.
+    put("bro thought he was safe");
+    expect(
+      await refusal(
+        applyFixYes({
+          store: env.store,
+          office: env.office as never,
+          itemId: OTHER,
+          askId: "hand-1",
+          answer: YES,
+        }),
+      ),
+    ).toMatch(`is a review of ${ID} already`);
+    expect((env.store.item(OTHER) as Item).state).toBe("approved");
   });
 
   test("only an approved item that no slot took", async () => {
