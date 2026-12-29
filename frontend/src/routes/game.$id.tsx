@@ -578,9 +578,10 @@ function GamePageContent() {
             </div>
           )}
           {/* A whole sentence about how the game ended: the toolbar below cuts
-              its text at two lines beside the buttons. */}
+              its text at two lines beside the buttons. Above the board, which
+              paints over its own box on a phone held sideways. */}
           {actions.endgame.resultNotice && (
-            <div className="shrink-0 border-t border-border bg-card/90 px-3 py-2 text-center text-sm">
+            <div className="relative z-20 shrink-0 border-t border-border bg-card px-3 py-2 text-center text-sm">
               {actions.endgame.resultNotice}
             </div>
           )}
