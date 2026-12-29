@@ -2085,7 +2085,9 @@ export const validateEdl = (raw) => {
         `events[${i}] is on ply ${e.ply}, inside the fastForward range ${r.fromPly}-${r.toPly}; a fast-forward plays no moments, only one overlay on its first ply`,
       );
     }
-    if (takesPawn(OVERLAYS[e.asset] ?? {})) {
+    // Retired or unknown: checkOverlay has refused it.
+    if (!Object.hasOwn(OVERLAYS, e.asset)) return;
+    if (takesPawn(OVERLAYS[e.asset])) {
       return fail(
         `events[${i}]: ${e.asset} holds its ply until it closes, and a fast-forward holds none; put it on a ply outside the range`,
       );

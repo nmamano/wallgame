@@ -1844,6 +1844,18 @@ describe("the overlay event", () => {
     expect(errorsOf(overlay({ ...clip, seconds: 3 }, ff(3, 13)))[0]).toContain(
       "lasts the range",
     );
+    // An asset that checkOverlay refuses gives that message alone (Video
+    // Reviewer 1, review 254: it threw).
+    const refused = (asset: string) =>
+      errorsOf(overlay({ form: "panel", asset }, ff(3, 15)));
+    for (const [asset, message] of [
+      ["capture-loading", "capture-loading is retired by Nil"],
+      ["nope", "asset must be one of"],
+    ]) {
+      const errors = refused(asset);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain(message);
+    }
     const two = {
       ...overlay(clip, ff(3, 15)),
       events: [
