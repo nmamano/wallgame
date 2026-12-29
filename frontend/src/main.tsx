@@ -14,6 +14,7 @@ import { rememberVideoItem } from "./lib/puzzle-events";
 import { resetStalePreferences } from "./lib/preference-reset";
 import { RESETTABLE_GAME_SETUP_KEYS } from "./hooks/use-settings";
 import { UpdateNeededError } from "./lib/app-update";
+import { reloadIfPlayerChanged } from "./lib/kept-page";
 import { isEmbedded, markEmbeddedDocument } from "./lib/embedded-mode";
 
 /**
@@ -54,6 +55,12 @@ const queryClient = new QueryClient({
         failures < 3 && !(error instanceof UpdateNeededError),
     },
   },
+});
+
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    void reloadIfPlayerChanged(queryClient, () => window.location.reload());
+  }
 });
 
 // From https://tanstack.com/router/latest/docs/framework/react/quick-start
