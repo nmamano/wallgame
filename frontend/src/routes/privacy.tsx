@@ -15,7 +15,7 @@ export const Route = createFileRoute("/privacy")({
  * its words and loses its links to other sites (lib/embedded-mode.ts).
  */
 const privacyContent = (embedded: boolean) => `
-_Last updated: December 27, 2026_
+_Last updated: December 30, 2026_
 
 Wall Game is a free board game website at wallgame.io, made by Nil Mamano. This page tells you what data the site keeps, why it keeps it, and who else gets it.
 
@@ -66,7 +66,7 @@ On wallgame.io we use Google Analytics to count visits: which pages people open,
 
 ## Hosting and logs
 
-The site runs on a server that we rent. Cloudflare carries the traffic to our server, so Cloudflare sees your IP address. Our server writes technical logs (for example, which page was asked for, and errors) so that we can find and fix problems. Our web server's access logs include IP addresses. Old log files are deleted automatically. To stop abuse, the server keeps IP addresses in memory for a short time. It does not save them in the database. We keep backups of the database.
+The site runs on a server that we rent. Cloudflare carries the traffic to our server, so Cloudflare sees your IP address. Our server writes technical logs (for example, which page was asked for, and errors) so that we can find and fix problems. Old log files are deleted automatically. To stop abuse, the server keeps IP addresses in memory for a short time. It does not save them in the database. We keep backups of the database.
 
 ## Wall Game videos on social media
 
@@ -76,7 +76,18 @@ Wall Game makes short videos of games played on the site and posts them to Wall 
 
 - You can play without an account.
 - You can block or delete cookies and browser storage in your browser settings. If you block cookies, you cannot sign in.
-- To delete your account, or to ask what data we have about you, contact us. When we delete an account, we remove its account data. Your past games stay in the game archive.
+- You can delete your account yourself (see below).
+- To ask what data we have about you, contact us.
+
+<h2 id="delete-account">Delete your account</h2>
+
+Sign in, open your [profile page](/profile), and choose "Delete account". It works at once and cannot be undone. If you cannot sign in, contact us and we do it for you.
+
+- **What we delete:** your account and your login, your display name, your settings, your ratings, your puzzle and campaign progress, and your puzzle votes.
+- **What stays:** your past games, because they are also the games of your opponents. In them, your name becomes "Deleted player", and the account and the random browser id are removed.
+- **What we keep for a while:** an internal number and the date of the deletion, for 100 days, so that a restored backup cannot bring your account back. The id of your login goes 7 days after the login is deleted.
+- **Copies:** our backups lose your data within 90 days, and our server logs within about 2 months.
+- **Videos:** a video that we posted before November 2026 can show an in-game name. If it is yours, contact us.
 
 ## Changes
 

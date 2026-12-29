@@ -95,7 +95,8 @@ Apple refuses the first version, and a stronger offline bot.
 ## 4. Site work that comes first
 
 **Account deletion**, on the profile page, which the app shows too. Google also
-wants a web address for it.
+wants a web address for it: `/privacy#delete-account`. The steps, and what repairs
+a stop halfway, are in `server/account-deletion.ts`.
 
 - The account, its login link, settings, ratings, votes and progress are deleted.
   Backups lose them when they expire; the privacy page says after how long.

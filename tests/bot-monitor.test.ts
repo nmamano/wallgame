@@ -44,6 +44,7 @@ const run = async (): Promise<string> => {
       WALLGAME_BOT_RESTART_CMD: "false",
       WALLGAME_FORFEITS_TARGET: "fake-sitehealth",
       WALLGAME_FORFEITS_SSH: join(dir, "fake-sitehealth"),
+      WALLGAME_STUCK_DELETIONS: "on",
     },
   });
   const stdout = await new Response(child.stdout).text();
@@ -55,6 +56,13 @@ const HEADER =
   "game_id|started_at|bot_id|bot_resign_cause|puzzle_id|moves_count";
 const setForfeits = (rows: string[]): void => {
   writeFileSync(join(dir, "forfeits.txt"), [HEADER, ...rows, ""].join("\n"));
+};
+
+const setStuckDeletions = (row: string): void => {
+  writeFileSync(
+    join(dir, "deletions.txt"),
+    `stuck|oldest_requested_at\n${row}\n`,
+  );
 };
 
 const alerts = (stdout: string): string[] =>
@@ -75,10 +83,15 @@ beforeAll(() => {
   writeFileSync(join(dir, "client.log"), "");
   writeFileSync(
     join(dir, "fake-sitehealth"),
-    `#!/bin/bash\ncat "${dir}/forfeits.txt"\n`,
+    // The last word is the forced command.
+    `#!/bin/bash
+[ "\${@: -1}" = wallgame-stuck-deletions ] && exec cat "${dir}/deletions.txt"
+cat "${dir}/forfeits.txt"
+`,
     { mode: 0o755 },
   );
   setForfeits([]);
+  setStuckDeletions("0|");
   server = Bun.serve({
     port: 0,
     fetch(request) {
@@ -262,4 +275,39 @@ describe("bot monitor forfeit alarm", () => {
     expect(found[0]).toMatch(/- and \d+ more: game_details\.bot_resign_cause/);
     expect(alerts(await run())).toEqual([]);
   });
+});
+
+describe("bot monitor stuck deletions", () => {
+  it("alerts when the number appears and when it grows, and not again", async () => {
+    setStuckDeletions("1|2027-01-05 08:00:00+00");
+    const found = alerts(await run());
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("1 account deletion(s) not finished");
+    expect(found[0]).toContain("2027-01-05 08:00:00+00");
+    expect(alerts(await run())).toEqual([]);
+    setStuckDeletions("3|2027-01-05 08:00:00+00");
+    expect(alerts(await run())[0]).toContain("3 account deletion(s)");
+    // Fewer is good news. One more after that is news again.
+    setStuckDeletions("0|");
+    expect(alerts(await run())).toEqual([]);
+    setStuckDeletions("1|2027-01-09 08:00:00+00");
+    expect(alerts(await run())).toHaveLength(1);
+  });
+
+  it("takes a failed read never for 0, and warns after an hour of them", async () => {
+    // The right header without a number, and then no answer at all.
+    setStuckDeletions("");
+    for (let n = 0; n < 6; n++) expect(alerts(await run())).toEqual([]);
+    rmSync(join(dir, "deletions.txt"));
+    for (let n = 0; n < 5; n++) expect(alerts(await run())).toEqual([]);
+    const warned = alerts(await run());
+    expect(warned).toHaveLength(1);
+    expect(warned[0]).toContain("Cannot read the stuck account deletions");
+
+    // The same one as before the failures: no second alert for it.
+    setStuckDeletions("1|2027-01-09 08:00:00+00");
+    const back = alerts(await run());
+    expect(back).toHaveLength(1);
+    expect(back[0]).toContain("can be read again");
+  }, 60_000);
 });

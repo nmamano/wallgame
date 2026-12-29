@@ -452,6 +452,7 @@ export const queryPastGames = async (
       playerKind: classifyPastGamePlayer(
         player.playerConfigType,
         player.userId,
+        player.displayName,
       ),
       ratingAtStart: player.ratingAtStart,
       outcomeRank: player.outcomeRank,

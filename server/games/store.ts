@@ -37,6 +37,11 @@ import type { LiveGameState } from "../../shared/contracts/websocket-messages";
 import { applyRatingsForFinishedGame } from "../db/rating-write";
 import { Outcome } from "./rating-system";
 import { isBotClientConnected } from "./custom-bot-store";
+import {
+  DELETED_PLAYER_NAME,
+  isDeletedLogin,
+  refuseDeletedLogin,
+} from "../deleted-logins";
 import { assertNewGamesAllowed } from "./drain";
 import { pickGuestName } from "./guest-names";
 
@@ -79,6 +84,11 @@ export interface SessionPlayer {
    * seat spread in createRematchSession carries it to a rematch.
    */
   botRequester?: string;
+  /**
+   * The seat's account is being deleted, or is gone (server/account-deletion.ts).
+   * It stays when the seat has lost its login and its name.
+   */
+  accountDeleted?: true;
 }
 
 export interface RematchSeatCredentials {
@@ -1258,6 +1268,7 @@ export const createGameSession = (args: {
   /** See `GameSession.requester`. */
   requester?: string;
 }): GameCreationResult => {
+  refuseDeletedLogin(args.hostAuthUserId);
   const completeConfig = buildCompleteConfig(args.config);
   const id = nanoid(8); // Short, shareable game ID (62^8 = 218 trillion combinations)
   // No invite code needed - the game ID itself is secure enough
@@ -1360,6 +1371,7 @@ export const joinGameSession = (args: {
   /** The joining browser's anonymous id, when it sent one. */
   anonymousId?: string;
 }): JoinGameSessionResult => {
+  refuseDeletedLogin(args.authUserId);
   const session = ensureSession(args.id);
   if (session.cancelled) {
     throw new Error("The game was aborted by the creator.");
@@ -1581,6 +1593,7 @@ export type SeatAccountReconciliation =
   | { kind: "established" | "refreshed"; player: SessionPlayer }
   | { kind: "credential-not-found" }
   | { kind: "account-conflict" }
+  | { kind: "account-deleted" }
   | { kind: "invalid-name" };
 
 /**
@@ -1626,6 +1639,7 @@ export const reconcileAuthenticatedSeat = (args: {
   if (player.authUserId && player.authUserId !== args.authUserId) {
     return { kind: "account-conflict" };
   }
+  if (isDeletedLogin(args.authUserId)) return { kind: "account-deleted" };
 
   const kind = player.authUserId ? "refreshed" : "established";
   player.authUserId = args.authUserId;
@@ -2240,6 +2254,44 @@ export const getSerializedState = (id: string): LiveGameState => {
   return { ...serializeGameState(session), positionId: session.positionId };
 };
 
+const hasDeletedSeat = (session: GameSession): boolean =>
+  [session.players.host, session.players.joiner].some(
+    (player) => player.accountDeleted,
+  );
+
+export interface DeletedSeat {
+  session: GameSession;
+  player: SessionPlayer;
+}
+
+/**
+ * Marks each seat of a deleted login, in one step, and returns them. A second
+ * call finds again only the seats that `clearDeletedSeat` has not had yet.
+ */
+export const markDeletedSeats = (authUserId: string): DeletedSeat[] => {
+  const seats: DeletedSeat[] = [];
+  for (const session of sessions.values()) {
+    for (const player of [session.players.host, session.players.joiner]) {
+      if (player.authUserId !== authUserId) continue;
+      player.accountDeleted = true;
+      session.pendingRematchFrom = undefined;
+      seats.push({ session, player });
+    }
+  }
+  return seats;
+};
+
+/**
+ * Takes the person out of a seat. The new credentials close its sockets, and an
+ * open page cannot connect again with the old ones.
+ */
+export const clearDeletedSeat = ({ session, player }: DeletedSeat): void => {
+  player.displayName = DELETED_PLAYER_NAME;
+  player.authUserId = undefined;
+  player.anonymousId = undefined;
+  refreshSeatCredential(session, player);
+};
+
 export interface RematchSessionResult {
   newSession: GameSession;
   seatCredentials: {
@@ -2258,6 +2310,7 @@ export const offerRematch = (args: {
 }): OfferOutcome => {
   const session = ensureSession(args.id);
   if (session.gameState.status !== "finished") return "unavailable";
+  if (hasDeletedSeat(session)) return "unavailable";
   const outcome = recordOffer(session.pendingRematchFrom, args.playerId);
   if (outcome === "offered") session.pendingRematchFrom = args.playerId;
   return outcome;
@@ -2319,6 +2372,11 @@ export const createRematchSession = (
 
   if (previous.nextGameId) {
     throw new Error("Rematch already started for this game.");
+  }
+
+  // The new game would copy the seat, and nobody could play it.
+  if (hasDeletedSeat(previous)) {
+    throw new Error("A player of this game has deleted their account.");
   }
 
   const now = Date.now();

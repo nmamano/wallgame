@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 
 import { userQueryOptions } from "@/lib/api";
@@ -27,6 +28,13 @@ export function UsernamePickerGate() {
   const { data: userData, isPending: userPending } = useQuery(userQueryOptions);
   const isLoggedIn = !!userData?.user;
   const { hasChosenDisplayName } = useSettings(isLoggedIn, userPending);
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  // The way out for a player who does not want to choose a name: the profile
+  // page without this window, with "Log out" and "Delete account". Every other
+  // page asks again, and so does the profile page after a new load.
+  const [wantsToLeave, setWantsToLeave] = useState(false);
 
   // `=== false` on purpose, never `!hasChosenDisplayName`. The value is
   // undefined whenever the answer is not known - logged out, auth settling,
@@ -37,8 +45,11 @@ export function UsernamePickerGate() {
   if (hasChosenDisplayName !== false) {
     return null;
   }
+  if (wantsToLeave && pathname === "/profile") {
+    return null;
+  }
 
-  return <UsernamePicker />;
+  return <UsernamePicker onLeave={() => setWantsToLeave(true)} />;
 }
 
 /**
@@ -47,7 +58,7 @@ export function UsernamePickerGate() {
  * and the hook's display-name sync cannot arrive later and overwrite what the
  * player is typing.
  */
-function UsernamePicker() {
+function UsernamePicker({ onLeave }: { onLeave: () => void }) {
   // True by construction: the gate renders this only once it has a logged-in
   // player and a loaded settings response.
   const {
@@ -135,6 +146,16 @@ function UsernamePicker() {
             )}
           </Button>
         </form>
+        <Link
+          to="/profile"
+          className="-my-1 justify-self-center rounded-sm py-1 text-sm text-muted-foreground underline hover:text-foreground"
+          // Without this, a press takes the focus from the field, the field's
+          // error appears, and the link moves away before the click.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onLeave}
+        >
+          Log out or delete account
+        </Link>
       </DialogContent>
     </Dialog>
   );

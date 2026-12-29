@@ -15,6 +15,10 @@ const identityPresentation = {
     label: "Member",
     className: "text-sky-700 dark:text-sky-300",
   },
+  deleted: {
+    label: "Account deleted",
+    className: "text-slate-500 dark:text-slate-400",
+  },
 } satisfies Record<PastGamePlayerKind, { label: string; className: string }>;
 
 export function PastGamePlayerToken({

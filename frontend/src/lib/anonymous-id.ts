@@ -15,6 +15,15 @@ import { isAnonymousId } from "../../../shared/domain/anonymous-id";
 /** Matches the existing `wall-game-theme` / `wall-game-sound-enabled` keys. */
 const STORAGE_KEY = "wall-game-anonymous-id";
 
+/** For a deleted account: the next game here is by nobody known. */
+export function forgetAnonymousId(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing was stored then.
+  }
+}
+
 /** The slice of `localStorage` this needs, so tests can supply their own. */
 export interface IdStorage {
   getItem(key: string): string | null;

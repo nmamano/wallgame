@@ -1,9 +1,11 @@
 /** Who sends a request: the one place that answers it, for REST and sockets. */
+import type { SessionManager } from "@kinde-oss/kinde-typescript-sdk";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { User } from "../shared/contracts/user";
 import { isAppOrigin } from "./app-origins";
 import { userOfTicket, userOfToken } from "./app-sessions";
+import { isDeletedLogin } from "./deleted-logins";
 import { kindeClient, sessionManager } from "./kinde";
 
 /**
@@ -21,7 +23,7 @@ const GUEST: WhoIs = { kind: "guest" };
  * The phone app's login, in place of the site's cookies. An empty header counts
  * too.
  */
-const bringsOwnLogin = (c: Context): boolean =>
+export const bringsOwnLogin = (c: Context): boolean =>
   c.req.header("authorization") !== undefined;
 
 /** The session token of the app, or "", which is never a good one. */
@@ -29,7 +31,9 @@ export const bearerToken = (c: Context): string =>
   /^Bearer (.+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
 
 const userOrRejected = (user: User | null): WhoIs =>
-  user ? { kind: "user", user } : { kind: "rejected" };
+  user && !isDeletedLogin(user.id)
+    ? { kind: "user", user }
+    : { kind: "rejected" };
 
 /** In test mode, the x-test-user-id header names the user. */
 const testUser = (c: Context): User | null => {
@@ -38,9 +42,25 @@ const testUser = (c: Context): User | null => {
   return id ? { id } : null;
 };
 
+/** The login of this browser's token, when its account is deleted. */
+export const deletedLoginOf = async (
+  manager: SessionManager,
+): Promise<string | null> => {
+  const subject = await kindeClient.getClaimValue(manager, "sub");
+  return typeof subject === "string" && isDeletedLogin(subject)
+    ? subject
+    : null;
+};
+
 const whoIsByCookies = async (c: Context): Promise<WhoIs> => {
   const manager = sessionManager(c);
   if (!(await kindeClient.isAuthenticated(manager))) return GUEST;
+  // Before the profile: Kinde may have none for a login that it has deleted,
+  // while the browser's token is good for up to a day more.
+  if (await deletedLoginOf(manager)) {
+    await manager.destroySession();
+    return GUEST;
+  }
   // The SDK does not look at the HTTP status, so an error of Kinde's comes back
   // as a profile without an id.
   const profile = await kindeClient.getUserProfile(manager);
@@ -51,7 +71,7 @@ const whoIsByCookies = async (c: Context): Promise<WhoIs> => {
 /** Throws when it cannot find out: a fault is neither a guest nor a bad login. */
 export const whoIs = async (c: Context): Promise<WhoIs> => {
   const user = testUser(c);
-  if (user) return { kind: "user", user };
+  if (user) return isDeletedLogin(user.id) ? GUEST : { kind: "user", user };
   if (bringsOwnLogin(c))
     return userOrRejected(await userOfToken(bearerToken(c)));
   // From the app's pages, a cookie never counts.

@@ -51,7 +51,8 @@ afterAll(() => server.stop(true));
 const asksKinde = () => {
   const signedIn = spyOn(kinde, "isAuthenticated").mockResolvedValue(true);
   const profile = spyOn(kinde, "getUserProfile").mockResolvedValue(PROFILE);
-  return { signedIn, profile };
+  const claim = spyOn(kinde, "getClaimValue").mockResolvedValue(PROFILE.id);
+  return { signedIn, profile, claim };
 };
 let spies: ReturnType<typeof asksKinde>;
 beforeEach(() => {
@@ -60,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   spies.signedIn.mockRestore();
   spies.profile.mockRestore();
+  spies.claim.mockRestore();
 });
 
 const ask = (path: string, init?: RequestInit) =>

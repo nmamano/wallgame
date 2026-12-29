@@ -35,3 +35,18 @@ export function createWsOriginCheck(
   }
   return (origin) => !origin || allowedOrigins.includes(origin);
 }
+
+/**
+ * For a POST that a foreign site must not be able to send with the player's
+ * cookies. The site's own pages are exactly the origins that its game socket
+ * accepts, so ADDITIONAL_WS_ORIGINS also says which ones can log out.
+ *
+ * This relies on the browser sending the site's real Origin on a same-origin
+ * POST. It does under the default Referrer-Policy; under "Referrer-Policy:
+ * no-referrer" (set by the app, Caddy or Cloudflare) the browser sends "Origin:
+ * null" instead, and every such request would get a 403.
+ */
+export const isSiteOrigin = createWsOriginCheck(
+  process.env.NODE_ENV,
+  process.env.ADDITIONAL_WS_ORIGINS,
+);

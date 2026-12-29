@@ -10,6 +10,7 @@ import {
 } from "../../../shared/contracts/puzzles";
 import { getAnonymousId, knownAnonymousId } from "./anonymous-id";
 import { hc, type ClientResponse } from "hono/client";
+import { z } from "zod";
 import { type ApiRoutes } from "@server/app";
 import { queryOptions } from "@tanstack/react-query";
 import { rulesVariantFor } from "../../../shared/domain/game-types";
@@ -52,6 +53,10 @@ import type {
   VariantParameters,
 } from "../../../shared/contracts/settings";
 import type { MeResponse } from "../../../shared/contracts/user";
+import {
+  deleteAccountResponseSchema,
+  type DeleteAccountResponse,
+} from "../../../shared/contracts/account";
 
 import { apiErrorFrom } from "@/lib/api-error";
 import { browserSendEvent } from "@/lib/analytics";
@@ -98,6 +103,24 @@ async function getCurrentUser() {
   const data = await handleResponse<MeResponse>(api.me.$get());
   return data;
 }
+
+/**
+ * Only a clear answer of our own server says what happened. A lost connection
+ * and an error page of the web server can both come after the deletion. So can a
+ * 401: the first try worked, its answer got lost, and this is the second try.
+ */
+export const deleteAccount = async (): Promise<DeleteAccountResponse> => {
+  const response = await api.account.delete.$post().catch(() => null);
+  const body: unknown = await response?.json().catch(() => null);
+  const answer = deleteAccountResponseSchema.safeParse(body);
+  if (answer.success) return answer.data;
+  const refusal = z.object({ error: z.string() }).safeParse(body);
+  throw new Error(
+    refusal.success && response?.status !== 401
+      ? refusal.data.error
+      : "We cannot tell if your account is deleted. Reload the page to see.",
+  );
+};
 
 // Shared query key constant to prevent coupling issues
 export const SETTINGS_QUERY_KEY = ["settings"] as const;
