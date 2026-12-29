@@ -99,7 +99,7 @@ export const userQueryOptions = queryOptions({
   staleTime: Infinity,
 });
 
-async function getCurrentUser() {
+export async function getCurrentUser() {
   const data = await handleResponse<MeResponse>(api.me.$get());
   return data;
 }

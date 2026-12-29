@@ -68,8 +68,15 @@ const whoIsByCookies = async (c: Context): Promise<WhoIs> => {
   return { kind: "user", user: { id: profile.id } };
 };
 
-/** Throws when it cannot find out: a fault is neither a guest nor a bad login. */
+/**
+ * Throws when it cannot find out: a fault is neither a guest nor a bad login.
+ *
+ * An answer that depends on it is only for this player and this moment. Without
+ * the header, a browser can use a saved one again after "back", and shows a
+ * signed-out player as signed in.
+ */
 export const whoIs = async (c: Context): Promise<WhoIs> => {
+  c.header("Cache-Control", "no-store");
   const user = testUser(c);
   if (user) return isDeletedLogin(user.id) ? GUEST : { kind: "user", user };
   if (bringsOwnLogin(c))
