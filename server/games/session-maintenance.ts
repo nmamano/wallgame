@@ -1,5 +1,6 @@
 import { persistCompletedGame } from "./persistence";
 import {
+  endUnjoinedRematches,
   processRatingUpdate,
   releaseEndedSessions,
   sessionMemoryStats,
@@ -61,6 +62,16 @@ export function startSessionMaintenance(
         running = false;
       });
   }, 60_000);
+  timer.unref();
+  return timer;
+}
+
+/**
+ * Asks every few seconds, because a pause begins with a file and announces
+ * itself to nobody. Outside a pause each round costs one look for that file.
+ */
+export function startUnjoinedRematchCheck() {
+  const timer = setInterval(() => endUnjoinedRematches(), 5_000);
   timer.unref();
   return timer;
 }

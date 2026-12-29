@@ -7,6 +7,7 @@ import {
   computeLastMoves,
   computeLastWallDiffs,
   formatWinReason,
+  neverJoinedWords,
   resignCauseWords,
 } from "./gameViewModel";
 import type { PlayerColor } from "./player-colors";
@@ -275,5 +276,24 @@ describe("the words for why a resignation happened", () => {
   it("says nothing for any other ending", () => {
     expect(resignCauseWords({ winner: 1, reason: "timeout" })).toBeNull();
     expect(resignCauseWords(undefined)).toBeNull();
+  });
+});
+
+describe("the words when somebody never joined", () => {
+  const result = { reason: "aborted" as const, notJoined: [2 as const] };
+
+  it("tells each player their own side", () => {
+    expect(neverJoinedWords(result, 1)).toBe(
+      "Your opponent did not join. Please start a new game in a few minutes.",
+    );
+    expect(neverJoinedWords(result, 2)).toBe(
+      "You did not join in time, so this game ended. Please start a new game in a few minutes.",
+    );
+  });
+
+  it("says nothing to a spectator, or about any other ending", () => {
+    expect(neverJoinedWords(result, null)).toBeNull();
+    expect(neverJoinedWords({ reason: "aborted" }, 1)).toBeNull();
+    expect(neverJoinedWords(undefined, 1)).toBeNull();
   });
 });

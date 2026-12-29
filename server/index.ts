@@ -10,7 +10,10 @@ import { loadDeletedLogins, startDeletionSweep } from "./account-deletion";
 import { createApp } from "./app";
 import { loadAppBundle } from "./app-build";
 import { loadHtmlShell } from "./routes/html-shell";
-import { startSessionMaintenance } from "./games/session-maintenance";
+import {
+  startSessionMaintenance,
+  startUnjoinedRematchCheck,
+} from "./games/session-maintenance";
 import {
   endGameEngineSessions,
   hasGameConnections,
@@ -59,6 +62,7 @@ Bun.serve({
   websocket,
 });
 startSessionMaintenance(hasGameConnections, endGameEngineSessions);
+startUnjoinedRematchCheck();
 startBgsJanitor();
 startDeletionSweep();
 
