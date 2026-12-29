@@ -5,10 +5,13 @@ import { chromium } from "playwright";
 import { CAT_FACES, MOUSE_FACES } from "../../shared/domain/pawn-styles";
 import { CHROME } from "./chrome.mjs";
 import {
+  FACE_PATHS,
   composePawn,
   inlinePawn,
+  isFaceFile,
   newComposePage,
   pawnOf,
+  spotOf,
 } from "./pawn-layers.mjs";
 import { testTmp } from "./test-tmp";
 
@@ -50,6 +53,19 @@ describe("pawnOf", () => {
       coat: "ruthless",
       color: "red",
     });
+  });
+
+  test("every face file of the site is known, and a page's pawn is a calm one", () => {
+    const faces = readdirSync(
+      join(import.meta.dir, "../../frontend/public/pawns"),
+    ).filter((f) => !pawnOf(`${ORIGIN}/pawns/${f}`, ORIGIN));
+    expect(faces.map((f) => `/pawns/${f}`).sort()).toEqual(
+      [...FACE_PATHS].sort(),
+    );
+    expect(isFaceFile(new URL(`${ORIGIN}/pawns/mouse-red.svg`))).toBe(false);
+    expect(isFaceFile(new URL(`${ORIGIN}/pawns/mouse-caught-red.svg`))).toBe(
+      true,
+    );
   });
 
   test("an image of another host, folder or form is no pawn", () => {
@@ -199,4 +215,33 @@ test("the render's Chromium keeps its sandbox", () => {
     expect(src).not.toContain("--no-sandbox");
     expect(src).toContain("chromiumSandbox: true");
   }
+});
+
+describe("spotOf", () => {
+  const cat = { type: "cat", color: "blue" };
+  const mouse = { type: "mouse", color: "red" };
+
+  test("a new capture: by the picture, in whatever order the page drew it", () => {
+    // At a catch the site draws the cat first, whoever's cat it is.
+    const here = [
+      { x: 1, type: "cat", color: "blue" },
+      { x: 2, type: "mouse", color: "red" },
+    ];
+    // Player 1's mouse is the first in the state's list, player 2's cat the second.
+    expect(spotOf(here, mouse, 0)?.x).toBe(2);
+    expect(spotOf(here, cat, 1)?.x).toBe(1);
+    // Two cats on a cell: the colour says which.
+    const cats = [{ x: 3, type: "cat", color: "red" }, here[0]];
+    expect(spotOf(cats, cat, 0)?.x).toBe(1);
+    expect(spotOf(here, { type: "dog", color: "red" }, 0)).toBeUndefined();
+  });
+
+  test("a capture from before: by the order of the state's list", () => {
+    const here: { x: number; type?: string; color?: string }[] = [
+      { x: 1 },
+      { x: 2 },
+    ];
+    expect(spotOf(here, mouse, 0)?.x).toBe(1);
+    expect(spotOf(here, cat, 1)?.x).toBe(2);
+  });
 });

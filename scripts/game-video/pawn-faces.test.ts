@@ -1,52 +1,71 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  SCARED_STEPS,
+  boardFaces,
   calledScared,
-  scaredMice,
-  scaredMouse,
+  faceDrawing,
+  pawnKey,
 } from "./pawn-faces.mjs";
 import { replayDistances } from "./race-replay";
+import type { GameResult } from "../../shared/domain/game-types";
 
-const PAWNS = join(import.meta.dir, "../../frontend/public/pawns");
-const mice = readdirSync(PAWNS).filter((f) => f.startsWith("mouse-"));
+/** The faces on each board of a short game on 4x4, by pawn. */
+const facesOf = (moves: string[], result?: GameResult) => {
+  const { states } = replayDistances({
+    variant: "standard",
+    boardWidth: 4,
+    boardHeight: 4,
+    initialState: {
+      pawns: {
+        p1: { cat: [0, 0], mouse: [3, 3] },
+        p2: { cat: [3, 0], mouse: [0, 3] },
+      },
+      walls: [],
+      turn: { playerId: 2, actionsTaken: [] },
+    },
+    moves,
+  });
+  return boardFaces(states, result).map((faces) => Object.fromEntries(faces));
+};
 
-describe("scaredMouse", () => {
-  test("every mouse of the site gets the scared face on its own body", () => {
-    expect(mice.length).toBeGreaterThan(0);
-    for (const file of mice) {
-      const svg = readFileSync(join(PAWNS, file), "utf8");
-      const scared = scaredMouse(svg);
-      // The body, in its own colour, is the same; the calm eye is gone.
-      const body = /<path d="M13\.6 83 [^>]*>/g;
-      expect(scared.match(body)).toEqual(svg.match(body));
-      const calmEye = 'rx="11" ry="11.66" fill="#ffffff"';
-      expect(svg).toContain(calmEye);
-      expect(scared).not.toContain(calmEye);
-      // The eyebrows keep the mouse's own dark shade.
-      const brow = /stroke="(#\w+)" stroke-width="2\.6"/.exec(svg)?.[1];
-      expect(scared).toContain(`stroke="${brow}" stroke-width="4.2"`);
-      // Well formed: every group and clip that opens closes.
-      for (const tag of ["g", "clipPath", "svg"]) {
-        const opens = scared.match(new RegExp(`<${tag}[ >]`, "g"))?.length;
-        expect(scared.split(`</${tag}>`).length - 1).toBe(opens ?? 0);
-      }
-    }
+describe("boardFaces", () => {
+  test("the site's rule on each board: calm beside a cat behind a wall", () => {
+    // Red's cat is 3 steps from blue's mouse along the top row, and then 7
+    // round blue's two walls; blue's cat stays at 3.
+    expect(facesOf([">a4.>a3"])).toEqual([
+      { "p1-mouse": "scared", "p2-mouse": "scared" },
+      { "p1-mouse": "scared" },
+    ]);
   });
 
-  test("a mouse with another drawing, and a cat, are refused", () => {
-    const svg = readFileSync(join(PAWNS, "mouse-red.svg"), "utf8");
-    const others = [
-      svg.replaceAll('cx="36.4"', 'cx="35"'),
-      svg.replaceAll('cx="23.2"', 'cx="22"'),
-      svg.replace('stroke-width="2.6"', 'stroke-width="2.7"'),
-      readFileSync(join(PAWNS, "cat-red.svg"), "utf8"),
-    ];
-    for (const other of others) {
-      expect(() => scaredMouse(other)).toThrow("draw its scared face again");
-    }
+  test("the result counts on the last board only", () => {
+    const won = facesOf([">a4.>a3"], { winner: 1, reason: "resignation" });
+    expect(won[0]).toEqual({ "p1-mouse": "scared", "p2-mouse": "scared" });
+    expect(won[1]).toEqual({ "p1-cat": "happy", "p1-mouse": "scared" });
   });
+});
+
+describe("faceDrawing", () => {
+  const file = (name: string) =>
+    readFileSync(
+      join(import.meta.dir, "../../frontend/public/pawns", `${name}.svg`),
+      "utf8",
+    ).trim();
+
+  test("draws what the site's face file holds, and nothing for a calm pawn", () => {
+    const cat = { type: "cat", coat: "ruthless", color: "red" };
+    expect(faceDrawing(cat, "hunting")?.()).toBe(
+      file("cat-ruthless-hunting-red"),
+    );
+    const mouse = { type: "mouse", color: "blue" };
+    expect(faceDrawing(mouse, "scared")?.()).toBe(file("mouse-scared-blue"));
+    expect(faceDrawing(mouse, undefined)).toBeNull();
+  });
+});
+
+test("a pawn's key names its player and its piece", () => {
+  expect(pawnKey({ player: 2, type: "mouse" })).toBe("p2-mouse");
 });
 
 describe("calledScared", () => {
@@ -63,58 +82,5 @@ describe("calledScared", () => {
     expect(calledScared(events, 10, pawns)).toEqual([1]);
     expect(calledScared(events, 9, pawns)).toEqual([]);
     expect(calledScared(events, 11, pawns)).toEqual([]);
-  });
-});
-
-describe("scaredMice", () => {
-  const track = (
-    hunter: string,
-    target: string,
-    player: number,
-    walks: number[],
-  ) => ({ hunter: { type: hunter }, target: { type: target, player }, walks });
-
-  test("a mouse is scared from 3 steps to the catch, each on its own", () => {
-    expect(SCARED_STEPS).toBe(3);
-    const tracks = [
-      track("cat", "mouse", 2, [4, 3, 1, 0]),
-      track("cat", "mouse", 1, [9, 9, 3, 4]),
-    ];
-    expect([0, 1, 2, 3].map((i) => [...scaredMice(tracks, i)])).toEqual([
-      [],
-      [2],
-      [2, 1],
-      [2],
-    ]);
-  });
-
-  test("only a mouse that a cat hunts", () => {
-    const tracks = [
-      track("mouse", "elephant", 1, [1]),
-      track("cat", "home", 1, [1]),
-      track("dog", "cat", 2, [1]),
-    ];
-    expect([...scaredMice(tracks, 0)]).toEqual([]);
-  });
-
-  test("the steps go round the walls: calm beside a cat behind one", () => {
-    // Red's cat is 3 steps from blue's mouse along the top row, and then 7
-    // round blue's two walls; blue's cat stays at 3.
-    const { tracks } = replayDistances({
-      variant: "standard",
-      boardWidth: 4,
-      boardHeight: 4,
-      initialState: {
-        pawns: {
-          p1: { cat: [0, 0], mouse: [3, 3] },
-          p2: { cat: [3, 0], mouse: [0, 3] },
-        },
-        walls: [],
-        turn: { playerId: 2, actionsTaken: [] },
-      },
-      moves: [">a4.>a3"],
-    });
-    expect([...scaredMice(tracks, 0)].sort()).toEqual([1, 2]);
-    expect([...scaredMice(tracks, 1)]).toEqual([1]);
   });
 });

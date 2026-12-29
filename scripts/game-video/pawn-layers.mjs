@@ -17,21 +17,49 @@ import { PLAYER_COLORS } from "../../frontend/src/lib/player-colors.ts";
 import {
   BOT_COATS,
   PAWN_TYPES,
+  facesOf,
   pawnFileName,
 } from "../../shared/domain/pawn-styles.ts";
 
-/** Every pawn file of the site: what it draws, by its path. */
+const LOOKS = [
+  ...PAWN_TYPES.map((type) => ({ type })),
+  ...BOT_COATS.map((coat) => ({ type: "cat", coat })),
+];
+
+/** Every calm pawn file of the site: what it draws, by its path. */
 const PAWN_BY_PATH = new Map(
-  [
-    ...PAWN_TYPES.map((type) => ({ type })),
-    ...BOT_COATS.map((coat) => ({ type: "cat", coat })),
-  ].flatMap((look) =>
+  LOOKS.flatMap((look) =>
     PLAYER_COLORS.map((color) => [
       `/pawns/${pawnFileName(look, color)}`,
       { ...look, color },
     ]),
   ),
 );
+
+/** Every file of a pawn with a face. The capture blocks them (pawn-faces.mjs). */
+export const FACE_PATHS = LOOKS.flatMap((look) =>
+  facesOf(look.type).flatMap((face) =>
+    PLAYER_COLORS.map((color) => `/pawns/${pawnFileName(look, color, face)}`),
+  ),
+);
+/** @param {URL} url */
+export const isFaceFile = (url) => FACE_PATHS.includes(url.pathname);
+
+/**
+ * The spot of a pawn among the spots of its cell. A spot of a capture since
+ * 2027 names its picture's piece and colour. An older one does not, and that page
+ * drew the pawns of a cell in the order of the state's list: `n` is the pawn's
+ * place in it. (The site draws the pair that wins in its own order.)
+ * @template {{ type?: string, color?: string }} S
+ * @param {S[]} here
+ * @param {{ type: string, color: string | undefined }} pawn
+ * @param {number} n
+ * @returns {S | undefined}
+ */
+export const spotOf = (here, { type, color }, n) =>
+  here.some((s) => s.type !== undefined)
+    ? here.find((s) => s.type === type && s.color === color)
+    : here[n];
 
 /**
  * The pawn that an image of `origin` draws ({type, coat?, color}), or null when the

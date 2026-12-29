@@ -79,10 +79,18 @@ import {
 } from "./capture-replay-frames.mjs";
 import {
   composePawn as composePawnAt,
+  FACE_PATHS,
+  isFaceFile,
   newComposePage,
   pawnOf,
+  spotOf,
 } from "./pawn-layers.mjs";
-import { calledScared, scaredMice, scaredMouse } from "./pawn-faces.mjs";
+import {
+  boardFaces,
+  calledScared,
+  faceDrawing,
+  pawnKey,
+} from "./pawn-faces.mjs";
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
 import {
   isLabGame,
@@ -1606,6 +1614,8 @@ const openGamePage = async (dpr) => {
     (url) => url.origin !== new URL(ORIGIN).origin,
     (route) => route.abort(),
   );
+  // The page leaves a pawn calm when its face does not come.
+  await page.route(isFaceFile, (route) => route.abort());
 
   /*
     Read the page's OWN replay request rather than making a second one. That
@@ -2598,6 +2608,15 @@ const captureResult = cached
         return pressed.length === 1 ? pressed[0] : Number.NaN;
       },
       capture: async (expectedPly) => {
+        // A page asks for a face first and leaves the pawn calm when it does not
+        // come (openGamePage blocks them): no picture before that.
+        await game.waitForFunction(
+          (faces) =>
+            ![...document.querySelectorAll('img[src*="/pawns/"]')].some((img) =>
+              faces.includes(new URL(img.src).pathname),
+            ),
+          FACE_PATHS,
+        );
         const file = join(
           WORK,
           `board-${String(expectedPly + 1).padStart(4, "0")}.png`,
@@ -2625,30 +2644,35 @@ const captureResult = cached
             return pawn ? [{ ...pawn, src }] : [];
           });
         }
+        const drawnSpots = await game.evaluate((c) => {
+          const spots = [];
+          for (const img of document.querySelectorAll('img[src*="/pawns/"]')) {
+            const r = img.getBoundingClientRect();
+            const x = r.x + r.width / 2;
+            const y = r.y + r.height / 2;
+            const inside =
+              x > c.x && x < c.x + c.width && y > c.y && y < c.y + c.height;
+            // A pawn on the board is about a cell; the seat cards are bigger.
+            if (inside && r.width < c.width / 4) {
+              spots.push({
+                src: img.src,
+                x: (x - c.x) / c.width,
+                y: (y - c.y) / c.height,
+                w: r.width / c.width,
+                h: r.height / c.height,
+              });
+            }
+          }
+          return spots;
+        }, clip);
         pawnSpots.set(
           expectedPly + 1,
-          await game.evaluate((c) => {
-            const spots = [];
-            for (const img of document.querySelectorAll(
-              'img[src*="/pawns/"]',
-            )) {
-              const r = img.getBoundingClientRect();
-              const x = r.x + r.width / 2;
-              const y = r.y + r.height / 2;
-              const inside =
-                x > c.x && x < c.x + c.width && y > c.y && y < c.y + c.height;
-              // A pawn on the board is about a cell; the seat cards are bigger.
-              if (inside && r.width < c.width / 4) {
-                spots.push({
-                  x: (x - c.x) / c.width,
-                  y: (y - c.y) / c.height,
-                  w: r.width / c.width,
-                  h: r.height / c.height,
-                });
-              }
-            }
-            return spots;
-          }, clip),
+          drawnSpots.map(({ src, ...spot }) => {
+            const pawn = pawnOf(src, ORIGIN);
+            return pawn
+              ? { ...spot, type: pawn.type, color: pawn.color }
+              : spot;
+          }),
         );
         wallSpots.set(
           expectedPly + 1,
@@ -2783,7 +2807,12 @@ if (EDL) {
       WORK,
       `prey-p${player}-${type}${scared ? "-scared" : ""}.png`,
     );
-    await composePawn(page, hits[0].src, file, scared ? scaredMouse : null);
+    await composePawn(
+      page,
+      hits[0].src,
+      file,
+      faceDrawing(hits[0], scared ? "scared" : undefined),
+    );
     return { url: fileUrl(file) };
   };
   for (const ev of EDL.events) {
@@ -3812,8 +3841,8 @@ const CATCH =
     : null;
 
 /**
- * The pawns the page drew on board `i`, each with its owner, type and cell:
- * the page draws the pawns of one cell in the order of the state's list.
+ * The pawns the page drew on board `i`, each with its owner, type and cell
+ * (spotOf).
  */
 const pawnsOn = (i) => {
   const taken = new Map();
@@ -3827,31 +3856,35 @@ const pawnsOn = (i) => {
     );
     const n = taken.get(p.cell.join()) ?? 0;
     taken.set(p.cell.join(), n + 1);
-    return here[n]
-      ? [{ player: p.playerId, type: p.type, cell: p.cell, ...here[n] }]
+    const color = pawnOf(cardFor(p.playerId).src, ORIGIN)?.color;
+    const spot = spotOf(here, { type: p.type, color }, n);
+    return spot
+      ? [{ ...spot, player: p.playerId, type: p.type, cell: p.cell }]
       : [];
   });
 };
-const pawnKey = (p) => `p${p.player}-${p.type}`;
-/** The players whose mouse is scared on each board (pawn-faces.mjs). */
-const SCARED_MICE = REPLAYED
-  ? REPLAYED.states.map((_, i) => {
+/** The faces on each board, by pawnKey (pawn-faces.mjs). */
+const FACES = REPLAYED
+  ? boardFaces(REPLAYED.states, replay.state.result).map((faces, i) => {
       const on = pawnsOn(i).map((p) => ({ ...p, cell: termOfCell(p.cell) }));
-      return new Set([
-        ...scaredMice(REPLAYED.tracks, i),
-        ...calledScared(EVENTS, i, on),
-      ]);
+      for (const player of calledScared(EVENTS, i, on)) {
+        const key = pawnKey({ player, type: "mouse" });
+        if (faces.get(key) !== "caught") faces.set(key, "scared");
+      }
+      return faces;
     })
   : [];
-const isScared = (p, i) =>
-  p.type === "mouse" && Boolean(SCARED_MICE[i]?.has(p.player));
+/** The face of a pawn on board `i`, or undefined for the calm one. */
+const faceOf = (p, i) => FACES[i]?.get(pawnKey(p));
 /**
  * The picture of a pawn (PAWN_FILES) with the face it has on board `i`. A
  * move changes the face as it lands, so what glides on ply `i` has board
  * `i`'s.
  */
-const faceKey = (p, i) =>
-  isScared(p, i) ? `${pawnKey(p)}-scared` : pawnKey(p);
+const faceKey = (p, i) => {
+  const face = faceOf(p, i);
+  return face ? `${pawnKey(p)}-${face}` : pawnKey(p);
+};
 /** Whether a lead zoom's frame holds the first and the last cell of a step. */
 const inLeadFrame = (s, lead) =>
   [s.way[0], s.way[s.way.length - 1]].every((c) =>
@@ -4047,8 +4080,8 @@ const SHAKING = ["scared", "laugh", "knock"];
  * `boardFrames` with the strong arrows. null without an edit list;
  * {recapture}: the capture is older than the pawn art, which a live capture
  * mends (turn-art); {stop}: why no capture can (turn-pawn). A board with a
- * scared mouse is drawn again also after a move of walls. `calm`: the same
- * position with every mouse's own face, for the opening and under a laugh
+ * face on it is drawn again also after a move of walls. `calm`: the same
+ * position with every pawn's calm face, for the opening and under a laugh
  * (Wall Game Director, 2026-12-27). `loose`: for each event that
  * shakes a pawn (SHAKING), by the cell of a pawn on an arrow, the board
  * without that pawn and the pawn alone, so that the arrow stays still.
@@ -4081,10 +4114,16 @@ const TURN_LOOK = await (async () => {
       const file = join(WORK, `pawn-${pawnKey(p)}.png`);
       await composePawn(page, found[0].src, file);
       PAWN_FILES.set(pawnKey(p), file);
-      if (SCARED_MICE.some((_, i) => isScared(p, i))) {
-        const scared = join(WORK, `pawn-${pawnKey(p)}-scared.png`);
-        await composePawn(page, found[0].src, scared, scaredMouse);
-        PAWN_FILES.set(`${pawnKey(p)}-scared`, scared);
+      for (const face of new Set(FACES.flatMap((_, i) => faceOf(p, i) ?? []))) {
+        const key = `${pawnKey(p)}-${face}`;
+        const faced = join(WORK, `pawn-${key}.png`);
+        await composePawn(
+          page,
+          found[0].src,
+          faced,
+          faceDrawing(found[0], face),
+        );
+        PAWN_FILES.set(key, faced);
       }
     }
     const last = REPLAYED.movers.length;
@@ -4149,7 +4188,7 @@ const TURN_LOOK = await (async () => {
       const ways = { cells: clean.cells(i), gaps: clean.gaps(i) };
       const moved = i > 0 && routes[i].length > 0;
       const faces = pawns[i]
-        .filter((p) => isScared(p, i))
+        .filter((p) => faceOf(p, i))
         .map((p) => ({ ...p, src: faceKey(p, i), was: pawnKey(p) }));
       if (moved || faces.length > 0) {
         // The capture picture stands for the two pawns of its cell: the last
@@ -6938,7 +6977,7 @@ const renderStyle = async (styleName) => {
    * clear (stage.html __pawnSprite). The last board has no pawn on that cell
    * (TURN_LOOK).
    */
-  const capturePicture = await (async () => {
+  const catchPictures = await (async () => {
     const L = LAST_BOARD;
     if (!wallz || !CAPTURE_PLACE) return null;
     const { s, catcher, caught, boxes } = CAPTURE_PLACE;
@@ -6958,7 +6997,8 @@ const renderStyle = async (styleName) => {
       capture made before the pawn art was kept falls back to the cut.
     */
     let artPage = null;
-    const sprite = async (p, file) => {
+    const sprite = async (p, name, face) => {
+      const file = `capture-${name}${face ? `-${face}` : ""}.png`;
       const found = seatPawnArt(p.player, p.type);
       if (found.length === 1) {
         artPage ??= await newComposePage(browser, portraitPageOptions);
@@ -6967,7 +7007,7 @@ const renderStyle = async (styleName) => {
           artPage,
           found[0].src,
           path,
-          isScared(p, L) ? scaredMouse : null,
+          faceDrawing(found[0], face),
         );
         // As a data: URL: a file: one taints the stage's canvas.
         const data = `data:image/png;base64,${readFileSync(path).toString("base64")}`;
@@ -7002,9 +7042,6 @@ const renderStyle = async (styleName) => {
       writeFileSync(path, Buffer.from(png.split(",")[1], "base64"));
       return { src: fileUrl(path), art };
     };
-    const mouse = await sprite(caught, "capture-mouse.png");
-    const cat = await sprite(catcher, "capture-cat.png");
-    await artPage?.close();
     // Where each pawn's art is drawn (its box less the picture's clear
     // margin): what an overlay avoids (pawnBoxes).
     const artIn = (b, a) => ({
@@ -7013,14 +7050,25 @@ const renderStyle = async (styleName) => {
       x1: b.x + a.x1 * b.w,
       y1: b.y + a.y1 * b.h,
     });
-    return {
-      ...boxes,
-      mouseSrc: mouse.src,
-      catSrc: cat.src,
-      mouseArt: artIn(boxes.mouse, mouse.art),
-      catArt: artIn(boxes.cat, cat.art),
+    // A face changes when the piece lands, never as it glides (Wall Game
+    // Director, 2026-12-29).
+    const pictureOn = async (i) => {
+      const mouse = await sprite(caught, "mouse", faceOf(caught, i));
+      const cat = await sprite(catcher, "cat", faceOf(catcher, i));
+      return {
+        ...boxes,
+        mouseSrc: mouse.src,
+        catSrc: cat.src,
+        mouseArt: artIn(boxes.mouse, mouse.art),
+        catArt: artIn(boxes.cat, cat.art),
+      };
     };
+    const landed = await pictureOn(L);
+    const gliding = await pictureOn(L - 1);
+    await artPage?.close();
+    return { landed, gliding };
   })();
+  const capturePicture = catchPictures?.landed ?? null;
 
   /**
    * The position (board index) whose numbers wait for its `race` flash
@@ -10911,7 +10959,7 @@ const renderStyle = async (styleName) => {
         capture: caught
           ? {
               ...catchGlide({
-                picture: capturePicture,
+                picture: catchPictures.gliding,
                 mover: CATCH.moved === CATCH.hunter ? "cat" : "mouse",
                 step,
                 waiting: s.waiting,
