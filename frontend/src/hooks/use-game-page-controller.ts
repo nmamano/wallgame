@@ -170,6 +170,8 @@ export interface RematchState {
   requestId: number;
   decliner?: PlayerId;
   offerer?: PlayerId;
+  /** Why the player's last press was refused. The next rematch event ends it. */
+  refusal?: string;
 }
 
 type ReadOnlyAccess = Extract<
@@ -489,6 +491,8 @@ export function useGamePageController(gameId: string) {
   const isCreator = localRole === "host";
 
   const accessKind = access?.kind ?? null;
+  /** The server does not know this game: a wrong link, or one that is not kept. */
+  const isGameGone = accessKind === "not-found";
   const readOnlyAccess = useMemo<ReadOnlyAccess | null>(() => {
     if (!access) {
       return null;
@@ -944,6 +948,7 @@ export function useGamePageController(gameId: string) {
           ...prev,
           status: "declined",
           decliner,
+          refusal: undefined,
           responses: {
             ...prev.responses,
             [decliner]: "declined",
@@ -1528,6 +1533,7 @@ export function useGamePageController(gameId: string) {
       setRematchState((prev) => ({
         ...prev,
         status: "idle",
+        refusal: undefined,
         responses: { 1: "pending", 2: "pending" },
       }));
       addSystemMessage(
@@ -1666,8 +1672,9 @@ export function useGamePageController(gameId: string) {
   // matching panel for that transient null state causes a Dialog open→close
   // flash (and on fresh page loads the Radix Dialog overlay can get stuck).
   const lifecycleIsWaiting =
-    authoritativeLifecycle === "waiting" ||
-    (authoritativeLifecycle == null && access != null);
+    !isGameGone &&
+    (authoritativeLifecycle === "waiting" ||
+      (authoritativeLifecycle == null && access != null));
   const isAuthoritativeWaiting =
     isRemoteFlow && !isReadOnlySession && lifecycleIsWaiting;
   const matchingPanelOpen = isRemoteFlow
@@ -2478,6 +2485,10 @@ export function useGamePageController(gameId: string) {
     [addSystemMessage, getPlayerName],
   );
 
+  const setRematchRefusal = useCallback((refusal: string | undefined) => {
+    setRematchState((prev) => ({ ...prev, refusal }));
+  }, []);
+
   const handleAcceptRematch = useCallback(() => {
     if (!primaryLocalPlayerId) return;
     if (!canOfferRematch) return;
@@ -2488,7 +2499,7 @@ export function useGamePageController(gameId: string) {
         !seatController ||
         typeof seatController.respondToRematch !== "function"
       ) {
-        setActionError(
+        setRematchRefusal(
           describeControllerError(actionKind, {
             kind: "ControllerUnavailable",
             action: actionKind,
@@ -2496,12 +2507,14 @@ export function useGamePageController(gameId: string) {
         );
         return;
       }
-      setActionError(null);
+      setRematchRefusal(undefined);
       void seatController
         .respondToRematch("accepted")
         .then((result) => {
           if (!result.ok) {
-            setActionError(describeControllerError(actionKind, result.error));
+            setRematchRefusal(
+              describeControllerError(actionKind, result.error),
+            );
             return;
           }
           setRematchState((prev) => {
@@ -2521,7 +2534,7 @@ export function useGamePageController(gameId: string) {
         })
         .catch((error) => {
           console.error(error);
-          setActionError(
+          setRematchRefusal(
             buildUnexpectedControllerErrorMessage(actionKind, error),
           );
         });
@@ -2535,7 +2548,7 @@ export function useGamePageController(gameId: string) {
     isMultiplayerMatch,
     primaryLocalPlayerId,
     respondToRematch,
-    setActionError,
+    setRematchRefusal,
     getSeatController,
   ]);
 
@@ -2549,7 +2562,7 @@ export function useGamePageController(gameId: string) {
         !seatController ||
         typeof seatController.respondToRematch !== "function"
       ) {
-        setActionError(
+        setRematchRefusal(
           describeControllerError(actionKind, {
             kind: "ControllerUnavailable",
             action: actionKind,
@@ -2557,12 +2570,14 @@ export function useGamePageController(gameId: string) {
         );
         return;
       }
-      setActionError(null);
+      setRematchRefusal(undefined);
       void seatController
         .respondToRematch("declined")
         .then((result) => {
           if (!result.ok) {
-            setActionError(describeControllerError(actionKind, result.error));
+            setRematchRefusal(
+              describeControllerError(actionKind, result.error),
+            );
             return;
           }
           setRematchState((prev) => ({
@@ -2580,7 +2595,7 @@ export function useGamePageController(gameId: string) {
         })
         .catch((error) => {
           console.error(error);
-          setActionError(
+          setRematchRefusal(
             buildUnexpectedControllerErrorMessage(actionKind, error),
           );
         });
@@ -2594,7 +2609,7 @@ export function useGamePageController(gameId: string) {
     isMultiplayerMatch,
     primaryLocalPlayerId,
     respondToRematch,
-    setActionError,
+    setRematchRefusal,
     getSeatController,
   ]);
 
@@ -2607,7 +2622,7 @@ export function useGamePageController(gameId: string) {
     const actionKind: ControllerActionKind = "offerRematch";
     const seatController = getSeatController(primaryLocalPlayerId);
     if (!seatController || typeof seatController.offerRematch !== "function") {
-      setActionError(
+      setRematchRefusal(
         describeControllerError(actionKind, {
           kind: "ControllerUnavailable",
           action: actionKind,
@@ -2616,12 +2631,12 @@ export function useGamePageController(gameId: string) {
       return;
     }
     if (!primaryLocalPlayerId) return;
-    setActionError(null);
+    setRematchRefusal(undefined);
     void seatController
       .offerRematch()
       .then((result) => {
         if (!result.ok) {
-          setActionError(describeControllerError(actionKind, result.error));
+          setRematchRefusal(describeControllerError(actionKind, result.error));
           return;
         }
         rematchRequestIdRef.current += 1;
@@ -2639,7 +2654,7 @@ export function useGamePageController(gameId: string) {
       })
       .catch((error) => {
         console.error(error);
-        setActionError(
+        setRematchRefusal(
           buildUnexpectedControllerErrorMessage(actionKind, error),
         );
       });
@@ -2649,7 +2664,7 @@ export function useGamePageController(gameId: string) {
     isMultiplayerMatch,
     openRematchWindow,
     primaryLocalPlayerId,
-    setActionError,
+    setRematchRefusal,
     getSeatController,
   ]);
 
@@ -2846,8 +2861,9 @@ export function useGamePageController(gameId: string) {
       return;
     }
     // With isUpdateNeeded, the phone app loads its new version and comes back to
-    // this page. A local game would be in the way, and nobody asked for it.
-    if (isMultiplayerMatch || isUpdateNeeded) {
+    // this page. A local game would be in the way, and nobody asked for it. The
+    // same for the link of a game that is gone.
+    if (isMultiplayerMatch || isUpdateNeeded || isGameGone) {
       setHasLocalConfig(false);
       setLoadError(null);
       setIsLoadingConfig(false);
@@ -2974,6 +2990,7 @@ export function useGamePageController(gameId: string) {
     isResolvingAccess,
     isMultiplayerMatch,
     isUpdateNeeded,
+    isGameGone,
     isReadOnlySession,
     resetViewModel,
   ]);
@@ -4100,6 +4117,7 @@ export function useGamePageController(gameId: string) {
   };
   const controller = {
     accessKind,
+    isGameGone,
     /** While "Retry puzzle" waits for a pause of new games to end. */
     pauseDialog,
     // What a restart of the phone app's page would lose: a local game, or the

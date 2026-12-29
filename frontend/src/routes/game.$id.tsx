@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
+import { GameGone } from "@/components/game-gone";
 import { MatchingStagePanel } from "@/components/matching-stage-panel";
 import { PlayerTimerCard } from "@/components/player-timer-card";
 import { ActionsPanel } from "@/components/actions-panel";
@@ -375,6 +376,13 @@ function GamePageContent() {
     </>
   );
 
+  if (controller.isGameGone) return <GameGone />;
+
+  // Why a rematch was refused goes before how the game ended: it answers the
+  // player's last press.
+  const endgameNotice =
+    actions.endgame.rematchState.refusal ?? actions.endgame.resultNotice;
+
   if (!isLargeScreen) {
     // Board renders flush (no padding) — the measured container IS the grid space.
     // For < 8 columns, use 8 as reference so cells don't grow oversized.
@@ -580,9 +588,9 @@ function GamePageContent() {
           {/* A whole sentence about how the game ended: the toolbar below cuts
               its text at two lines beside the buttons. Above the board, which
               paints over its own box on a phone held sideways. */}
-          {actions.endgame.resultNotice && (
+          {endgameNotice && (
             <div className="relative z-20 shrink-0 border-t border-border bg-card px-3 py-2 text-center text-sm">
-              {actions.endgame.resultNotice}
+              {endgameNotice}
             </div>
           )}
           {/* The end of a daily video's puzzle: its next step gets a strip of

@@ -41,6 +41,7 @@ import {
 import {
   NEW_GAMES_PAUSED_MESSAGE,
   NewGamesPausedError,
+  REMATCH_PAUSED_MESSAGE,
   readDrainState,
 } from "../games/drain";
 import { moderateMessage } from "../chat/moderation";
@@ -2470,6 +2471,14 @@ const handleActionRequest = async (
       const opponent =
         opponentRole === "host" ? session.players.host : session.players.joiner;
 
+      // Refused at the offer, for the reason in handleRematchOffer.
+      if (readDrainState().draining) {
+        sendActionNack(socket, message, "REMATCH_NOT_AVAILABLE", {
+          error: new Error(REMATCH_PAUSED_MESSAGE),
+        });
+        return;
+      }
+
       const offer = offerRematch({ id: socket.sessionId, playerId });
       if (offer === "unavailable") {
         sendActionNack(socket, message, "REMATCH_NOT_AVAILABLE", {
@@ -2602,7 +2611,14 @@ const handleActionRequest = async (
         });
         const nackCode: ActionNackCode =
           decision === "accepted" ? "REMATCH_NOT_AVAILABLE" : "INTERNAL_ERROR";
-        sendActionNack(socket, message, nackCode, { error });
+        // The pause has no check before the accept: a rematch that has already
+        // started is no new game, and its second accept must still find it.
+        sendActionNack(socket, message, nackCode, {
+          error:
+            error instanceof NewGamesPausedError
+              ? new Error(REMATCH_PAUSED_MESSAGE)
+              : error,
+        });
       }
       return;
     }

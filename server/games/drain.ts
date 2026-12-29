@@ -68,6 +68,10 @@ export const DRAIN_TTL_MS = 20 * 60 * 1000;
 export const NEW_GAMES_PAUSED_MESSAGE =
   "New games are paused for a few minutes. Any game already in progress keeps going - please try again shortly.";
 
+/** The same to a player whose game is over: nothing of theirs is in progress. */
+export const REMATCH_PAUSED_MESSAGE =
+  "New games are paused for a few minutes. Please try again shortly.";
+
 export interface DrainState {
   draining: boolean;
   /** When the current drain lapses, or null when nothing is draining. */
