@@ -42,7 +42,7 @@ import {
   isDeletedLogin,
   refuseDeletedLogin,
 } from "../deleted-logins";
-import { assertNewGamesAllowed } from "./drain";
+import { assertNewGamesAllowed, readDrainState } from "./drain";
 import { pickGuestName } from "./guest-names";
 
 // Match type determines how players join the game
@@ -61,6 +61,8 @@ export interface SessionPlayer {
   socketToken: string;
   displayName: string;
   connected: boolean;
+  /** Whether this seat ever opened THIS game; a rematch starts at false. */
+  everConnected: boolean;
   ready: boolean;
   lastSeenAt: number;
   appearance: PlayerAppearance;
@@ -823,6 +825,78 @@ const refreshAbandonTimer = (sessionId: string): void => {
   });
 };
 
+/** How long a deploy pause waits for a player to join a rematch. */
+const PAUSE_JOIN_WAIT_MS = 60 * 1000;
+
+/**
+ * The players a rematch waits for in vain, or none when the pause has to wait.
+ *
+ * Nil's scope (2026-12-28, board task e71c1870) is narrow, and each clause
+ * keeps a game that somebody may still play:
+ * - a friend invite stays: the friend may join during a pause (his ruling of
+ *   2026-08-17);
+ * - a game with a move in it stays, also when one player made it alone;
+ * - a player who joined and left stays: they are not a player who did not join;
+ * - a bot game ends by itself after sixty seconds without its player.
+ *
+ * `lastSeenAt` is the creation of the rematch until the player's page asks for
+ * the game, so a page that is still loading gets its own minute.
+ */
+const playersWhoNeverJoined = (
+  session: GameSession,
+  now: number,
+): PlayerId[] => {
+  if (
+    session.rematchNumber === 0 ||
+    session.gameState.status !== "playing" ||
+    session.gameState.moveCount > 0 ||
+    isBotGame(session)
+  ) {
+    return [];
+  }
+  return [session.players.host, session.players.joiner]
+    .filter(
+      (player) =>
+        !player.everConnected && now - player.lastSeenAt >= PAUSE_JOIN_WAIT_MS,
+    )
+    .map((player) => player.playerId);
+};
+
+/**
+ * During a deploy pause, ends each rematch that a player never joined. Without
+ * this the pause lasts as long as that game: 24 minutes on 2026-12-27.
+ *
+ * The question and the ending are one synchronous step, and so is a player's
+ * arrival in `updateConnectionState`. So a late player either joins first and
+ * keeps the game, or finds it finished and cannot begin it.
+ */
+export const endUnjoinedRematches = (now: number = Date.now()): void => {
+  if (!readDrainState(now).draining) return;
+  for (const session of sessions.values()) {
+    const notJoined = playersWhoNeverJoined(session, now);
+    if (notJoined.length === 0) continue;
+    const sessionId = session.id;
+    // One game that cannot end must not keep the others.
+    try {
+      const state = applyActionToSession(session, {
+        kind: "abort",
+        notJoined,
+        timestamp: now,
+      });
+      console.info("[pause] rematch ended, a player never joined", {
+        sessionId,
+        notJoined,
+        socketConnects: summarizeSocketConnects(session.socketConnects),
+      });
+      onTimeoutCallback?.(sessionId, state).catch((error: unknown) => {
+        console.error("[pause] callback error", { sessionId, error });
+      });
+    } catch (error) {
+      console.error("[pause] could not end a rematch", { sessionId, error });
+    }
+  }
+};
+
 /**
  * Puts a new session in the map and starts its abandonment clock.
  *
@@ -1320,6 +1394,7 @@ export const createGameSession = (args: {
           placeholder: `Player ${hostPlayerId}`,
         }),
         connected: false,
+        everConnected: false,
         ready: true,
         lastSeenAt: now,
         appearance: args.hostAppearance ?? {},
@@ -1335,6 +1410,7 @@ export const createGameSession = (args: {
         socketToken: guestSocketToken,
         displayName: joinerDisplayName,
         connected: false,
+        everConnected: false,
         ready: joinerReady,
         lastSeenAt: now,
         appearance: {},
@@ -1854,7 +1930,9 @@ const isSessionOver = (session: GameSession): boolean =>
  *   zero, the friend joins a second later, and the deploy lands on a game that
  *   has just begun. Counting the lobby closes it without refusing the friend.
  *   Nothing waits forever: a lobby whose host has gone is ended by the
- *   abandonment timers above, so the count still converges.
+ *   abandonment timers above, so the count still converges. A rematch that a
+ *   player never joined really ends during a drain (`endUnjoinedRematches`),
+ *   so it needs no exception here.
  *
  * Uncapped as well, unlike the list: a count that stopped at 100 would tell a
  * deploy the drain had converged when it had not.
@@ -2436,6 +2514,7 @@ export const createRematchSession = (
         token: hostCredentials.token,
         socketToken: hostCredentials.socketToken,
         connected: false,
+        everConnected: false,
         ready: true,
         lastSeenAt: now,
         ratingAtStart: previous.players.host.elo,
@@ -2446,6 +2525,7 @@ export const createRematchSession = (
         token: joinerCredentials.token,
         socketToken: joinerCredentials.socketToken,
         connected: false,
+        everConnected: false,
         ready: true,
         lastSeenAt: now,
         ratingAtStart: previous.players.joiner.elo,
@@ -2505,6 +2585,7 @@ export const updateConnectionState = (args: {
     return;
   }
   player.connected = args.connected;
+  if (args.connected) player.everConnected = true;
   player.lastSeenAt = Date.now();
   session.updatedAt = Date.now();
   // A game whose player walked away has to end itself. Without a clock there is
