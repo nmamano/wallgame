@@ -46,20 +46,50 @@ final class UpdatesTest: AppTest {
 
     installs("repair")
     plays("repair")
+
+    use("repair")
+    restart()
+    tap(text("Puzzles"), untilExists: text("Solve"))
+    // By a deploy, and then by a rollback.
+    follows("open")
+    follows("repair")
+    use("too-new")
+    text("Solve").tap()
+    XCTAssertTrue(
+      text("Please update the app to play online.").waitForExistence(timeout: 40))
+    screenshot("too-new")
+    XCTAssertEqual(filesSent(), [])
+    print("PROOF too-new: not loaded, and the app says why")
+    plays("too-new")
     print("PROOF all right")
   }
 
-  /// A good build installs with its changed file only, and stays.
+  /// A good build installs with its changed files only, and stays. They are the
+  /// home page's code, and index.html, which holds the build's id.
   private func installs(_ name: String) {
     use(name)
     restart()
     until("\(name) runs") { self.starts().last == name }
-    XCTAssertEqual(filesSent().count, 1, "\(filesSent())")
+    XCTAssertEqual(filesSent().count, 2, "\(filesSent())")
     Thread.sleep(forTimeInterval: goBack)
     restart()
     Thread.sleep(forTimeInterval: 10)
     XCTAssertEqual(starts().last, name)
-    print("PROOF \(name): runs and stays; \(filesSent().count) file loaded")
+    print("PROOF \(name): runs and stays; \(filesSent().count) files loaded")
+  }
+
+  /// The server gets another build while the app is open on the puzzles page. A
+  /// tap there brings the app to it, and back to that page.
+  private func follows(_ name: String) {
+    use(name)
+    text("Solve").tap()
+    XCTAssertTrue(text("Getting the new version...").waitForExistence(timeout: 10))
+    screenshot("\(name)-getting")
+    until("\(name) runs") { self.starts().last == name }
+    XCTAssertTrue(text("Solve").waitForExistence(timeout: 60), "the page is not back")
+    XCTAssertFalse(text("Getting the new version...").exists)
+    // The build is trusted by now: the page comes back only after "ready".
+    print("PROOF \(name): a tap led to it, and the page is back")
   }
 
   /// `reports`: the bad build's own checker still runs and asks the server.
@@ -114,7 +144,8 @@ final class UpdatesTest: AppTest {
   /// The builds that started since the server's last change, in order.
   private func starts() -> [String] {
     log().filter { $0.hasPrefix("/app/build.json?from=") }.map { line in
-      let id = String(line.dropFirst("/app/build.json?from=".count))
+      let id = String(
+        line.dropFirst("/app/build.json?from=".count).prefix { $0 != "&" })
       return ids.first { $0.value == id }?.key ?? id
     }
   }

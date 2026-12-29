@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
+import { APP_BUILD_HEADER } from "../shared/contracts/app-build";
 
 /**
  * Where the phone app's pages come from: the iPhone's web view and Android's.
@@ -16,7 +17,7 @@ export const isAppOrigin = (origin: string | undefined): boolean =>
 const allowApp = cors({
   origin: APP_ORIGINS,
   allowMethods: ["GET", "POST", "PUT"],
-  allowHeaders: ["Authorization", "Content-Type"],
+  allowHeaders: ["Authorization", "Content-Type", APP_BUILD_HEADER],
   maxAge: 600,
 });
 

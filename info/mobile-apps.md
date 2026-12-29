@@ -46,17 +46,28 @@ deploy ends or waits for every online game, so no game crosses two builds. Nobod
 has to judge if a change is compatible, and a rollback works too.
 
 - The app bundle is in the same image as the server. Its build id is made by the
-  build, and the answer that names it is never cached. Each app request carries
-  the app's id; if they differ, the server answers "update needed".
-- The app loads the new files (code only, about 2 MB before compression), checks
-  their hash and restarts its pages, but **never while a game is open**, also a
-  local one.
+  build, and the answer that names it (`/app/build.json`) is never cached. Each app
+  request on `/api` and each socket carries the app's id; if they differ, the
+  server answers "update needed" (409, or the close code 4426).
+- The app looks for a new build at its start and when the server says "update
+  needed". It loads only the changed files (all of them: 3.7 MB, without the
+  songs) from `/app/files/<hash>/<name>`, checks their hash and restarts its
+  pages. Then it opens the page where the player was.
+- **It never restarts while a page says "do not restart".** The page itself says it
+  (`useAppHold` in `frontend/src/lib/app-update.ts`), because an address does not
+  show if there is something to lose: a local game, a running online game, a board
+  in use. A new page with a board needs this mark.
 - One try per build id. A build that does not start is remembered and not loaded
   again; the app returns to the one before and shows a message.
 - The bundle names the oldest app version it can run in. We raise it only when the
   new version is live in both stores. An older app shows "please update".
 - Without a match these still work: offline play, the update check, log-out and
   account deletion.
+- Before each deploy, `mobile/test/app-check.ts` starts the app's files in Chrome.
+  Both phones test a commit only when it changes a file that the start depends on
+  (`mobile/start-depends-on.txt`). A phone that went back to the build before
+  reports the failed build with its next look, and the server logs it
+  (`[app-look]`).
 
 Tool: `@capgo/capacitor-updater` with our own server. Task 2 proved it on an
 Android emulator and an iOS simulator (2026-12-25): after each kind of bad build
@@ -136,15 +147,17 @@ A site visitor sees only 5 and 6.
 5. Account deletion, with its text on the privacy page.
 6. Reports, block, filter and terms for players' names, also without chat.
 7. App bundle per deploy, the exact-build check, "please update". A deploy that
-   changes `mobile/web/` needs a green run of the workflow "Mobile" first: a
-   fault in the update check could keep phones on a build for ever.
+   changes a file of `mobile/start-depends-on.txt` needs a green run of the
+   workflow "Mobile" first: a fault in the update check could keep phones on a
+   build for ever.
 8. Sign-in on both phones, against a test server; guest games move to a new
    account, as on the site; no kept login after log-out.
 9. Offline start, haptics, share sheet, back button, safe areas, page policy.
 10. Link files and the production sign-in return. _Needs both store accounts._
 11. "Sign in with Apple" at Kinde: hidden email, token revoked at deletion.
     _Needs the Apple account._
-12. The apps' part of the privacy page, store pages, test groups, review.
+12. The apps' part of the privacy page, store pages, test groups, review. On a
+    real phone, tap "Open the store" in the message "Please update the app".
 
 Sources: [Apple guidelines](https://developer.apple.com/app-store/review/guidelines/)
 (of 2026-10-16), [Apple license](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/),
