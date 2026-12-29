@@ -12,7 +12,8 @@ import { Card } from "@/components/ui/card";
 import { Pause, Play } from "lucide-react";
 import { Board, type BoardPawn } from "@/components/board";
 import { fetchShowcaseGames } from "@/lib/api";
-import { buildHistoryState } from "@/lib/history-utils";
+import { buildHistoryState, resultAtCursor } from "@/lib/history-utils";
+import { facedPawns } from "../../../shared/domain/pawn-faces";
 import { computeLastMoves, computeLastWalls } from "@/lib/gameViewModel";
 import {
   type PlayerColor,
@@ -182,7 +183,10 @@ export function GameShowcase({ flush = false }: { flush?: boolean }) {
       showcase.matchStatus.players.map((player) => [player.playerId, player]),
     );
 
-    return displayState.getPawns().map((pawn) => {
+    return facedPawns(
+      displayState,
+      resultAtCursor(showcase.gameState, historyCursor),
+    ).map((pawn) => {
       // In Classic, homes display in the owning player's color (their destination)
       const visualPlayerId = pawn.playerId;
       const player = playersById.get(visualPlayerId);
@@ -194,7 +198,7 @@ export function GameShowcase({ flush = false }: { flush?: boolean }) {
         visualPlayerId,
       };
     });
-  }, [displayState, showcase]);
+  }, [displayState, showcase, historyCursor]);
 
   const boardWalls = useMemo(() => {
     if (!displayState) return [];

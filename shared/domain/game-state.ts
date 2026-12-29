@@ -12,7 +12,6 @@ import type {
   TimeControlConfig,
   GameConfiguration,
   GamePawnType,
-  Pawn,
   GameAction,
   GameInitialState,
   StandardInitialState,
@@ -28,7 +27,6 @@ import {
   endedBeforeBothPlayersMoved,
 } from "./game-utils";
 import {
-  boardPawns,
   clonePawns,
   hasPawn,
   isMovablePawnType,
@@ -829,15 +827,6 @@ export class GameState {
     }
     this.status = "playing";
     this.result = undefined;
-  }
-
-  /**
-   * Everything the board draws. In classic this includes each player's home,
-   * typed "home" rather than masquerading as a mouse, so callers render it
-   * directly instead of remapping it.
-   */
-  getPawns(): Pawn[] {
-    return boardPawns(this.pawns);
   }
 
   getInitialSnapshot(): { grid: Grid; pawns: GamePawns } {

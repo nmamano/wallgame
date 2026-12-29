@@ -22,6 +22,7 @@
  *      retire-the-shadow path off.
  */
 
+import { boardPawns } from "../../shared/domain/pawns";
 import { describe, it, expect, beforeEach } from "bun:test";
 import { GameState } from "../../shared/domain/game-state";
 import { buildStandardInitialState } from "../../shared/domain/standard-setup";
@@ -162,7 +163,7 @@ describe("the naive shadow session tracks a game it is not playing", () => {
     // shape of every drift, whether the cause is a dropped message or a
     // takeback the shadow was not told about.
     const next = play(state, first.bestMove, state.turn);
-    expect(next.getPawns()).not.toEqual(state.getPawns());
+    expect(boardPawns(next.pawns)).not.toEqual(boardPawns(state.pawns));
 
     const stale = askShadow(1);
     expect(stale.success).toBe(false);

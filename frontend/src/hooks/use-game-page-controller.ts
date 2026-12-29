@@ -90,7 +90,8 @@ import {
 } from "@/lib/game-state-utils";
 import type { SerializedGameState } from "../../../shared/domain/game-types";
 import { useGameViewModel } from "@/hooks/use-game-view-model";
-import { buildHistoryState } from "@/lib/history-utils";
+import { buildHistoryState, resultAtCursor } from "@/lib/history-utils";
+import { facedPawns } from "../../../shared/domain/pawn-faces";
 import type { HistoryNav } from "@/types/history";
 import {
   type PlayerType,
@@ -1860,12 +1861,15 @@ export function useGamePageController(gameId: string) {
   // Basic board pawns for hook (positions from historyState when viewing history)
   const baseBoardPawns = useMemo((): BoardPawn[] => {
     const boardState = historyState ?? gameState;
-    if (!boardState) return [];
-    return boardState.getPawns().map((pawn) => ({
+    if (!boardState || !gameState) return [];
+    return facedPawns(
+      boardState,
+      resultAtCursor(gameState, historyState ? historyCursor : null),
+    ).map((pawn) => ({
       ...pawn,
       id: pawnId(pawn),
     }));
-  }, [gameState, historyState]);
+  }, [gameState, historyState, historyCursor]);
 
   // Submit move to the seat controller (used by both onMoveReady and manual commit)
   const submitMoveToController = useCallback(
@@ -2222,22 +2226,24 @@ export function useGamePageController(gameId: string) {
     !viewingHistory && (stagedActions.length > 0 || premovedActions.length > 0);
 
   const boardPawns = useMemo((): BoardPawn[] => {
-    const boardState = historyState ?? gameState;
-    const sourceState =
-      viewingHistory || !previewState ? boardState : previewState;
-    if (!sourceState) return [];
-    const basePawns = sourceState.getPawns().map((pawn) => {
+    const { pawns: shownPawns } =
+      viewingHistory || !previewState
+        ? (historyState ?? gameState ?? {})
+        : previewState;
+    if (!shownPawns) return [];
+    // A planned move moves its pawn but changes no face (facedPawns).
+    const pawnsWithIds: BoardPawn[] = baseBoardPawns.map((pawn) => {
       // In Classic, the home should display in the owning player's color (their destination)
       const visualPlayerId = pawn.playerId;
       const player = players.find((p) => p.playerId === visualPlayerId);
 
-      const look = { ...pawn, coat: player?.botCoat };
+      const look = {
+        ...pawn,
+        cell: requirePawnCell(shownPawns, pawn.playerId, pawn.type),
+        coat: player?.botCoat,
+      };
       return pawn.type === "home" ? { ...look, visualPlayerId } : look;
     });
-    const pawnsWithIds: BoardPawn[] = basePawns.map((pawn) => ({
-      ...pawn,
-      id: pawnId(pawn),
-    }));
 
     if (viewingHistory) {
       return pawnsWithIds;
@@ -2287,6 +2293,7 @@ export function useGamePageController(gameId: string) {
       return previewState ? { ...pawn, previewState } : pawn;
     });
   }, [
+    baseBoardPawns,
     previewState,
     gameState,
     historyState,

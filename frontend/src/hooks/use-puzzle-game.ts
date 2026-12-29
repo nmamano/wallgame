@@ -1,3 +1,4 @@
+import { facedPawns } from "../../../shared/domain/pawn-faces";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import type { PlayerId, Move, Action } from "../../../shared/domain/game-types";
 import type { PlayerColor } from "@/lib/player-colors";
@@ -226,7 +227,7 @@ export function usePuzzleGame(puzzle: Puzzle): UsePuzzleGameResult {
   const boardPawns = useMemo((): BoardPawn[] => {
     if (!gameState) return [];
 
-    return gameState.getPawns().map((pawn) => ({
+    return facedPawns(gameState, gameState.result).map((pawn) => ({
       ...pawn,
       id: pawnId(pawn),
     }));
@@ -289,7 +290,7 @@ export function usePuzzleGame(puzzle: Puzzle): UsePuzzleGameResult {
     );
 
     // Build pawns with preview positions in a single pass
-    return gameState.getPawns().map((pawn) => {
+    return facedPawns(gameState, gameState.result).map((pawn) => {
       const basePawn = {
         ...pawn,
         id: pawnId(pawn),

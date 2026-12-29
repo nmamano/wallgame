@@ -9,6 +9,7 @@ import { computeLastMoves, computeLastWalls } from "@/lib/gameViewModel";
 import { resolvePlayerColorPair } from "@/lib/player-colors";
 import type { GameState } from "../../../shared/domain/game-state";
 import { pawnId } from "../../../shared/domain/game-utils";
+import { facedPawns } from "../../../shared/domain/pawn-faces";
 import type {
   PlayerAppearance,
   PlayerId,
@@ -20,7 +21,7 @@ export const buildPositionPreview = (
   looks: Record<PlayerId, PlayerAppearance>,
 ) => {
   const colors = resolvePlayerColorPair(looks[1].pawnColor, looks[2].pawnColor);
-  const pawns: BoardPawn[] = state.getPawns().map((pawn) => ({
+  const pawns: BoardPawn[] = facedPawns(state, state.result).map((pawn) => ({
     ...pawn,
     id: pawnId(pawn),
     coat: looks[pawn.playerId].botCoat,
