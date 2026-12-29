@@ -84,6 +84,9 @@ describe("safeReturnPath", () => {
     for (const raw of [
       "https://evil.example/",
       "//evil.example/x",
+      "/.//evil.example",
+      "/%2e//evil.example",
+      "/x/..//evil.example",
       "/\\evil.example",
       "\\\\evil.example",
       "/%0a//evil.example".replace("%0a", "\n"),
@@ -221,7 +224,7 @@ describe("a sign-in that does not finish", () => {
       '"wrong state"',
     ],
     [
-      "the person cancels at Google",
+      "Kinde reports a refused sign-in",
       `?error=access_denied&state=${STATE}`,
       `ac-state-key=${STATE}`,
       '"Authorization server reported an error: access_denied"',
