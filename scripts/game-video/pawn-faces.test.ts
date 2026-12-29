@@ -52,6 +52,8 @@ describe("tellsResult", () => {
     expect(tellsResult({}, 0)).toBe(false);
     expect(tellsResult({ overlay: { card: "you-died" } }, 0)).toBe(true);
     expect(tellsResult({ overlay: { card: "resign-flag" } }, 0)).toBe(true);
+    expect(tellsResult({ overlay: { card: "mission-passed" } }, 0)).toBe(true);
+    expect(tellsResult({ overlay: { card: "eternity-later" } }, 0)).toBe(false);
     expect(tellsResult({ overlay: { card: undefined }, ending: null }, 0)).toBe(
       false,
     );

@@ -2612,13 +2612,20 @@ const captureResult = cached
       capture: async (expectedPly) => {
         // A page asks for a face first and leaves the pawn calm when it does not
         // come (openGamePage blocks them): no picture before that.
-        await game.waitForFunction(
-          (faces) =>
-            ![...document.querySelectorAll('img[src*="/pawns/"]')].some((img) =>
-              faces.includes(new URL(img.src).pathname),
-            ),
-          FACE_PATHS,
-        );
+        await game
+          .waitForFunction(
+            (faces) =>
+              ![...document.querySelectorAll('img[src*="/pawns/"]')].some(
+                (img) => faces.includes(new URL(img.src).pathname),
+              ),
+            FACE_PATHS,
+          )
+          .catch((err) => {
+            throw new Error(
+              `ply ${expectedPly}: the page still asks for a pawn's face, which the capture blocks, and does not show the calm pawn: see what the site does when a face does not load`,
+              { cause: err },
+            );
+          });
         const file = join(
           WORK,
           `board-${String(expectedPly + 1).padStart(4, "0")}.png`,

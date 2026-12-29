@@ -36,12 +36,14 @@ export const boardFaces = (states, result) =>
 
 /**
  * Whether a frame tells how a game ended: a death card is up ("Bro resigns"),
+ * or bro's "mission passed" (Video Reviewer 1, review of the faces, N1),
  * or the ending is at its impact, where its caption and its sound start.
  * @param {{ overlay?: { card?: string } | null, ending?: { t: number } | null }} state
  * @param {number} impact seconds into the ending
  */
 export const tellsResult = ({ overlay, ending }, impact) =>
-  DEATH_CARDS.includes(overlay?.card) || Boolean(ending && ending.t >= impact);
+  [...DEATH_CARDS, "mission-passed"].includes(overlay?.card) ||
+  Boolean(ending && ending.t >= impact);
 
 /**
  * What composePawn draws in place of the site's calm file.
