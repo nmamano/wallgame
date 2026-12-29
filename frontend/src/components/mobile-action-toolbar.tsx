@@ -94,6 +94,8 @@ export interface MobileToolbarEndgameProps {
 interface MobileActionToolbarProps {
   live: MobileToolbarLiveProps;
   endgame: MobileToolbarEndgameProps;
+  /** Why the player's last press or move was refused. */
+  actionError: string | null;
 }
 
 /**
@@ -103,6 +105,7 @@ interface MobileActionToolbarProps {
 export function MobileActionToolbar({
   live,
   endgame,
+  actionError,
 }: MobileActionToolbarProps) {
   const {
     drawDecisionPrompt,
@@ -421,53 +424,63 @@ export function MobileActionToolbar({
   // ── Default: action buttons ──
   return (
     <div className={`${barClass} gap-3 py-1`} style={{ minHeight: "40px" }}>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8"
-        onClick={handleStartResign}
-        disabled={actionsDisabled}
-        title="Resign"
-      >
-        <Flag className="w-4 h-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8"
-        onClick={handleOfferDraw}
-        disabled={
-          actionsDisabled || manualActionsBlocked || Boolean(pendingDrawOffer)
-        }
-        title="Offer Draw"
-      >
-        <Handshake className="w-4 h-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8"
-        onClick={handleRequestTakeback}
-        disabled={
-          actionsDisabled ||
-          manualActionsBlocked ||
-          Boolean(pendingTakebackRequest) ||
-          !hasTakebackHistory
-        }
-        title="Request Takeback"
-      >
-        <RotateCcw className="w-4 h-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8"
-        onClick={handleGiveTime}
-        disabled={actionsDisabled || manualActionsBlocked || isUnlimited}
-        title="Give Time"
-      >
-        <Timer className="w-4 h-4" />
-      </Button>
+      {/* In this row, and not in a strip of its own: the board must not move
+          under the finger of a player who just tried an illegal move. So three
+          lines, the longest reason at 320px, must fit without a higher row. */}
+      {actionError && (
+        <span className="flex-1 min-w-0 -my-1 text-[11px] leading-[13px] text-red-500">
+          {actionError}
+        </span>
+      )}
+      <div className={`flex shrink-0 ${actionError ? "gap-1" : "gap-3"}`}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          onClick={handleStartResign}
+          disabled={actionsDisabled}
+          title="Resign"
+        >
+          <Flag className="w-4 h-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          onClick={handleOfferDraw}
+          disabled={
+            actionsDisabled || manualActionsBlocked || Boolean(pendingDrawOffer)
+          }
+          title="Offer Draw"
+        >
+          <Handshake className="w-4 h-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          onClick={handleRequestTakeback}
+          disabled={
+            actionsDisabled ||
+            manualActionsBlocked ||
+            Boolean(pendingTakebackRequest) ||
+            !hasTakebackHistory
+          }
+          title="Request Takeback"
+        >
+          <RotateCcw className="w-4 h-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          onClick={handleGiveTime}
+          disabled={actionsDisabled || manualActionsBlocked || isUnlimited}
+          title="Give Time"
+        >
+          <Timer className="w-4 h-4" />
+        </Button>
+      </div>
     </div>
   );
 }

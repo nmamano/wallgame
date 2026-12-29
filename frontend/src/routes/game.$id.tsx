@@ -634,6 +634,7 @@ function GamePageContent() {
             <MobileActionToolbar
               live={actions.live}
               endgame={actions.endgame}
+              actionError={board.actionError}
             />
           </div>
 
