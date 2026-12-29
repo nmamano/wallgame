@@ -1845,21 +1845,27 @@
       };
 
       /**
-       * Whether the GG card, at rest over ending `e`, covers the centre of
-       * the board cell `at` ({x, y} in the board image, 0..1, as
-       * paintCellFx places a cell). Measured, with the card's own words:
-       * its height depends on them. The renderer holds the card back while
-       * the bar's ring reads when it does (X5F, 2026-11-09: the card hid
-       * the ringed cat on b3 for 4.4 s of the bar's 4.85 s).
+       * Whether the GG card, at rest over ending `e`, covers a part of the
+       * bar's ringed pawn: `box` is the ring's box in the board image
+       * (0..1), the one __ggCardFit clears. Its centre alone was not enough:
+       * the card's corner cut the ring on lYmH2P5L's a7 (Wall Game Director,
+       * 2026-12-29). Measured, with the card's own words: its height depends
+       * on them. The card then moves off the ring, or waits while the ring
+       * reads (X5F, 2026-11-09: the card hid the ringed cat on b3 for 4.4 s
+       * of the bar's 4.85 s).
        */
-      window.__ggCardCovers = (e, at) => {
+      window.__ggCardCovers = (e, box) => {
         fillGgCard(e);
         return cardAtRest(() => {
           const wrap = $("boardWrap").getBoundingClientRect();
           const r = $("ggCard").getBoundingClientRect();
-          const x = wrap.left + at.x * wrap.width;
-          const y = wrap.top + at.y * wrap.width;
-          return x > r.left && x < r.right && y > r.top && y < r.bottom;
+          const W = wrap.width;
+          return (
+            wrap.left + box.x1 * W > r.left &&
+            wrap.left + box.x0 * W < r.right &&
+            wrap.top + box.y1 * W > r.top &&
+            wrap.top + box.y0 * W < r.bottom
+          );
         });
       };
 

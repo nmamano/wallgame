@@ -9711,7 +9711,7 @@ const renderStyle = async (styleName) => {
           );
         }
         /*
-          A GG card that would cover the bar's ringed pawn moves off it: it
+          A GG card that would cover a part of the bar's ring moves off it: it
           slides away from the ring and shrinks as far as it must
           (stage.html __ggCardFit; task 87da8cb3, Wall Game Director,
           2026-11-13: on wYcrCoxU the ring on g5 read only 1.35 s), so the
@@ -9746,23 +9746,23 @@ const renderStyle = async (styleName) => {
             `the bar's ring is on the ${bar.ring}, on the cell where the gg crack starts: the ring frames a grey, cracked cell, not the pawn; ring another pawn or give the bar no ring`,
           );
         }
+        const ringBox = () => {
+          const at = cellAt(ringOf.cell);
+          const rx = GG_RING_REACH * GRID.pitchX;
+          const ry = GG_RING_REACH * GRID.pitchY;
+          return { x0: at.x - rx, y0: at.y - ry, x1: at.x + rx, y1: at.y + ry };
+        };
         const covers =
           style.ending === "gg" &&
           ringOf &&
           (await stage.evaluate(
-            ([e, at]) => window.__ggCardCovers(e, at),
-            [ending(timing.cardIn), cellAt(ringOf.cell)],
+            ([e, box]) => window.__ggCardCovers(e, box),
+            [ending(timing.cardIn), ringBox()],
           ));
         if (covers) {
-          const at = cellAt(ringOf.cell);
-          const rx = GG_RING_REACH * GRID.pitchX;
-          const ry = GG_RING_REACH * GRID.pitchY;
           cardFit = await stage.evaluate(
             ([e, box]) => window.__ggCardFit(e, box),
-            [
-              ending(timing.cardIn),
-              { x0: at.x - rx, y0: at.y - ry, x1: at.x + rx, y1: at.y + ry },
-            ],
+            [ending(timing.cardIn), ringBox()],
           );
           if (cardFit) {
             fault(
