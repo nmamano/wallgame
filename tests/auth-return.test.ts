@@ -84,6 +84,9 @@ describe("safeReturnPath", () => {
     for (const raw of [
       "https://evil.example/",
       "//evil.example/x",
+      "/.//evil.example",
+      "/%2e//evil.example",
+      "/x/..//evil.example",
       "/\\evil.example",
       "\\\\evil.example",
       "/%0a//evil.example".replace("%0a", "\n"),
@@ -240,6 +243,25 @@ describe("a sign-in that does not finish", () => {
       expect(logged).toEqual([`[auth] sign-in not finished reason=${reason}`]);
     });
   }
+
+  it("a person who cancels goes back to the page they left", async () => {
+    const answer = async (query: string, path: string) => {
+      const { response } = await callback(
+        query,
+        `ac-state-key=${STATE}; ${RETURN_COOKIE}=${encodeURIComponent(path)}`,
+      );
+      return [response.headers.get("location"), returnCookie(response)];
+    };
+    const cancel = `?error=access_denied&state=${STATE}`;
+    expect(await answer(cancel, "/game/abc")).toEqual(["/game/abc", "cleared"]);
+    expect((await answer(cancel, "//evil.example"))[0]).toBe("/profile");
+    // Another fault: this person still wants to sign in.
+    const [location] = await answer(
+      `?error=server_error&state=${STATE}`,
+      "/game/abc",
+    );
+    expect(location).toBe("/profile");
+  });
 
   it("goes there too when Kinde refuses the code", async () => {
     const { response, logged } = await callback(

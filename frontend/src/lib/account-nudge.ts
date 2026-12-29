@@ -63,6 +63,23 @@ export type WinOfferTrigger = "win" | "puzzle";
 
 /** The session mark of the one offer a session may show. */
 const WIN_OFFER_SHOWN_KEY = "wall-game-win-offer-shown";
+/** The game whose offer this session's player tapped. */
+const WIN_OFFER_TAPPED_KEY = "wall-game-win-offer-tapped";
+
+/**
+ * Notes the tap, before the player leaves for the sign-up form. If they come
+ * back without an account, that game shows its offer again (Nil, 2026-12-28).
+ */
+export function rememberWinOfferTap(
+  gameId: string,
+  session: IdStorage | undefined,
+): void {
+  try {
+    session?.setItem(WIN_OFFER_TAPPED_KEY, gameId);
+  } catch {
+    // Then the offer stays "once per session" for this player too.
+  }
+}
 
 /**
  * What this finish offers, if anything: a won game that the server stores
@@ -115,10 +132,12 @@ export type WinOfferDecision =
 
 /**
  * Whether to show the offer now, claiming the session's one offer when it
- * does. No session storage means no offer: without the mark, "once per
+ * does. The one exception is the game whose offer the player tapped: see
+ * rememberWinOfferTap. No session storage means no offer: without the mark, "once per
  * session" would become "after every win".
  */
 export function decideWinOffer(input: {
+  gameId: string;
   trigger: WinOfferTrigger | null;
   embedded: boolean;
   authSettled: boolean;
@@ -132,6 +151,9 @@ export function decideWinOffer(input: {
   if (!input.session) return { show: false, because: "storage-unavailable" };
   try {
     if (input.session.getItem(WIN_OFFER_SHOWN_KEY) === SHOWN_VALUE) {
+      if (input.session.getItem(WIN_OFFER_TAPPED_KEY) === input.gameId) {
+        return { show: true, trigger: input.trigger };
+      }
       return { show: false, because: "already-shown-this-session" };
     }
     input.session.setItem(WIN_OFFER_SHOWN_KEY, SHOWN_VALUE);

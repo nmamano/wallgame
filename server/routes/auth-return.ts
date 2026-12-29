@@ -48,6 +48,8 @@ export const safeReturnPath = (
     return null;
   }
   if (url.origin !== PROBE_ORIGIN) return null;
+  // Not the raw text: "/.//evil.example" becomes "//evil.example" only here.
+  if (url.pathname.startsWith("//")) return null;
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return null;
   return `${url.pathname}${url.search}`;
 };
@@ -75,10 +77,10 @@ export const rememberReturnPath = (c: Context): void => {
  * Where the callback sends the player: the kept path, read once, or home.
  * The cookie is checked again here, because a cookie is client input.
  */
-export const takeReturnPath = (c: Context): string => {
+export const takeReturnPath = (c: Context, otherwise = "/"): string => {
   const path = safeReturnPath(getCookie(c, RETURN_COOKIE));
   deleteCookie(c, RETURN_COOKIE, { path: "/" });
-  return path ?? "/";
+  return path ?? otherwise;
 };
 
 /**
@@ -87,7 +89,17 @@ export const takeReturnPath = (c: Context): string => {
  * all. Never /api/login itself: a sign-in that always fails would go round in
  * a circle.
  */
-export const SIGN_IN_PAGE = "/profile";
+const SIGN_IN_PAGE = "/profile";
+
+/**
+ * A person who cancelled, at Google for example, goes back to the page they
+ * left, such as the game they won. After any other fault they still want to
+ * sign in, so they get the page for it.
+ */
+export const pageAfterFailedSignIn = (c: Context): string =>
+  c.req.query("error") === "access_denied"
+    ? takeReturnPath(c, SIGN_IN_PAGE)
+    : SIGN_IN_PAGE;
 
 /**
  * Why a sign-in did not finish, for the log. The Kinde library writes a value

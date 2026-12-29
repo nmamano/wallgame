@@ -15,8 +15,8 @@ import { isSiteOrigin } from "../ws-origin";
 import {
   clearSignedIn,
   markSignedIn,
+  pageAfterFailedSignIn,
   rememberReturnPath,
-  SIGN_IN_PAGE,
   signInFailureReason,
   takeReturnPath,
 } from "./auth-return";
@@ -48,7 +48,7 @@ export const authRoute = new Hono()
       console.error(
         `[auth] sign-in not finished ${formatFields({ reason: signInFailureReason(error) })}`,
       );
-      return c.redirect(SIGN_IN_PAGE);
+      return c.redirect(pageAfterFailedSignIn(c));
     }
 
     // Kinde may still have the login of a deleted account, when it did not
