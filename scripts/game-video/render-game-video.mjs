@@ -233,11 +233,18 @@ import {
   innerPauses,
   narrationDucks,
   narrationFaults,
+  narrationKey,
   PHONON_VOICES,
   narrationRecord,
   placeNarration,
   shortPause,
 } from "./narration.mjs";
+import {
+  firstNamed,
+  introOrder,
+  sideWords,
+  voicedWalkPlan,
+} from "./intro-voice.mjs";
 import { shownNames } from "./name-mask.mjs";
 import { siteMove } from "./site-move.mjs";
 import { askEdge, finishSpot, stampSpot } from "./stamp-spot.mjs";
@@ -436,6 +443,7 @@ const EDL_SHA256 = EDL_BYTES
 const NARRATION = EDL?.narration ?? [];
 const NARRATION_DIR =
   NARRATION.length > 0 ? (cliArg("narration-dir") ?? null) : null;
+const speechFile = (key) => join(NARRATION_DIR ?? "", `${key}.wav`);
 const fromEdl = {
   game: EDL?.gameId,
   style: EDL ? "daily" : undefined,
@@ -4301,9 +4309,9 @@ const onBoard = (walk, grid) => {
   };
 };
 /**
- * The opening walks (edl.mjs introPaths), in the order they play: each
- * side's hunter to its target in the start position, the first mover's
- * first. Where a side hunts more than one pawn, its shortest walk: the
+ * The opening walks (edl.mjs introPaths), the first mover's first
+ * (intro-voice.mjs introOrder puts them in the order they play): each
+ * side's hunter to its target in the start position. Where a side hunts more than one pawn, its shortest walk: the
  * number the race counter shows for it. None without a counter (a variant
  * where no side hunts) or when the EDL turns them off.
  */
@@ -4333,11 +4341,6 @@ const INTRO_WALKS =
         });
       })()
     : [];
-/** When each opening walk plays (introWalkPlan), with the walk. */
-const INTRO_PLAN = (() => {
-  const plan = introWalkPlan(INTRO_WALKS);
-  return INTRO_WALKS.map((w, k) => ({ ...w, ...plan[k] }));
-})();
 /**
  * The opening's names (Nil, 2026-11-05, C56: "when the paths for each cat
  * are drawn, we can add 'Bot' and 'Human' over their cats"): a side's name
@@ -5295,6 +5298,52 @@ const renderStyle = async (styleName) => {
    */
   const filmedSide = (id) =>
     wallz ? { ...side(id), name: dailyName(id) } : side(id);
+  /**
+   * The opening's walks in the order they play, each with its times
+   * (intro-voice.mjs). A "vs" line that names the other side first stops
+   * the render: the voice would say one side over the other side's walk.
+   */
+  const planIntro = () => {
+    if (INTRO_WALKS.length === 0) return [];
+    const walkOf = (id) => INTRO_WALKS.find((w) => w.player === id);
+    const order = introOrder(...INTRO_WALKS.map((w) => w.player), dailyName);
+    const walks = order.map(walkOf);
+    const names = order.map(dailyName);
+    const lines = NARRATION.filter((line) => line.ply === "vs");
+    for (const line of lines) {
+      if (firstNamed(line.text, names) !== 1) continue;
+      fault(
+        "intro-order",
+        null,
+        `the "vs" line "${line.text}" names ${names[1]} first, but the opening draws ${names[0]}'s path first: name ${names[0]} first`,
+      );
+    }
+    const timed = (plan) => walks.map((w, k) => ({ ...w, ...plan[k] }));
+    for (const line of lines) {
+      const file = speechFile(narrationKey(line, EDL?.narrator));
+      if (!NARRATION_DIR || !existsSync(file)) continue;
+      const words = sideWords(line.text, names, readFileSync(file));
+      if (!words) continue;
+      log(
+        `intro voice: ${names[0]} to ${words.firstEnd.toFixed(2)} s, ${names[1]} ${words.second.toFixed(2)}-${words.secondEnd.toFixed(2)} s of the "vs" line`,
+      );
+      if (words.guessed) {
+        fault(
+          "intro-voice",
+          null,
+          `the speech of "${line.text}" has no pause between the two sides, so the second path's start is only an estimate: look whether it starts with "${names[1]}"`,
+        );
+      }
+      return timed(
+        voicedWalkPlan(walks, words, {
+          from: line.offset ?? 0,
+          nameSeconds:
+            NAME_POP_SECONDS + readingSeconds({}, names[1]) + NAME_FADE_SECONDS,
+        }),
+      );
+    }
+    return timed(introWalkPlan(walks));
+  };
   /** The strip under the daily board (stage.html #strip). */
   const strip = wallz;
   const openStage = async (owner) => {
@@ -7185,7 +7234,11 @@ const renderStyle = async (styleName) => {
    * a step's time later: without it, that was 1.6 s of silence on
    * VX-IPenv ply 11 (Wall Game Director and Wall Game PM, 2026-10-29).
    */
-  const cueWalkTicks = (points, from, { fromStart = false } = {}) => {
+  const cueWalkTicks = (
+    points,
+    from,
+    { fromStart = false, draw = walkDrawSeconds(points) } = {},
+  ) => {
     const steps = points.length - 1;
     for (let k = fromStart ? 0 : 1; k <= steps; k += 1) {
       cue(
@@ -7197,7 +7250,7 @@ const renderStyle = async (styleName) => {
         },
         "tick",
         // A catch leaves its hunter a walk of no steps.
-        { at: from + (k / Math.max(steps, 1)) * walkDrawSeconds(points) },
+        { at: from + (k / Math.max(steps, 1)) * draw },
       );
     }
   };
@@ -9308,7 +9361,9 @@ const renderStyle = async (styleName) => {
   /*
     The opening (Nil, 2026-11-05, C56: the VS banners and the curtain had
     become repetitive). The opening walks (edl.mjs introPaths) start at
-    once, as INTRO_PLAN times them, each ticking its steps as it draws, and
+    once, bro's first, each with the narrator's words for its side when the
+    "vs" line names both (intro-voice.mjs), else as introWalkPlan times them,
+    each ticking its steps as it draws, and
     as each starts, its side's name pops up over its cat (openingNames).
     The VS sound lands with the first name, so the video has sound from its
     first frame. The last walk's hold gets a soft settle sound SETTLE_AT
@@ -9328,10 +9383,11 @@ const renderStyle = async (styleName) => {
     which may need the counter.
   */
   const goalUntil = goalOn ? elapsed + readingSeconds({}, GOAL_LINE) : 0;
-  const introSeconds = introWalkSeconds(INTRO_PLAN);
+  const introPlan = planIntro();
+  const introSeconds = introWalkSeconds(introPlan);
   const introStart = elapsed;
   const names = wallz
-    ? openingNames(INTRO_PLAN, dailyName, (id) => side(id).hex, buttonsOnBoard)
+    ? openingNames(introPlan, dailyName, (id) => side(id).hex, buttonsOnBoard)
     : [];
   for (const { paint } of names) {
     log(
@@ -9371,7 +9427,7 @@ const renderStyle = async (styleName) => {
         alpha,
       }));
   if (wallz && PLAYS_OPENING) {
-    vsHitAt = introStart + (names[0]?.from ?? 0);
+    vsHitAt = introStart;
     const vsSound = sounds[style.vsSound];
     // None in a narrated video (C106): the first line starts here alone.
     if (vsSound) {
@@ -9380,12 +9436,12 @@ const renderStyle = async (styleName) => {
       });
     }
   }
-  for (const w of INTRO_PLAN) {
-    cueWalkTicks(w.points, introStart + w.start);
+  for (const w of introPlan) {
+    cueWalkTicks(w.points, introStart + w.start, { draw: w.draw });
     log(`intro path: ${logName(w.player)}, ${w.points.length - 1} steps`);
   }
-  if (INTRO_PLAN.length > 0) {
-    const last = INTRO_PLAN.at(-1);
+  if (introPlan.length > 0) {
+    const last = introPlan.at(-1);
     cue(
       {
         name: "settle",
@@ -9400,7 +9456,7 @@ const renderStyle = async (styleName) => {
     );
   }
   const span01 = (x) => Math.max(0, Math.min(1, x));
-  const stillsAt = INTRO_PLAN.map((w) =>
+  const stillsAt = introPlan.map((w) =>
     Math.round((w.start + w.draw + 0.2) * FPS),
   );
   const introFrames = Math.round(introSeconds * FPS);
@@ -9417,14 +9473,16 @@ const renderStyle = async (styleName) => {
         board: introBoard,
         path: {
           cell: GRID.pitchX,
-          lines: INTRO_PLAN.filter((w) => t >= w.start).map((w) => ({
-            hex: side(w.player).hex,
-            cells: w.cells,
-            points: w.points,
-            steps: w.points.length - 1,
-            drawn: span01((t - w.start) / w.draw),
-            alpha: 1 - span01((t - w.fadeAt) / WALK_FADE_SECONDS),
-          })),
+          lines: introPlan
+            .filter((w) => t >= w.start)
+            .map((w) => ({
+              hex: side(w.player).hex,
+              cells: w.cells,
+              points: w.points,
+              steps: w.points.length - 1,
+              drawn: span01((t - w.start) / w.draw),
+              alpha: 1 - span01((t - w.fadeAt) / WALK_FADE_SECONDS),
+            })),
         },
         names: namesAt(
           t,
@@ -10121,7 +10179,6 @@ const renderStyle = async (styleName) => {
     vsHitAt,
     videoSeconds,
   };
-  const speechFile = (key) => join(NARRATION_DIR ?? "", `${key}.wav`);
   const narrationLines = placeNarration(
     NARRATION,
     (line) => beatOf(line, narrationVideo),

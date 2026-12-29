@@ -565,15 +565,20 @@ const PAUSE_STEP = 0.02;
 /** The least pause that a full stop inside a line makes, in seconds. */
 export const NARRATION_PAUSE_SECONDS = 0.2;
 
+/** The samples of a speech file: 16-bit mono PCM, as narrate.mjs writes it. */
+const samplesFrom = (wav) => wav.indexOf("data", 12, "latin1") + 8;
+/** How long a speech file is, in seconds. */
+export const speechSeconds = (wav) =>
+  (wav.length - samplesFrom(wav)) / 2 / wav.readUInt32LE(24);
+
 /**
- * The pauses inside a speech file (16-bit mono PCM, as narrate.mjs writes
- * it), in seconds, longest first: not the quiet before its first sound or
- * after its last.
+ * The pauses inside a speech file, in seconds from its start, in order: not
+ * the quiet before its first sound or after its last.
  * @param {Buffer} wav
- * @returns {number[]}
+ * @returns {{ start: number, end: number }[]}
  */
-export const innerPauses = (wav) => {
-  const at = wav.indexOf("data", 12, "latin1") + 8;
+export const pauseSpans = (wav) => {
+  const at = samplesFrom(wav);
   const step = Math.round(wav.readUInt32LE(24) * PAUSE_STEP);
   const quiet = [];
   for (let i = at; i + 2 * step <= wav.length; i += 2 * step) {
@@ -583,18 +588,27 @@ export const innerPauses = (wav) => {
     }
     quiet.push(sum / step < 10 ** (PAUSE_FLOOR_DBFS / 10));
   }
-  const pauses = [];
-  let run = 0;
-  for (const q of quiet.slice(quiet.indexOf(false), quiet.lastIndexOf(false))) {
-    if (q) run += 1;
-    else {
-      if (run > 0) pauses.push(run * PAUSE_STEP);
-      run = 0;
+  const spans = [];
+  let from = null;
+  for (let k = quiet.indexOf(false); k <= quiet.lastIndexOf(false); k += 1) {
+    if (quiet[k]) from ??= k;
+    else if (from !== null) {
+      spans.push({ start: from * PAUSE_STEP, end: k * PAUSE_STEP });
+      from = null;
     }
   }
-  if (run > 0) pauses.push(run * PAUSE_STEP);
-  return pauses.sort((a, b) => b - a);
+  return spans;
 };
+
+/**
+ * How long the pauses inside a speech file are, in seconds, longest first.
+ * @param {Buffer} wav
+ * @returns {number[]}
+ */
+export const innerPauses = (wav) =>
+  pauseSpans(wav)
+    .map((p) => Number((p.end - p.start).toFixed(2)))
+    .sort((a, b) => b - a);
 
 /**
  * The pause that is too short for the full stops inside a line, or null: a

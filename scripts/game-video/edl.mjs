@@ -73,8 +73,9 @@
  *   introPaths
  *            optional, default true: the video opens with them. Each
  *            side's hunter draws its shortest walk to its target with the
- *            dots of a `path` event and its step count, the first mover's
- *            first (Nil, 2026-10-28: the intro must explain "the gist of
+ *            dots of a `path` event and its step count, bro's first, each
+ *            with the words of its side in the "vs" line
+ *            (intro-voice.mjs; Nil, 2026-10-28: the intro must explain "the gist of
  *            the game before the action starts ... the path from each cat
  *            to each mouse"), and in the daily look the side's name shows
  *            over its cat as its walk starts (Nil, 2026-11-05, C56). false:
@@ -769,6 +770,10 @@ export const LINT_KINDS = {
   "narration-beat": "stops",
   "narration-end": "stops",
   "narration-overlap": "stops",
+  // intro-voice.mjs: the "vs" line names the side whose path plays second
+  // first; or its speech has no pause between the two sides.
+  "intro-order": "stops",
+  "intro-voice": "warns",
   // narration.mjs shortPause: the voice may say an extra syllable.
   "narration-pause": "warns",
   // A narration line's pawn ring (narration[i].pawn, C106): the pawn under
