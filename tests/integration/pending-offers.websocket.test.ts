@@ -18,9 +18,15 @@
 
 import { describe, it, beforeAll, afterAll, expect } from "bun:test";
 import { randomUUID } from "crypto";
+import { rmSync, writeFileSync } from "fs";
 import { WebSocket } from "ws";
 import type { StartedTestContainer } from "testcontainers";
 import { setupEphemeralDb, teardownEphemeralDb } from "../setup-db";
+import {
+  DRAIN_SENTINEL_PATH,
+  NEW_GAMES_PAUSED_MESSAGE,
+  REMATCH_PAUSED_MESSAGE,
+} from "../../server/games/drain";
 import type {
   GameCreateResponse,
   JoinGameResponse,
@@ -354,6 +360,76 @@ describe("draw and rematch accepts need a standing offer", () => {
       ];
       expect(a.newGameId).toBe(b.newGameId);
       expect(a.seat?.socketToken).toBeDefined();
+    }
+  });
+
+  it("refuses a rematch offer in a deploy pause, on both offer paths, and takes it after", async () => {
+    const { p1, p2 } = await startPlayedGame();
+    await finishGame(p1, p2);
+
+    writeFileSync(DRAIN_SENTINEL_PATH, "");
+    try {
+      p1.send({ type: "rematch-offer" });
+      expect((await expectNext(p1, "error")).message).toBe(
+        NEW_GAMES_PAUSED_MESSAGE,
+      );
+      p1.send(actionRequest("offerRematch"));
+      expect((await expectNext(p1, "actionNack")).message).toBe(
+        REMATCH_PAUSED_MESSAGE,
+      );
+      await expectNothingSent(p2);
+    } finally {
+      rmSync(DRAIN_SENTINEL_PATH, { force: true });
+    }
+
+    p1.send(actionRequest("offerRematch"));
+    await expectNext(p1, "actionAck");
+    await expectNext(p2, "rematch-offer");
+  });
+
+  it("refuses to accept a rematch in a deploy pause, and the offer still stands after", async () => {
+    const { p1, p2 } = await startPlayedGame();
+    await finishGame(p1, p2);
+    p1.send(actionRequest("offerRematch"));
+    await expectNext(p1, "actionAck");
+    await expectNext(p2, "rematch-offer");
+    const accept = actionRequest("respondRematch", { decision: "accepted" });
+
+    writeFileSync(DRAIN_SENTINEL_PATH, "");
+    try {
+      p2.send(accept);
+      expect((await expectNext(p2, "actionNack")).message).toBe(
+        REMATCH_PAUSED_MESSAGE,
+      );
+      await expectNothingSent(p1);
+    } finally {
+      rmSync(DRAIN_SENTINEL_PATH, { force: true });
+    }
+
+    p2.send(accept);
+    await expectNext(p2, "actionAck");
+    await expectNext(p1, "rematch-started");
+  });
+
+  it("gives the same rematch to a second accept in a deploy pause", async () => {
+    const { p1, p2 } = await startPlayedGame();
+    await finishGame(p1, p2);
+    p1.send(actionRequest("offerRematch"));
+    await expectNext(p1, "actionAck");
+    await expectNext(p2, "rematch-offer");
+    const accept = actionRequest("respondRematch", { decision: "accepted" });
+    p2.send(accept);
+    await expectNext(p2, "actionAck");
+    const first = await expectNext(p2, "rematch-started");
+
+    writeFileSync(DRAIN_SENTINEL_PATH, "");
+    try {
+      p2.send(accept);
+      await expectNext(p2, "actionAck");
+      const second = await expectNext(p2, "rematch-started");
+      expect(second.newGameId).toBe(first.newGameId);
+    } finally {
+      rmSync(DRAIN_SENTINEL_PATH, { force: true });
     }
   });
 
