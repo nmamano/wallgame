@@ -1,3 +1,10 @@
+import { TRACKS } from "../frontend/src/lib/tracks.ts";
+
+const tracks = (inApp: boolean) =>
+  TRACKS.filter((track) => track.inApp === inApp).map(
+    ({ file }) => new RegExp(`^${file.replaceAll(".", "\\.")}$`),
+  );
+
 /**
  * Which files of frontend/public go into the phone app. Our server gives them to
  * phones, so only files that we may pass on, and only those that the app uses.
@@ -5,6 +12,7 @@
  * (tests/mobile-build.test.ts), so somebody decides about a new one.
  */
 export const IN_APP = [
+  ...tracks(true),
   /^pawns\//,
   /^audio\/(pawn|pawn_undo|wall|wall_undo|game_start|game_end)\.mp3$/,
   /^logo-96\.(png|webp)$/,
@@ -12,9 +20,8 @@ export const IN_APP = [
 ];
 
 export const NOT_IN_APP = [
-  // Until the rights are clear (info/mobile-apps.md, section 6). Without them
-  // the music switch does nothing.
-  /^audio\/songs\//,
+  // Their license is for the website only.
+  ...tracks(false),
   // For the game videos.
   /^audio\/\w+\.wav$/,
   // For browsers, search engines and link previews.
