@@ -11,6 +11,7 @@
 import { colorHexMap } from "../../frontend/src/lib/player-colors.ts";
 import { facedPawns } from "../../shared/domain/pawn-faces.ts";
 import { drawPawn } from "../pawns/pawn-art.ts";
+import { DEATH_CARDS } from "./overlays.mjs";
 
 /** A pawn's name in the tool: its player and its piece. */
 export const pawnKey = ({ player, type }) => `p${player}-${type}`;
@@ -32,6 +33,15 @@ export const boardFaces = (states, result) =>
         ),
       ),
   );
+
+/**
+ * Whether a frame tells how a game ended: a death card is up ("Bro resigns"),
+ * or the ending is at its impact, where its caption and its sound start.
+ * @param {{ overlay?: { card?: string } | null, ending?: { t: number } | null }} state
+ * @param {number} impact seconds into the ending
+ */
+export const tellsResult = ({ overlay, ending }, impact) =>
+  DEATH_CARDS.includes(overlay?.card) || Boolean(ending && ending.t >= impact);
 
 /**
  * What composePawn draws in place of the site's calm file.

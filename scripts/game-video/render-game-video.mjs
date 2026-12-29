@@ -90,6 +90,7 @@ import {
   calledScared,
   faceDrawing,
   pawnKey,
+  tellsResult,
 } from "./pawn-faces.mjs";
 import { captureFeedbackPlan } from "./capture-feedback.mjs";
 import {
@@ -3865,25 +3866,46 @@ const pawnsOn = (i) => {
   });
 };
 /** The faces on each board, by pawnKey (pawn-faces.mjs). */
+const facesWith = (result) =>
+  boardFaces(REPLAYED.states, result).map((faces, i) => {
+    const on = pawnsOn(i).map((p) => ({ ...p, cell: termOfCell(p.cell) }));
+    for (const player of calledScared(EVENTS, i, on)) {
+      const key = pawnKey({ player, type: "mouse" });
+      if (faces.get(key) !== "caught") faces.set(key, "scared");
+    }
+    return faces;
+  });
+/**
+ * Whether the last board has its result as it lands: where the last move made
+ * it. A resignation or a loss on time comes later, and until the video shows it
+ * (tellsResult) the pawns have the faces of the position (Wall Game Director,
+ * 2026-12-29, lYmH2P5L: the cat laughed before "Bro resigns").
+ */
+const RESULT_LANDS = ENDS_BY_MOVE.includes(outcome?.reason);
 const FACES = REPLAYED
-  ? boardFaces(REPLAYED.states, replay.state.result).map((faces, i) => {
-      const on = pawnsOn(i).map((p) => ({ ...p, cell: termOfCell(p.cell) }));
-      for (const player of calledScared(EVENTS, i, on)) {
-        const key = pawnKey({ player, type: "mouse" });
-        if (faces.get(key) !== "caught") faces.set(key, "scared");
-      }
-      return faces;
-    })
+  ? facesWith(RESULT_LANDS ? replay.state.result : undefined)
   : [];
-/** The face of a pawn on board `i`, or undefined for the calm one. */
-const faceOf = (p, i) => FACES[i]?.get(pawnKey(p));
+/** The faces of the last board once the video shows a result that no move made. */
+const TOLD_FACES =
+  REPLAYED &&
+  outcome?.winnerId &&
+  !RESULT_LANDS &&
+  LAST_BOARD === history.length
+    ? facesWith(replay.state.result)[LAST_BOARD]
+    : null;
+/**
+ * The face of a pawn on board `i`, or undefined for the calm one. `told`: once
+ * the video shows the result (TOLD_FACES).
+ */
+const faceOf = (p, i, told = false) =>
+  (told ? TOLD_FACES : FACES[i])?.get(pawnKey(p));
 /**
  * The picture of a pawn (PAWN_FILES) with the face it has on board `i`. A
  * move changes the face as it lands, so what glides on ply `i` has board
  * `i`'s.
  */
-const faceKey = (p, i) => {
-  const face = faceOf(p, i);
+const faceKey = (p, i, told) => {
+  const face = faceOf(p, i, told);
   return face ? `${pawnKey(p)}-${face}` : pawnKey(p);
 };
 /** Whether a lead zoom's frame holds the first and the last cell of a step. */
@@ -4073,7 +4095,9 @@ const SHAKING = ["scared", "laugh", "knock"];
  * (Wall Game Director, 2026-12-27). `loose`: for each event that
  * shakes a pawn (SHAKING), by the cell of a pawn on an arrow, the board
  * without that pawn and the pawn alone, so that the arrow stays still.
- * @type {{ plain: string[], gone: string[], calm: string[], loose: Map<object, Map<string, { behind: string, pawn: string }>> } | { recapture: string } | { stop: string } | null}
+ * `told`: each picture of the last board, and its picture once the video shows
+ * the result (TOLD_FACES).
+ * @type {{ plain: string[], gone: string[], calm: string[], loose: Map<object, Map<string, { behind: string, pawn: string }>>, told: Map<string, string> } | { recapture: string } | { stop: string } | null}
  */
 const TURN_LOOK = await (async () => {
   if (!REPLAYED) return null;
@@ -4102,7 +4126,10 @@ const TURN_LOOK = await (async () => {
       const file = join(WORK, `pawn-${pawnKey(p)}.png`);
       await composePawn(page, found[0].src, file);
       PAWN_FILES.set(pawnKey(p), file);
-      for (const face of new Set(FACES.flatMap((_, i) => faceOf(p, i) ?? []))) {
+      const faces = [...FACES, TOLD_FACES].flatMap(
+        (on) => on?.get(pawnKey(p)) ?? [],
+      );
+      for (const face of new Set(faces)) {
         const key = `${pawnKey(p)}-${face}`;
         const faced = join(WORK, `pawn-${key}.png`);
         await composePawn(
@@ -4130,8 +4157,11 @@ const TURN_LOOK = await (async () => {
         ...[...PAWN_FILES].map(([key, f]) => [key, data(f)]),
       ]),
     );
-    const drawn = (list, i) =>
-      list.map((p) => ({ ...p, src: i === null ? pawnKey(p) : faceKey(p, i) }));
+    const drawn = (list, i, told) =>
+      list.map((p) => ({
+        ...p,
+        src: i === null ? pawnKey(p) : faceKey(p, i, told),
+      }));
     const each = (cells) => [
       ...new Map(cells.map((c) => [c.join(), c])).values(),
     ];
@@ -4172,12 +4202,22 @@ const TURN_LOOK = await (async () => {
     const arrow = [];
     const calm = [];
     const loose = new Map();
-    for (let i = 0; i <= last; i += 1) {
+    const told = new Map();
+    /*
+      Every board as it lands, and then the last one with the result: its
+      pictures go to `told`, each by the one it stands for.
+    */
+    const passes = [
+      ...pawns.map((_, i) => ({ i, tells: false })),
+      ...(TOLD_FACES ? [{ i: last, tells: true }] : []),
+    ];
+    for (const { i, tells } of passes) {
+      const as = (name) => (tells ? `told-${name}` : name);
       const ways = { cells: clean.cells(i), gaps: clean.gaps(i) };
       const moved = i > 0 && routes[i].length > 0;
       const faces = pawns[i]
-        .filter((p) => faceOf(p, i))
-        .map((p) => ({ ...p, src: faceKey(p, i), was: pawnKey(p) }));
+        .filter((p) => faceOf(p, i, tells))
+        .map((p) => ({ ...p, src: faceKey(p, i, tells), was: pawnKey(p) }));
       if (moved || faces.length > 0) {
         // The capture picture stands for the two pawns of its cell: the last
         // board has none there, and shows the cell as the page draws it, its
@@ -4188,18 +4228,24 @@ const TURN_LOOK = await (async () => {
         const shows = {
           cells: each([...ways.cells, ...(caught ? [CATCH.cell] : [])]),
           gaps: ways.gaps,
-          pawns: drawn(on, i),
+          pawns: drawn(on, i, tells),
           faces,
         };
         const arrows = moved ? TURN_STEPS[i - 1].map((s) => stepArrow(s)) : [];
-        plain[i] = await paint("plain", i, { ...shows, arrows: [] });
-        arrow[i] = moved
-          ? await paint("arrow", i, { ...shows, arrows })
-          : plain[i];
+        const still = await paint(as("plain"), i, { ...shows, arrows: [] });
+        const landed = moved
+          ? await paint(as("arrow"), i, { ...shows, arrows })
+          : still;
+        if (tells) {
+          told.set(plain[i], still).set(arrow[i] ?? boardFrames[i], landed);
+        } else {
+          plain[i] = still;
+          arrow[i] = landed;
+        }
         const laughed = EDL.events.some(
           (e) => e.kind === "laugh" && e.ply === i - 1,
         );
-        if (faces.length > 0 && (laughed || i === START_PLY)) {
+        if (!tells && faces.length > 0 && (laughed || i === START_PLY)) {
           calm[i] = await paint("calm", i, {
             ...shows,
             pawns: drawn(on, null),
@@ -4214,24 +4260,32 @@ const TURN_LOOK = await (async () => {
             const term = termOfCell(p.cell);
             const others = on.filter((q) => q !== p);
             // A mouse that laughs is not scared while it does.
-            const [alone] = drawn([p], ev.kind === "laugh" ? null : i);
+            const [alone] = drawn([p], ev.kind === "laugh" ? null : i, tells);
             pictures.set(term, {
-              behind: await paint(`behind-${term}`, i, {
+              behind: await paint(as(`behind-${term}`), i, {
                 ...shows,
-                pawns: drawn(others, i),
+                pawns: drawn(others, i, tells),
                 arrows,
               }),
               pawn: await save(
-                `${ev.kind}-${term}`,
+                as(`${ev.kind}-${term}`),
                 i,
                 [pawnStep(alone)],
                 true,
               ),
             });
           }
-          loose.set(ev, pictures);
+          if (tells) {
+            for (const [term, { behind, pawn }] of pictures) {
+              const before = loose.get(ev).get(term);
+              told.set(before.behind, behind).set(before.pawn, pawn);
+            }
+          } else {
+            loose.set(ev, pictures);
+          }
         }
       }
+      if (tells) continue;
       const next = TURN_STEPS[i] ?? [];
       if (next.length > 0 && shown.has(i)) {
         const resized = pawnsResized(i);
@@ -4252,7 +4306,7 @@ const TURN_LOOK = await (async () => {
       // The video opens on this position: its viewer saw no move to it.
       if (f) boardFrames[i] = i === START_PLY ? plain[i] : f;
     });
-    return { plain, gone, calm, loose };
+    return { plain, gone, calm, loose, told };
   } finally {
     await page.close();
   }
@@ -5906,6 +5960,16 @@ const renderStyle = async (styleName) => {
     TURN_BOARDS?.calm,
   ]) {
     files?.forEach((f, i) => f && boardIndexOf.set(fileUrl(f), i));
+  }
+  /** The last board's pictures before the result shows, and after it. */
+  const toldUrls = new Map(
+    [...(TURN_BOARDS?.told ?? [])].flatMap(([before, after]) =>
+      before ? [[fileUrl(before), fileUrl(after)]] : [],
+    ),
+  );
+  for (const [before, after] of toldUrls) {
+    const i = boardIndexOf.get(before);
+    if (i !== undefined) boardIndexOf.set(after, i);
   }
   const overlayWindows = [];
   /** The overlay on screen now, or null. */
@@ -11045,6 +11109,38 @@ const renderStyle = async (styleName) => {
     ) {
       s.state = { ...s.state, board: fileUrl(TURN_BOARDS.plain[i]) };
     }
+  }
+  // The faces of a result that no move made, from the frame that shows it.
+  const toldFrom = shots.findIndex(
+    ({ state }) =>
+      toldUrls.has(state.board) &&
+      tellsResult(state, endingTimings[style.ending].impact),
+  );
+  if (toldFrom !== -1) {
+    const after = (url) => toldUrls.get(url) ?? url;
+    for (let i = toldFrom; i < shots.length; i += 1) {
+      const { board, beat } = shots[i].state;
+      if (!toldUrls.has(board)) continue;
+      shots[i].state = {
+        ...shots[i].state,
+        board: after(board),
+        ...(beat && {
+          beat: {
+            ...beat,
+            board: after(beat.board),
+            ...(beat.behind && { behind: after(beat.behind) }),
+          },
+        }),
+      };
+      // Not the encode check's: it knows this board by its picture as it lands.
+      if (timeline[i].kind === "move") timeline[i].kind = "told";
+    }
+    log(
+      `the faces of the result from ${timeline
+        .slice(0, toldFrom)
+        .reduce((sum, f) => sum + f.seconds, 0)
+        .toFixed(2)} s: the first frame that shows it`,
+    );
   }
   // A catcher that glided in is at its full size as it lands: no pounce.
   const glided = turns.some(

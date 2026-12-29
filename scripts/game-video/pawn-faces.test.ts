@@ -6,6 +6,7 @@ import {
   calledScared,
   faceDrawing,
   pawnKey,
+  tellsResult,
 } from "./pawn-faces.mjs";
 import { replayDistances } from "./race-replay";
 import type { GameResult } from "../../shared/domain/game-types";
@@ -43,6 +44,21 @@ describe("boardFaces", () => {
     const won = facesOf([">a4.>a3"], { winner: 1, reason: "resignation" });
     expect(won[0]).toEqual({ "p1-mouse": "scared", "p2-mouse": "scared" });
     expect(won[1]).toEqual({ "p1-cat": "happy", "p1-mouse": "scared" });
+  });
+});
+
+describe("tellsResult", () => {
+  test("a resignation shows with its card, or as the ending hits", () => {
+    expect(tellsResult({}, 0)).toBe(false);
+    expect(tellsResult({ overlay: { card: "you-died" } }, 0)).toBe(true);
+    expect(tellsResult({ overlay: { card: "resign-flag" } }, 0)).toBe(true);
+    expect(tellsResult({ overlay: { card: undefined }, ending: null }, 0)).toBe(
+      false,
+    );
+    expect(tellsResult({ ending: { t: 0 } }, 0)).toBe(true);
+    // The replay ending rewinds first.
+    expect(tellsResult({ ending: { t: 1.3 } }, 1.4)).toBe(false);
+    expect(tellsResult({ ending: { t: 1.4 } }, 1.4)).toBe(true);
   });
 });
 
