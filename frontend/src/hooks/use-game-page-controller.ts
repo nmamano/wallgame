@@ -103,6 +103,7 @@ import {
   computeLastWalls,
   buildPlayerName,
   formatWinReason,
+  neverJoinedWords,
   resignCauseWords,
   sanitizePlayerList,
 } from "@/lib/gameViewModel";
@@ -3502,6 +3503,11 @@ export function useGamePageController(gameId: string) {
     : winReason
       ? winReason.charAt(0).toUpperCase() + winReason.slice(1)
       : "";
+  const resultNotice =
+    neverJoinedWords(
+      gameResult,
+      isReadOnlySession ? null : primaryLocalPlayerId,
+    ) ?? undefined;
 
   const selectedPawn = selectedPawnId
     ? boardPawns.find((pawn) => pawn.id === selectedPawnId)
@@ -4031,6 +4037,7 @@ export function useGamePageController(gameId: string) {
       gameStatus,
       resultHeadline,
       resultDetail,
+      resultNotice,
       scoreboardEntries,
       rematchState,
       rematchStatusText,

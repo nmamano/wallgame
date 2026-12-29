@@ -395,6 +395,21 @@ export function resignCauseWords(result?: GameResult): string | null {
     : null;
 }
 
+/**
+ * What a player reads when a game ended because somebody never joined it, or
+ * null for every other ending and for a spectator. The words are Nil's
+ * (2026-12-28) and name no deploy, restart or maintenance.
+ */
+export function neverJoinedWords(
+  result: GameResult | undefined,
+  playerId: PlayerId | null,
+): string | null {
+  if (!result?.notJoined || playerId === null) return null;
+  return result.notJoined.includes(playerId)
+    ? "You did not join in time, so this game ended. Please start a new game in a few minutes."
+    : "Your opponent did not join. Please start a new game in a few minutes.";
+}
+
 export function formatWinReason(reason?: GameResult["reason"]): string {
   switch (reason) {
     case "capture":

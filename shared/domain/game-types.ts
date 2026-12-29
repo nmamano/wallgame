@@ -290,6 +290,11 @@ export interface GameResult {
    * there for every game stored before 2026-11-02 (the cause is unknown).
    */
   resignCause?: ResignCause;
+  /**
+   * Only on an "aborted" result: the players who never joined, when that is
+   * why the server ended the game. Such a game is never stored.
+   */
+  notJoined?: PlayerId[];
 }
 
 /**
@@ -387,6 +392,8 @@ export type GameAction =
     }
   | { kind: "timeout"; playerId: PlayerId; timestamp: number }
   | { kind: "draw"; playerId?: PlayerId; timestamp: number }
+  /** The server ends a game that nobody has moved in and somebody never joined. */
+  | { kind: "abort"; notJoined: PlayerId[]; timestamp: number }
   | { kind: "takeback"; playerId: PlayerId; timestamp: number }
   | {
       kind: "giveTime";

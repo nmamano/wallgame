@@ -577,6 +577,13 @@ function GamePageContent() {
               />
             </div>
           )}
+          {/* A whole sentence about how the game ended: the toolbar below cuts
+              its text at two lines beside the buttons. */}
+          {actions.endgame.resultNotice && (
+            <div className="shrink-0 border-t border-border bg-card/90 px-3 py-2 text-center text-sm">
+              {actions.endgame.resultNotice}
+            </div>
+          )}
           {/* The end of a daily video's puzzle: its next step gets a strip of
               its own, for the same reason as the vote strip below. */}
           {actions.endgame.videoPuzzleNextStep &&
