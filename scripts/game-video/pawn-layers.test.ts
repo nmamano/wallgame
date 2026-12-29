@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { CAT_FACES, MOUSE_FACES } from "../../shared/domain/pawn-styles";
 import { CHROME } from "./chrome.mjs";
 import {
   composePawn,
@@ -28,11 +29,14 @@ const ORIGIN = "https://wallgame.io";
 const INJECTION = `x" onerror="document.title='pwn'" x="`;
 
 describe("pawnOf", () => {
-  test("reads the piece and the colour of every pawn file the site ships", () => {
+  test("reads the piece and the colour of every calm pawn file the site ships", () => {
+    // Not the faces: the capture blocks their files, so a page shows it only calm
+    // pawns, and the tool draws the faces itself.
+    const faces = [...CAT_FACES, ...MOUSE_FACES];
     const files = readdirSync(
       join(import.meta.dir, "../../frontend/public/pawns"),
-    );
-    expect(files.length).toBeGreaterThan(0);
+    ).filter((f) => !faces.some((face) => f.includes(`-${face}-`)));
+    expect(files).toHaveLength(80);
     expect(
       files.filter((f) => !pawnOf(`${ORIGIN}/pawns/${f}`, ORIGIN)),
     ).toEqual([]);

@@ -54,12 +54,30 @@ export const botCoatOf = (
   );
 };
 
+/** The faces that react to the game (pawn-faces.ts). The others stay calm. */
+export const CAT_FACES = ["hunting", "happy"] as const;
+export const MOUSE_FACES = ["scared", "caught"] as const;
+export type CatFace = (typeof CAT_FACES)[number];
+export type MouseFace = (typeof MOUSE_FACES)[number];
+export type PawnFace = CatFace | MouseFace;
+
+export const facesOf = (type: PawnStyleType): readonly PawnFace[] =>
+  type === "cat" ? CAT_FACES : type === "mouse" ? MOUSE_FACES : [];
+
 /** What picks a pawn's drawing: the piece, and for a cat a bot's coat. */
 export interface PawnLook {
   type: PawnStyleType;
   coat?: BotCoat;
 }
 
-/** The drawing's file in frontend/public/pawns/. */
-export const pawnFileName = ({ type, coat }: PawnLook, color: string): string =>
-  `${type === "cat" && coat ? `cat-${coat}` : type}-${color}.svg`;
+/**
+ * The drawing's file in frontend/public/pawns/. The face is apart from the look:
+ * a board's pawn also goes to name plates, and those stay calm.
+ */
+export const pawnFileName = (
+  { type, coat }: PawnLook,
+  color: string,
+  face: PawnFace | null = null,
+): string =>
+  [type, type === "cat" && coat, face, color].filter(Boolean).join("-") +
+  ".svg";
