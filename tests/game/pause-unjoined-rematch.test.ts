@@ -178,6 +178,26 @@ describe("a deploy pause and a rematch that a player never joined", () => {
     expect(isOn(game)).toBe(true);
   });
 
+  // A bot never opens the game's socket, so it looks like a player who never
+  // joined for as long as the game lasts.
+  it("keeps a rematch against a bot while the person is there", () => {
+    const first = friendGame();
+    store.setBotCompositeId(first.id, "joiner", "client:bot", "person");
+    connect(first, "host");
+    store.resignGame({
+      id: first.id,
+      playerId: 1,
+      timestamp: Date.now(),
+      cause: "player",
+    });
+    const game = store.createRematchSession(first.id).newSession;
+    expect(game.players.joiner.botCompositeId).toBe("client:bot");
+    connect(game, "host");
+    pauseOn();
+    checkAfter(10 * 60);
+    expect(isOn(game)).toBe(true);
+  });
+
   // The limit of the approved scope: this game holds the pause.
   it("keeps a rematch with one move, made alone", () => {
     const game = rematch();
