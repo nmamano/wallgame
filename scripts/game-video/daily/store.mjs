@@ -2087,15 +2087,75 @@ export const openStore = (dataDir) => {
      * keep it held.
      */
     /**
+     * Nil's yes to a fix of a video he approved and no slot took yet, on an
+     * ask of the director (Nil, 2026-12-29, ask 851ca6cb on v-2026-12-26-2:
+     * "Fix both, then post it"). It is his revise: the approval of the old
+     * video ends, the item is a draft again, and armFixedApproval takes it
+     * from there. `words` is his answer, `asked` the ask's own text, which
+     * says what he agreed to. review-asks.mjs applyFixYes is the only
+     * caller: it reads both from the office's record and checks who asked
+     * and who answered.
+     * @param {string} id
+     * @param {{ askId: string, asked: string, words: string, askedAt: string, memberId: string }} yes
+     */
+    reviseApproved(id, { askId, asked, words, askedAt, memberId }) {
+      const used = items().find((it) =>
+        (it.reviews ?? []).some((r) => r.askId === askId),
+      );
+      if (used) refuse(`ask ${askId} is a review of ${used.id} already`);
+      let row = null;
+      const item = updateItem(
+        id,
+        ["approved"],
+        (it) => {
+          gameOnly(it, "a fix of an approved video");
+          if (it.approval.by !== "Nil") {
+            refuse(`${id} was approved by ${it.approval.by}, not by Nil`);
+          }
+          if (askedAt <= it.approval.at) {
+            refuse(
+              `ask ${askId} was opened at ${askedAt}, before Nil approved this video (${it.approval.at}): it does not ask about a fix of it`,
+            );
+          }
+          const at = new Date().toISOString();
+          const { videoSha256, copySha256 } = it.approval;
+          const review = {
+            action: "revise",
+            notes: words,
+            by: "Nil",
+            askId,
+            asked,
+            videoSha256,
+            copySha256,
+          };
+          it.reviews = [...it.reviews, { ...review, memberId, at }];
+          it.state = AFTER_REVIEW.revise;
+          it.approval = null;
+          row = {
+            utc: at,
+            itemId: id,
+            gameId: it.gameId,
+            edlSha256: it.edl.sha256,
+            ...review,
+          };
+        },
+        `revise of the approved video by Nil (his yes on the director's ask ${askId})`,
+      );
+      appendFileSync(feedbackLog, JSON.stringify(row) + "\n");
+      return item;
+    },
+
+    /**
      * Nil's "if you just fix those don't need to rerun it by me" in a
      * revise (Nil, 2026-11-01, C41, ask 2ced9ab2 on v-2026-10-31-15): the
      * director arms the approval of the fixed render with that revise's
      * ask. Only when the item's last review is Nil's revise from that ask:
-     * store.review writes one only from his own closed ask, after the app
-     * checked it in the office's record (review-asks.mjs). Armed, the app
-     * approves the item when it is in review again (a new render, its check
-     * and vet, a new block), in place of opening an ask (approveFixed); the
-     * approval names his words verbatim and the ask. A later review voids
+     * store.review and reviseApproved write one only from his own closed
+     * ask, after the app checked it in the office's record (review-asks.mjs).
+     * Armed, the app approves the item when it is in review again (a new
+     * render, its check and vet, a new block), in place of opening an ask
+     * (approveFixed); the approval names his words verbatim and the ask. A
+     * later review voids
      * the arm (fixedApprovalProblem).
      */
     armFixedApproval(id, { askId, by }) {

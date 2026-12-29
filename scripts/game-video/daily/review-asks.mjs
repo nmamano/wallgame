@@ -434,6 +434,73 @@ export const applyUnclearAnswer = async ({
   return store.item(itemId);
 };
 
+/** A text's words only, so an emoji or a mark does not matter. */
+const wordsOf = (text) =>
+  String(text ?? "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * Nil approved a video, and then said yes to the director's own ask to fix
+ * it and post it with no second look (Wall Game Director, 2026-12-29, ask
+ * 851ca6cb). His answer becomes his revise of that video
+ * (store.reviseApproved) and arms the approval of the fixed render, as
+ * Revise and post does. The office's own record must show an ask that the
+ * director opened by hand, for Nil, that names the video, and that Nil
+ * himself answered with one of its options word for word; `answer` is that
+ * option, given again by the director, so another answer is never read as
+ * the yes.
+ * @param {object} deps
+ * @param {ReturnType<import("./store.mjs").openStore>} deps.store
+ * @param {ReturnType<import("./office.mjs").appAsks>} deps.office
+ * @param {string} deps.itemId
+ * @param {string} deps.askId
+ * @param {string} deps.answer the option that says: fix it, then post it
+ * @param {string} [deps.by] who arms it
+ */
+export const applyFixYes = async ({
+  store,
+  office,
+  itemId,
+  askId,
+  answer,
+  by,
+}) => {
+  const no = (why) => {
+    throw new StepRefused(`ask ${askId}: ${why}`);
+  };
+  const ask = await office.read(askId);
+  if (!ask || ask.id !== askId) no("the office returned another ask");
+  if (ask.app || ask.agentId !== DIRECTOR_AGENT_ID) {
+    no("the director did not open it by hand");
+  }
+  if (ask.memberUserId !== REVIEWER_MEMBER_ID) no("it was not for Nil");
+  if (!ask.closed) no("it is still open");
+  const { outcome, by: answeredBy, answer: words } = ask.closed;
+  if (outcome !== "replied" || !answeredBy || answeredBy !== ask.member) {
+    no(`it closed as ${outcome} by ${answeredBy ?? "nobody"}: not Nil's reply`);
+  }
+  if (!(ask.options ?? []).includes(words)) {
+    no("his answer is not one of its options word for word: ask him again");
+  }
+  if (words !== answer) {
+    no(`he answered ${JSON.stringify(words)}, not ${JSON.stringify(answer)}`);
+  }
+  const caption = wordsOf(store.item(itemId).caption);
+  if (!caption || !` ${wordsOf(ask.prompt)} `.includes(` ${caption} `)) {
+    no(`its text does not name ${itemId} by its caption`);
+  }
+  store.reviseApproved(itemId, {
+    askId,
+    asked: ask.prompt,
+    words,
+    askedAt: new Date(ask.createdAt).toISOString(),
+    memberId: REVIEWER_MEMBER_ID,
+  });
+  return store.armFixedApproval(itemId, { askId, by });
+};
+
 /**
  * One sync of the review asks: read the closed ones and apply them, then
  * withdraw the asks that no longer match their item, then open one for each

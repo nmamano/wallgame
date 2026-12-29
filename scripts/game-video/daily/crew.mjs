@@ -289,7 +289,7 @@
  *                                  hold. Before a slot takes the item
  *                                  (draft, finished or approved). x-off
  *                                  --item ID --by NAME removes it
- *   approve-fixed --item ID --ask ASK [--by NAME]
+ *   approve-fixed --item ID --ask ASK [--answer "<option>"] [--by NAME]
  *                                  Nil's revise on ASK said the fixed render
  *                                  needs no second look ("if you just fix
  *                                  those don't need to rerun it by me"):
@@ -299,7 +299,13 @@
  *                                  (new render, check, vet, new block) the
  *                                  app approves it by Nil, with his words
  *                                  and the ask, and opens no ask; now, if
- *                                  it is in review already
+ *                                  it is in review already.
+ *                                  --answer: the item is APPROVED, and ASK
+ *                                  is your own ask to Nil to fix it and
+ *                                  post it with no second look. Give the
+ *                                  option that he chose, word for word; the
+ *                                  app reads his answer in the office. It
+ *                                  is then his revise: a draft again, armed
  *   drop --item ID --why "<reason>"
  *                                  stop an item Nil has not reviewed (a game
  *                                  that does not make a video): discarded,
@@ -513,7 +519,7 @@ export const COMMAND_FLAGS = {
   hold: "item why by release!",
   "x-on": "item by",
   "x-off": "item by",
-  "approve-fixed": "item ask by",
+  "approve-fixed": "item ask by answer",
   drop: "item why",
   storyboard: "item edl",
   ship: "to",
@@ -1580,6 +1586,7 @@ const commands = {
       item: id,
       ask,
       by: flag("by") ?? undefined,
+      answer: flag("answer") ?? undefined,
     });
     console.log(
       r.approved

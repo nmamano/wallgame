@@ -44,6 +44,7 @@ import {
   APPLY_AS,
   ASK_OPTIONS,
   REVISE_AND_POST_ARMER,
+  applyFixYes,
   applyUnclearAnswer,
   askAgain,
   asSentence,
@@ -101,6 +102,7 @@ interface Item {
     by: string;
     at: string;
     askId?: string;
+    asked?: string;
     fixed?: Fixed;
     readBy?: string;
   }[];
@@ -1311,6 +1313,9 @@ describe("what the director reads", () => {
 /** An ask as the office returns it (GET /api/asks/:askId). */
 interface OfficeAsk {
   id: string;
+  agentId?: string;
+  prompt?: string;
+  createdAt?: number;
   app?: { name: string };
   memberUserId?: string;
   member: string | null;
@@ -1379,11 +1384,16 @@ const fakeOffice = () => {
       closed.set(id, { ...ask, ...change, closed: part });
     },
     openIds: () => [...open.keys()],
-    handAsk(id: string, closedPart?: OfficeAsk["closed"]) {
+    handAsk(
+      id: string,
+      closedPart?: OfficeAsk["closed"],
+      change: Partial<OfficeAsk> = {},
+    ) {
       hand.set(id, {
         id,
         memberUserId: REVIEWER_MEMBER_ID,
         member: "Nil",
+        ...change,
         ...(closedPart ? { closed: closedPart } : {}),
       });
     },
@@ -1467,6 +1477,16 @@ const rerender = (
   it.render.finishedAt = later;
   it.copy.storedAt = later;
   writeFileSync(file, JSON.stringify(it));
+};
+
+/** The message of a refused promise, or null when it resolves. */
+const refusal = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (err) {
+    return (err as Error).message;
+  }
+  return null;
 };
 
 describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
@@ -1809,15 +1829,6 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
     }
   });
 
-  /** The message of a refused promise, or null when it resolves. */
-  const refusal = async (p: Promise<unknown>) => {
-    try {
-      await p;
-    } catch (err) {
-      return (err as Error).message;
-    }
-    return null;
-  };
   // Nil's own words on ask bad73173 (v-2026-12-14-1, 2026-12-16), which
   // the sync closed unclear.
   const OWN_WORDS =
@@ -2352,6 +2363,155 @@ describe("Nil's revise says the fix needs no second look (approve-fixed, C41)", 
     expect(
       told.some((t) => t.includes("armed approval") && t.includes("refused")),
     ).toBe(true);
+  });
+});
+
+describe("Nil's yes to a fix of a video he approved, on the director's own ask (applyFixYes)", () => {
+  const YES = "Fix both, then post it";
+  const PROMPT =
+    'Fix your two notes in "bro thought he was safe" before it posts? You do not have to look at it again.';
+  const REPLY = { outcome: "replied", by: "Nil", answer: YES };
+  const ASK = {
+    agentId: DIRECTOR_AGENT_ID,
+    prompt: PROMPT,
+    options: [YES, "Post it as it is"],
+  };
+  /** The item, approved through the app's ask. */
+  const approved = async () => {
+    const env = withAsks();
+    await env.sync();
+    const [first] = env.office.openIds();
+    env.office.answer(first, {
+      outcome: "replied",
+      by: "Nil",
+      answer: "Approve. but the end card is wrong",
+    });
+    await env.sync();
+    expect(itemOf(env.store).state).toBe("approved");
+    return env;
+  };
+  const apply = (
+    env: ReturnType<typeof withAsks>,
+    change: Partial<OfficeAsk> = {},
+    { closed = REPLY as OfficeAsk["closed"] | null, answer = YES } = {},
+  ) => {
+    env.office.handAsk("hand-1", closed ?? undefined, {
+      ...ASK,
+      createdAt: Date.now() + 1000,
+      ...change,
+    });
+    return applyFixYes({
+      store: env.store,
+      office: env.office as never,
+      itemId: ID,
+      askId: "hand-1",
+      answer,
+      by: "Wall Game Director",
+    });
+  };
+
+  test("his yes is his revise: the old approval ends, and the fixed render is approved with no ask", async () => {
+    const env = await approved();
+    const { store, dir, office, sync, video, block } = env;
+    await apply(env);
+    let item = itemOf(store);
+    expect(item.state).toBe("draft");
+    expect(item.approval).toBeNull();
+    expect(item.reviews.at(-1)).toMatchObject({
+      action: "revise",
+      notes: YES,
+      asked: PROMPT,
+      by: "Nil",
+      askId: "hand-1",
+      videoSha256: video,
+      copySha256: block,
+    });
+    expect(feedbackOf(store).at(-1)).toMatchObject({
+      action: "revise",
+      notes: YES,
+      asked: PROMPT,
+    });
+    // The old video, with its old block, is not approved by it.
+    expect(fixedApprovalProblem(store.item(ID))).toMatch(/not in review yet/);
+    rerender(store, dir, "the fixed render", "finished");
+    const did = await sync();
+    expect([did.applied, did.opened]).toEqual([[ID], []]);
+    expect(office.bodies).toHaveLength(1);
+    item = itemOf(store);
+    expect(item.state).toBe("approved");
+    expect(item.approval).toMatchObject({
+      by: "Nil",
+      videoSha256: sha("the fixed render"),
+      fixed: {
+        askId: "hand-1",
+        words: YES,
+        revisedVideoSha256: video,
+        armedBy: "Wall Game Director",
+      },
+    });
+    // Once: the same ask fixes no second video, this one or another.
+    expect(await refusal(apply(env))).toMatch(/is a review of/);
+  });
+
+  test("the same bytes again get his ask, not an approval", async () => {
+    const env = await approved();
+    await apply(env);
+    rerender(env.store, env.dir, `video of ${ID}`, "finished");
+    expect((await env.sync()).applied).toEqual([]);
+    expect(itemOf(env.store).state).toBe("finished");
+  });
+
+  test("any other ask or answer is refused and changes nothing", async () => {
+    const env = await approved();
+    const before = JSON.stringify(itemOf(env.store));
+    const refused: [RegExp, Promise<unknown>][] = [
+      [/did not open it by hand/, apply(env, { agentId: "agent-other" })],
+      [/did not open it by hand/, apply(env, { app: { name: APP_NAME } })],
+      [/not for Nil/, apply(env, { memberUserId: "someone" })],
+      [/still open/, apply(env, {}, { closed: null })],
+      [
+        /not Nil's reply/,
+        apply(env, {}, { closed: { ...REPLY, by: "Boss Wall Game" } }),
+      ],
+      [
+        /not Nil's reply/,
+        apply(env, {}, { closed: { outcome: "dismissed", by: "Nil" } }),
+      ],
+      [
+        /word for word/,
+        apply(
+          env,
+          {},
+          { closed: { ...REPLY, answer: `${YES}, but show me first` } },
+        ),
+      ],
+      [
+        /he answered "Post it as it is"/,
+        apply(env, {}, { closed: { ...REPLY, answer: "Post it as it is" } }),
+      ],
+      [/he answered/, apply(env, {}, { answer: "Post it as it is" })],
+      [
+        /does not name/,
+        apply(env, { prompt: 'Fix "bro thought he was safer"?' }),
+      ],
+      [
+        /before Nil approved/,
+        apply(env, { createdAt: Date.parse("2026-10-27T08:00:00Z") }),
+      ],
+    ];
+    for (const [why, call] of refused) expect(await refusal(call)).toMatch(why);
+    expect(JSON.stringify(itemOf(env.store))).toBe(before);
+  });
+
+  test("only an approved item that no slot took", async () => {
+    const env = withAsks();
+    expect(await refusal(apply(env))).toMatch(/finished/);
+    const taken = await approved();
+    const file = join(taken.store.dirs.items, `${ID}.json`);
+    const it = JSON.parse(readFileSync(file, "utf8")) as { state: string };
+    writeFileSync(file, JSON.stringify({ ...it, state: "posting" }));
+    expect(await refusal(apply(taken))).toMatch(/posting/);
+    expect(itemOf(taken.store).state).toBe("posting");
   });
 });
 

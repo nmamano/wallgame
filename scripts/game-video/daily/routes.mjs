@@ -126,6 +126,7 @@ import {
 } from "./review.mjs";
 import { appAsks, appMessenger } from "./office.mjs";
 import {
+  applyFixYes,
   applyUnclearAnswer,
   askAgain,
   openAskRecords,
@@ -2676,18 +2677,27 @@ export const createDaily = ({
     },
 
     /**
-     * {item, ask, by?}: arm the approval of the fixed render from Nil's
+     * {item, ask, by?, answer?}: arm the approval of the fixed render from Nil's
      * revise on `ask` (store.armFixedApproval). An item already in review
      * is approved now; else the next ask sync approves it when it is in
-     * review, and opens no ask for it.
+     * review, and opens no ask for it. With `answer`, `ask` is the
+     * director's own, on a video Nil approved: his yes there is the revise
+     * (review-asks.mjs applyFixYes).
      */
     "POST /api/daily/approve-fixed": async (req, res) => {
       const body = await readJson(req);
       const id = itemOf(body.item).id;
-      const armed = store.armFixedApproval(id, {
-        askId: body.ask,
-        by: body.by,
-      });
+      const arm = { askId: body.ask, by: body.by };
+      const armed =
+        body.answer == null
+          ? store.armFixedApproval(id, arm)
+          : await applyFixYes({
+              store,
+              office: askOffice,
+              itemId: id,
+              answer: body.answer,
+              ...arm,
+            });
       json(
         res,
         200,
