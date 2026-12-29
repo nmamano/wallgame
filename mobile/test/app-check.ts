@@ -93,7 +93,7 @@ const openApp = async (browser: Browser, server: Server) => {
         (one) => one.name === (isPage ? "index.html" : name),
       );
       if (!file) {
-        if (/^assets\/|^app-start/.test(name))
+        if (/^assets\/|^app-start|^audio\/songs\//.test(name))
           faults.push(`a missing file: ${name}`);
         return route.fulfill({ status: 404, body: "" });
       }

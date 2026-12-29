@@ -27,7 +27,7 @@ Contact: yziango@gmail.com
 
 
 Which song file is which (decoded from the ID3 tags, 2026-08-19 - the filenames
-say nothing; frontend/src/lib/music.ts has the same list, for the About page):
+say nothing; frontend/src/lib/tracks.ts has the same list, for the About page):
 - song1.mp3  "Déjà Vus (2nd loop)" by YannZ, from Contemplative Fantasy
 - song2.mp3  "Tea For Two" by Aaron Paul Low, 109s (Uppbeat)
 - song3.mp3  "A Legend" by Ian Aisling, 60s (Uppbeat)

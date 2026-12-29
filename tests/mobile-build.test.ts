@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sealBuild } from "../mobile/build-app";
-import { IN_APP, NOT_IN_APP } from "../mobile/public-files";
+import { goesIntoApp, IN_APP, NOT_IN_APP } from "../mobile/public-files";
 import type { AppBuild } from "../shared/contracts/app-build";
 
 test("somebody has decided about each public file of the site", () => {
@@ -31,6 +31,17 @@ test("somebody has decided about each public file of the site", () => {
       [...IN_APP, ...NOT_IN_APP].filter((form) => form.test(name)).length !== 1,
   );
   expect(undecided).toEqual([]);
+});
+
+// The license of the others is for the website only (task 75be80ed).
+test("of the songs, only the one by YannZ goes into the app", () => {
+  const songs = readdirSync(
+    join(import.meta.dir, "../frontend/public/audio/songs"),
+  );
+  expect(songs.length).toBeGreaterThan(1);
+  expect(songs.filter((name) => goesIntoApp(`audio/songs/${name}`))).toEqual([
+    "song1.mp3",
+  ]);
 });
 
 const folder = mkdtempSync(join(tmpdir(), "app-build-"));

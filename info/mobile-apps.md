@@ -50,8 +50,8 @@ has to judge if a change is compatible, and a rollback works too.
   request on `/api` and each socket carries the app's id; if they differ, the
   server answers "update needed" (409, or the close code 4426).
 - The app looks for a new build at its start and when the server says "update
-  needed". It loads only the changed files (all of them: 3.7 MB, without the
-  songs) from `/app/files/<hash>/<name>`, checks their hash and restarts its
+  needed". It loads only the changed files (all of them: about 8 MB, half of it the one
+  song that the app has) from `/app/files/<hash>/<name>`, checks their hash and restarts its
   pages. Then it opens the page where the player was.
 - **It never restarts while a page says "do not restart".** The page itself says it
   (`useAppHold` in `frontend/src/lib/app-update.ts`), because an address does not

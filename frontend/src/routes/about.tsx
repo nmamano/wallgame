@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MarkdownPage } from "@/components/markdown-page";
 import { DISCORD_INVITE_URL } from "@/lib/external-links";
 import { isEmbedded } from "@/lib/embedded-mode";
-import { TRACKS } from "@/lib/music";
+import { HEARD_TRACKS } from "@/lib/music";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
 export const Route = createFileRoute("/about")({
@@ -10,7 +10,7 @@ export const Route = createFileRoute("/about")({
 });
 
 /** Uppbeat's license demands its own words for the credit, with the address. */
-const musicCredits = TRACKS.map(({ title, artist, link, uppbeatCode }) =>
+const musicCredits = HEARD_TRACKS.map(({ title, artist, link, uppbeatCode }) =>
   uppbeatCode
     ? `- "${title}" by ${artist}<br>Music from #Uppbeat (free for Creators!):<br>${link}<br>License code: ${uppbeatCode}`
     : `- ["${title}"](${link}) by ${artist}`,
