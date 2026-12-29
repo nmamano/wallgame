@@ -16,6 +16,7 @@ import {
 import {
   BOT_COATS,
   PAWN_TYPES,
+  facesOf,
   pawnFileName,
   type PawnLook,
 } from "../../shared/domain/pawn-styles";
@@ -35,10 +36,12 @@ const LOOKS: readonly PawnLook[] = [
 export const pawnFiles = (): Map<string, string> =>
   new Map(
     LOOKS.flatMap((look) =>
-      PLAYER_COLORS.map((color) => [
-        pawnFileName(look, color),
-        `${drawPawn(look.coat ?? look.type, colorHexMap[color])}\n`,
-      ]),
+      [null, ...facesOf(look.type)].flatMap((face) =>
+        PLAYER_COLORS.map((color) => [
+          pawnFileName(look, color, face),
+          `${drawPawn(look, colorHexMap[color], face)}\n`,
+        ]),
+      ),
     ),
   );
 
