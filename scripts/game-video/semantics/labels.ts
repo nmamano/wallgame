@@ -28,6 +28,8 @@ import {
   type GameFacts,
   type HuntChange,
   type PlyFacts,
+  seatColorsOf,
+  type SeatColor,
 } from "./facts";
 
 export const LABELS = [
@@ -373,7 +375,7 @@ export const MOMENT_CHANCE = 0.15;
 /** The race in words, as the counters show it. */
 export const raceWords = (
   r: RaceState,
-  names: Record<PlayerId, string>,
+  names: Record<PlayerId, SeatColor>,
 ): string => {
   const { 1: a, 2: b } = r.walks;
   if (a === null || b === null) return "no race";
@@ -564,8 +566,6 @@ export interface MissedWin {
   ply: number;
   moveNumber: number;
   mover: PlayerId;
-  /** The mover's seat name. */
-  seat: string;
   /** The engine's chance for the mover before and after the move. */
   before: number;
   after: number;
@@ -594,9 +594,8 @@ export const missedWinPlies = (facts: GameFacts): number[] =>
     )
     .map((f) => f.ply);
 
-const missedWinsOf = (facts: GameFacts): MissedWin[] => {
-  const names = seatNames(facts);
-  return missedWinPlies(facts).map((ply) => {
+const missedWinsOf = (facts: GameFacts): MissedWin[] =>
+  missedWinPlies(facts).map((ply) => {
     const f = facts.plies[ply];
     const deep = facts.deep?.checks.find((c) => c.ply === ply) ?? null;
     // The self-play starts with the mover and is cut at its end, so a win
@@ -609,7 +608,6 @@ const missedWinsOf = (facts: GameFacts): MissedWin[] => {
       ply,
       moveNumber: f.moveNumber,
       mover: f.mover,
-      seat: names[f.mover],
       before: f.engine!.before,
       after: f.engine!.after,
       played: f.notation,
@@ -628,7 +626,6 @@ const missedWinsOf = (facts: GameFacts): MissedWin[] => {
             winTurn <= DEEP_WIN_TURNS.max,
     };
   });
-};
 
 export interface GameLabels {
   plies: PlyLabel[];
@@ -1176,12 +1173,6 @@ export const labelGame = (facts: GameFacts): GameLabels => {
   };
 };
 
-/** The seat names, "P1"/"P2" when a seat is missing. */
-const seatNames = (facts: GameFacts): Record<PlayerId, string> => ({
-  1: facts.game.seats.find((s) => s.playerOrder === 1)?.name ?? "P1",
-  2: facts.game.seats.find((s) => s.playerOrder === 2)?.name ?? "P2",
-});
-
 /**
  * The ply after which the winner stays ahead to the end: on the engine's
  * curve (50% or more) when every move is scored, else on the counters. Then
@@ -1193,7 +1184,7 @@ const turningPointOf = (
   links: Link[],
 ): string => {
   const winner = facts.winner;
-  const names = seatNames(facts);
+  const names = seatColorsOf(facts.game);
   const n = facts.plies.length;
   if (winner === null || n === 0) return "No winner: the game is a draw.";
   const W = names[winner];

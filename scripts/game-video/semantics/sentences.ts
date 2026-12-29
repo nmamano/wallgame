@@ -14,28 +14,28 @@
  * loads 200+ connector tools) and no tools.
  *
  * THE CHECK (checkSentence) is code, not a second model. Every number, cell,
- * wall, seat name, pawn word and judgment word ("blunder", "save", "wins")
+ * wall, player, pawn word and judgment word ("blunder", "save", "wins")
  * in the sentence must appear in the facts it cites; it cites only facts of
  * its own move and of linked moves; it says nothing about intent ("tries",
  * "panics"). A sentence that fails gets one retry with the reasons; if it
  * fails again, the move's own play fact stands in and is marked `fallback`.
  * A "from N to M" must be a before/after pair of a cited fact, in order,
- * and of the walk's owner when the clause names one ("Normal Bot's walk").
+ * and of the walk's owner when the clause names one ("Red's walk").
  * Label and tag words count only as whole words ("missed-punish" does not
  * say "punish").
  *
  * KNOWN GAPS of a word check (VR1, 2026-10-29). Apart from "from N to M",
  * numbers, cells and names are checked as a bag over the cited facts, not
- * bound to each other: a lone number under the wrong owner ("Guest X's
+ * bound to each other: a lone number under the wrong owner ("Blue's
  * walk is 4"), or a cell given to the wrong pawn, can pass. A "from N to
- * M" is bound to an owner only when "<player>'s walk" comes before it in
+ * M" is bound to an owner only when "Red's walk" comes before it in
  * the same clause (cut at , ; :), so an owner named after the numbers, or
  * two owners joined by "and", leaves it unbound: there the other player's
  * pair can pass. The word lists (intent, colour,
- * judgment) are open: a new word for intent passes until it is listed. A
- * seat name other than the game's is caught only in the "Guest X" and
- * "X Bot" forms. "walk" as a verb also needs its owner ("Guest X's cat
- * walks").
+ * judgment) are open: a new word for intent passes until it is listed. The
+ * players are Red and Blue (seatColorsOf); a seat's own name is caught only
+ * in the "Guest X" and "X Bot" forms. "walk" as a verb also needs its owner
+ * ("Blue's cat walks").
  */
 import { THREAT_WALK } from "../race-replay";
 import type { PlayerId } from "../../../shared/domain/game-types";
@@ -46,6 +46,8 @@ import {
   type GameFacts,
   type HuntChange,
   type PlyFacts,
+  seatColorsOf,
+  type SeatColor,
 } from "./facts";
 import {
   isAnimal,
@@ -60,7 +62,7 @@ import {
 import type { PlySeen } from "./vision";
 import { COVERED_VARIANTS, TRIVIAL_SHARE, type ForcedWin } from "./forced-win";
 import { siteMove, siteMoveNumber } from "../site-move.mjs";
-import { dailySeatColors } from "../edl.mjs";
+import { dailySeatNames } from "../edl.mjs";
 
 export const MODEL = "claude-opus-5-5";
 export const MAX_WORDS = 35;
@@ -93,28 +95,7 @@ export interface GameSemantics {
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const steps = (n: number) => `${n} step${n === 1 ? "" : "s"}`;
 
-/** A side's name in the pace line and the vision prompt. */
-export type SeatLabel = "red" | "blue";
-
-/**
- * The daily look's seat colours (edl.mjs dailySeatColors: the AI red, the
- * human blue; two humans or two bots, seat 1 red).
- */
-export const seatColorsOf = (
-  game: GameFacts["game"],
-): Record<PlayerId, SeatLabel> => {
-  const isBot = (p: PlayerId) =>
-    game.seats.find((x) => x.playerOrder === p)?.kind === "official bot";
-  return dailySeatColors({ 1: isBot(1), 2: isBot(2) });
-};
-
-const namesOf = (facts: GameFacts): Record<PlayerId, string> => {
-  const name = (p: number) =>
-    facts.game.seats.find((s) => s.playerOrder === p)?.name ?? `Player ${p}`;
-  return { 1: name(1), 2: name(2) };
-};
-
-const huntText = (h: HuntChange, names: Record<PlayerId, string>) => {
+const huntText = (h: HuntChange, names: Record<PlayerId, SeatColor>) => {
   const target =
     h.target.type === "home"
       ? `${names[h.hunter.player]}'s home`
@@ -125,7 +106,7 @@ const huntText = (h: HuntChange, names: Record<PlayerId, string>) => {
     : `${who} needs ${steps(h.after)} to reach ${target}; before the move it needed ${h.before}.`;
 };
 
-const playText = (f: PlyFacts, names: Record<PlayerId, string>) => {
+const playText = (f: PlyFacts, names: Record<PlayerId, SeatColor>) => {
   const parts = [
     ...f.steps.map((s) => `moves the ${s.type} from ${s.from} to ${s.to}`),
     ...(f.walls.length === 0
@@ -141,7 +122,7 @@ const linkText = (
   link: Link,
   ply: number,
   facts: GameFacts,
-  names: Record<PlayerId, string>,
+  names: Record<PlayerId, SeatColor>,
 ): string => {
   const at = (k: number) => facts.plies[k];
   const n = (k: number) => at(k).moveNumber;
@@ -180,7 +161,7 @@ export const factsOf = (
 ): Fact[] => {
   const f = facts.plies[ply];
   const l = labels.plies[ply];
-  const names = namesOf(facts);
+  const names = seatColorsOf(facts.game);
   const kind = (p: PlayerId) =>
     facts.game.seats.find((s) => s.playerOrder === p)?.kind ?? "player";
   const out: Fact[] = [];
@@ -386,8 +367,21 @@ const INTENT =
   /\b(tr(y|ies|ied)|want\w*|hop(e|es|ed)|panic\w*|think\w*|thought|plan\w*|decid\w*|desperate\w*|smart\w*|genius|brilliant\w*|clever\w*|lucky|luck|finally|sneak\w*|confus\w*|scared|afraid|nervous|realiz\w*|forgot\w*|expect\w*|surpris\w*|intend\w*|aim\w*|sees?|saw|seen|know\w*|rush\w*|gives? up|gave up|notic\w*)\b/i;
 
 const CELL = /(?<![\w>^])[>^]?[a-l](?:1[0-2]|[1-9])\b/gi;
+/**
+ * Red and Blue are the players, so this is also the check of a player's
+ * name. Whole words only: "preferred" and "reduces" hold "red" (VR1,
+ * 2026-12-28).
+ */
 const COLOURS =
-  /\b(red|blue|green|yellow|orange|purple|pink|white|black|grey|gray|brown)\b/i;
+  /\b(red|blue|green|yellow|orange|purple|pink|white|black|grey|gray|brown)\b/gi;
+const wordsIn = (text: string, words: RegExp) =>
+  new Set((text.match(words) ?? []).map((w) => w.toLowerCase()));
+
+/** "Red's walk", "Blue's cat walk": the walk's owner is the first group. */
+const WALK_OWNER = /\b(Red|Blue)'s (?:(?:cat|mouse|dog|elephant) )?walk/g;
+/** The text before a "walk" that ends with its owner. */
+const ENDS_WITH_OWNER =
+  /\b(?:Red|Blue)'s (?:own )?(?:(?:cat|mouse|dog|elephant)(?:'s)? )?$/;
 
 /**
  * Every "from N to M" a cited fact holds, as "N>M": a walk's before and
@@ -441,10 +435,7 @@ export const checkSentence = (
   sentence: string,
   factIds: string[],
   allowed: Fact[],
-  seatNames: string[],
 ): string[] => {
-  if (seatNames.length === 0)
-    throw new Error("checkSentence needs the seat names");
   const reasons: string[] = [];
   const byId = new Map(allowed.map((f) => [f.id, f.text]));
   for (const id of factIds) {
@@ -483,13 +474,9 @@ export const checkSentence = (
   // A "from N to M" must be one of the cited before/after pairs, in that
   // direction (VR1, 2026-10-29: a bag of numbers lets "3 to 8" pass for 8
   // to 3).
-  // And the pair is that walk's: "Normal Bot's walk from 6 to 4" needs a
-  // 6 -> 4 of Normal Bot's own walk fact (VR1, 2026-10-29: owner swaps).
+  // And the pair is that walk's: "Red's walk from 6 to 4" needs a
+  // 6 -> 4 of Red's own walk fact (VR1, 2026-10-29: owner swaps).
   const pairs = citedPairs(factIds.flatMap((id) => byId.get(id) ?? []));
-  const walkOwner = new RegExp(
-    `(${seatNames.map(escapeRegExp).join("|")})'s (?:(?:cat|mouse|dog|elephant) )?walk`,
-    "g",
-  );
   for (const m of sentence.matchAll(/\bfrom (\d+)%?(?: steps?)? to (\d+)/gi)) {
     const owners = pairs.get(`${m[1]}>${m[2]}`);
     if (!owners) {
@@ -497,7 +484,7 @@ export const checkSentence = (
       continue;
     }
     const clause = sentence.slice(0, m.index).split(/[,;:]/).at(-1) ?? "";
-    const named = [...clause.matchAll(walkOwner)].at(-1)?.[1];
+    const named = [...clause.matchAll(WALK_OWNER)].at(-1)?.[1];
     if (named !== undefined && !owners.has(named))
       reasons.push(`"${m[0]}" is not ${named}'s walk in the cited facts`);
   }
@@ -518,32 +505,25 @@ export const checkSentence = (
     if (!citedLower.includes(base))
       reasons.push(`"${p}" is not in the cited facts`);
   }
-  // Seat names: every seat named must be cited; a colour must be in the
-  // cited facts ("Red's cat" says nothing the facts bind).
-  for (const name of seatNames) {
-    if (sentence.includes(name) && !cited.includes(name))
-      reasons.push(`"${name}" is not in the cited facts`);
+  // A colour, so a player too, must be in the cited facts.
+  const citedColours = wordsIn(cited, COLOURS);
+  for (const colour of new Set(sentence.match(COLOURS) ?? [])) {
+    if (!citedColours.has(colour.toLowerCase()))
+      reasons.push(`"${colour}" is not in the cited facts`);
   }
-  const colour = COLOURS.exec(sentence);
-  if (colour && !citedLower.includes(colour[0].toLowerCase()))
-    reasons.push(`"${colour[0]}" is not in the cited facts`);
-  // Any other "Guest X" or "X Bot" is no player of this game.
+  // A seat's own name ("Guest Ferret", "Normal Bot"), or "Red Bot".
   for (const name of sentence.match(
     /\bGuest [A-Z][a-z]+\b|\b[A-Z][a-z]+ Bot\b/g,
   ) ?? []) {
-    if (!seatNames.includes(name))
-      reasons.push(`"${name}" is not a player of this game`);
+    reasons.push(`"${name}" is not a player: the players are Red and Blue`);
   }
   // A walk names its owner (Wall Game PM, 2026-10-29: "the walk at 4
-  // steps" left the reader to guess whose): "Normal Bot's walk" or
-  // "Normal Bot's cat walk", never "the walk" or "its walk".
-  const owner = new RegExp(
-    `(?:${seatNames.map(escapeRegExp).join("|")})'s (?:own )?(?:(?:cat|mouse|dog|elephant)(?:'s)? )?$`,
-  );
+  // steps" left the reader to guess whose): "Red's walk" or "Red's cat
+  // walk", never "the walk" or "its walk".
   for (const walk of sentence.matchAll(/\bwalks?\b/gi)) {
-    if (!owner.test(sentence.slice(0, walk.index))) {
+    if (!ENDS_WITH_OWNER.test(sentence.slice(0, walk.index))) {
       reasons.push(
-        `"${walk[0]}" must follow its owner's name ("<player>'s walk")`,
+        `"${walk[0]}" must follow its owner ("Red's walk" or "Blue's walk")`,
       );
     }
   }
@@ -589,8 +569,8 @@ Rules:
   - punish/save/escape/threat/detour: say what the move does to the walk (from N to M steps), and to whom.
   - quiet: plain and short.
 - Simple English, present tense, at most 30 words, one sentence. Name who acts. Use digits for numbers.
-- Write cells and walls exactly as in the facts (c5, ^a1, >e4). Use player names exactly as in the facts.
-- Name the owner of every walk: "Normal Bot's walk" or "Normal Bot's cat walk", never "the walk" or "its walk".
+- Write cells and walls exactly as in the facts (c5, ^a1, >e4). The players are Red and Blue: use these names with a capital letter, and no other name.
+- Name the owner of every walk: "Red's walk" or "Blue's cat walk", never "the walk" or "its walk".
 - Words like blunder, punish, save, escape, threat, trap, wins, capture: use them only when a fact you cite says so. Say "best" only when a cited fact says "top choice"; say "skips" or "misses" only when a cited fact says the engine "preferred" another move.
 - "from N to M" must be a before/after pair of a cited fact, in that order.
 - If the move has a "box" fact (its label or tags say box-in), the sentence names the box: the walls and whose mouse they box in.
@@ -680,7 +660,7 @@ export const writeSentences = (
   ask: (input: string) => ModelSentence[] = askModel,
 ): GameSemantics => {
   const all = facts.plies.map((_, ply) => factsOf(facts, labels, ply));
-  const seatNames = facts.game.seats.map((s) => s.name);
+  const names = seatColorsOf(facts.game);
   const request = (plies: number[], notes: Map<number, string[]>) =>
     `${PROMPT}\n\nMOVES:\n${JSON.stringify(
       plies.map((ply) => ({
@@ -700,12 +680,7 @@ export const writeSentences = (
     for (const ply of todo) {
       const a = answers.get(ply);
       const reasons = a
-        ? checkSentence(
-            a.sentence,
-            a.factIds,
-            allowedFacts(all, labels, ply),
-            seatNames,
-          )
+        ? checkSentence(a.sentence, a.factIds, allowedFacts(all, labels, ply))
         : ["no sentence returned"];
       // A box-in must be told (Nil, 2026-10-29: the boxed mouse drew no
       // attention): the sentence cites the move's box fact, and SAYS it
@@ -717,13 +692,10 @@ export const writeSentences = (
         // A box word, or a wall of the box with the boxed mouse's owner
         // (VR1, 2026-10-30: a wall alone does not tell a box-in).
         const room = boxedRoom(facts.plies[ply]);
-        const owner = facts.game.seats.find(
-          (x) => x.playerOrder === room.target.player,
-        )?.name;
+        const owner = names[room.target.player];
         const says =
           /\b(box(es|ed|ing)? in|boxed)\b/i.test(a.sentence) ||
           (facts.plies[ply].walls.some((w) => a.sentence.includes(w)) &&
-            owner !== undefined &&
             a.sentence.includes(`${owner}'s mouse`));
         if (!says)
           reasons.push(
@@ -776,7 +748,7 @@ export const writeSentences = (
 export const paceLine = (
   pace: Pace,
   seen: PlySeen[] | null,
-  colors: Record<PlayerId, SeatLabel>,
+  colors: Record<PlayerId, SeatColor>,
 ): string => {
   const jump = pace.biggestJump;
   const first = pace.moments[0];
@@ -808,16 +780,16 @@ export const paceLine = (
 
 /**
  * The missed wins of a game in one line (C78, the puzzle ending), with the
- * deep check's verdict: "Missed wins: ply 38 (move 20., Normal Bot, red)
+ * deep check's verdict: "Missed wins: ply 38 (move 20., Red)
  * 98% -> 0%, confirmed: a 3-turn win" or "Missed wins: none".
  */
 export const missedWinLine = (
   missed: MissedWin[],
-  colors: Record<PlayerId, SeatLabel>,
+  colors: Record<PlayerId, SeatColor>,
 ): string => {
   if (missed.length === 0) return "Missed wins: none";
   const one = (m: MissedWin) => {
-    const head = `ply ${m.ply} (move ${siteMove(m.ply)}, ${m.seat}, ${colors[m.mover]}) ${pct(m.before)} -> ${pct(m.after)}`;
+    const head = `ply ${m.ply} (move ${siteMove(m.ply)}, ${colors[m.mover]}) ${pct(m.before)} -> ${pct(m.after)}`;
     if (m.deep === null) return `${head}, not checked (--deep)`;
     if (m.confirmed) return `${head}, confirmed: a ${m.winTurn}-turn win`;
     const d = m.deep;
@@ -897,7 +869,7 @@ const gateWords = (g: PuzzleGate): string => {
  */
 export const forcedWinLine = (
   facts: GameFacts,
-  colors: Record<PlayerId, SeatLabel>,
+  colors: Record<PlayerId, SeatColor>,
 ): string => {
   const forced = facts.forced;
   if (forced === null) return "Forced wins: not searched (--forced)";
@@ -906,7 +878,6 @@ export const forcedWinLine = (
     !COVERED_VARIANTS.includes(facts.game.variant)
   )
     return `Forced wins: not covered for ${facts.game.variant}`;
-  const names = namesOf(facts);
   const stored = new Set(forced.map((f) => f.ply));
   const can = new Set(puzzlePlies(facts));
   const skipped = facts.plies.filter(
@@ -929,7 +900,7 @@ export const forcedWinLine = (
     const moves =
       f.winning && !f.countCapped ? ` (${f.winning.join(", ")})` : "";
     const count = `${f.countCapped ? "at least " : ""}${f.winningCount} of ${f.legalCount}`;
-    return `ply ${f.ply} (move ${siteMove(f.ply)}, ${names[f.mover]}, ${colors[f.mover]} to move) a ${f.turns}-turn win, ${count} first moves win${moves}${share >= TRIVIAL_SHARE ? ", trivial" : ""}; played ${f.played}: ${verdict[f.playedVerdict as keyof typeof verdict]}; ${gateWords(puzzleGate(facts, f))}`;
+    return `ply ${f.ply} (move ${siteMove(f.ply)}, ${colors[f.mover]} to move) a ${f.turns}-turn win, ${count} first moves win${moves}${share >= TRIVIAL_SHARE ? ", trivial" : ""}; played ${f.played}: ${verdict[f.playedVerdict as keyof typeof verdict]}; ${gateWords(puzzleGate(facts, f))}`;
   };
   return `Forced wins: ${missed.map(one).join("; ")}${tail}`;
 };
@@ -1728,6 +1699,26 @@ export const pickMarkLine = (m: PickMarks): string => {
 const seenCell = (x: PlySeen | undefined) =>
   x === undefined ? "?" : `${x.seen ? "seen" : "NOT seen"}: ${x.reason}`;
 
+/**
+ * Who Red and Blue are on the video's board. A bot and a human: BOT and BRO
+ * (edl.mjs dailySeatNames). In a game of two bots or two humans only the edit
+ * list's `bro` decides it (C116), so the line says that and does not guess.
+ */
+export const playersLine = (game: GameFacts["game"]): string => {
+  const colors = seatColorsOf(game);
+  const isBot = (color: SeatColor) =>
+    game.seats.find((s) => colors[s.playerOrder as PlayerId] === color)
+      ?.kind === "official bot";
+  const seat = (color: SeatColor) => ({
+    configType: isBot(color) ? "bot" : "human",
+  });
+  if (isBot("Red") !== isBot("Blue")) {
+    const board = dailySeatNames({ red: seat("Red"), blue: seat("Blue") });
+    return `Players: Red is ${board.red.toUpperCase()} on the board, Blue is ${board.blue.toUpperCase()}.`;
+  }
+  return `Players: two ${isBot("Red") ? "bots" : "humans"}, so the edit list's \`bro\` decides who is BRO on the board: bro 1 is ${colors[1]}, bro 2 is ${colors[2]}.`;
+};
+
 /** The short file for a person: the moves that mean something, then the rest. */
 export const renderTable = (
   s: GameSemantics,
@@ -1735,22 +1726,27 @@ export const renderTable = (
   marks: PickMarks = pickMarks(s.facts, s.labels),
 ): string => {
   const { game } = s.facts;
-  const names = namesOf(s.facts);
+  const names = seatColorsOf(game);
+  // The seats' own names are here only.
+  const seat = (p: PlayerId) =>
+    `${game.seats.find((x) => x.playerOrder === p)?.name ?? "?"} (${names[p]}, P${p})`;
   const result = s.facts.winner
     ? `${names[s.facts.winner]} wins`
     : `a draw (${game.result.reason})`;
   const lines = [
-    `# ${game.gameId} - ${game.variant} ${game.boardWidth}x${game.boardHeight}, ${names[1]} (P1) vs ${names[2]} (P2), ${game.moves.length} plies (the site's move list ends at ${siteMove(game.moves.length - 1)}), ${result}`,
+    `# ${game.gameId} - ${game.variant} ${game.boardWidth}x${game.boardHeight}, ${seat(1)} vs ${seat(2)}, ${game.moves.length} plies (the site's move list ends at ${siteMove(game.moves.length - 1)}), ${result}`,
+    "",
+    playersLine(game),
     "",
     `Turning point: ${s.labels.turningPoint}`,
     "",
-    paceLine(s.labels.pace, s.seen, seatColorsOf(s.facts.game)),
+    paceLine(s.labels.pace, s.seen, names),
     "",
     s.facts.engineBotId === null
       ? "Missed wins: unknown (no engine scores)"
-      : missedWinLine(s.labels.missedWins, seatColorsOf(s.facts.game)),
+      : missedWinLine(s.labels.missedWins, names),
     "",
-    forcedWinLine(s.facts, seatColorsOf(s.facts.game)),
+    forcedWinLine(s.facts, names),
     "",
     pickMarkLine(marks),
     "",

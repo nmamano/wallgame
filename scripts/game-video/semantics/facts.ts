@@ -39,6 +39,7 @@ import {
 import type { SeatKind } from "../daily-candidates";
 import type { ForcedWin } from "./forced-win";
 import { winChance } from "../daily-candidates";
+import { dailySeatColors } from "../edl.mjs";
 import { siteMoveNumber } from "../site-move.mjs";
 import {
   huntsFor,
@@ -72,6 +73,26 @@ export interface SemanticGame {
    */
   source?: "lab";
 }
+
+/** What every text calls a player: its colour in the daily look. */
+export type SeatColor = "Red" | "Blue";
+
+/**
+ * The daily look's seat colours (edl.mjs dailySeatColors: the AI red, the
+ * human blue; two humans or two bots, seat 1 red). The facts, the sentences
+ * and the image check name the players by them, never by the seat's name: of
+ * 1,034 games of December 2026, 727 had one name on both seats ("Normal
+ * Bot"), so a sentence could not tell the sides apart (2026-12-28).
+ */
+export const seatColorsOf = (
+  game: SemanticGame,
+): Record<PlayerId, SeatColor> => {
+  const isBot = (p: PlayerId) =>
+    game.seats.find((x) => x.playerOrder === p)?.kind === "official bot";
+  const colors = dailySeatColors({ 1: isBot(1), 2: isBot(2) });
+  const word = (p: PlayerId) => (colors[p] === "red" ? "Red" : "Blue");
+  return { 1: word(1), 2: word(2) };
+};
 
 /** The engine's numbers for one game (engine-eval.ts scoreGame). */
 export interface EngineData {

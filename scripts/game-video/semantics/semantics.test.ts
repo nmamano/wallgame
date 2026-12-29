@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { siteMove, siteMoveNumber } from "../site-move.mjs";
 import {
   gameFacts,
+  seatColorsOf,
   type DeepData,
   type EngineData,
   type SemanticGame,
@@ -47,7 +48,7 @@ import {
   puzzleGate,
   puzzlePlies,
   paceLine,
-  seatColorsOf,
+  playersLine,
   renderTable,
   writeSentences,
 } from "./sentences";
@@ -307,7 +308,7 @@ describe("labelGame", () => {
     const l = labelGame(game);
     expect(l.plies[1].label).toBe("capture");
     expect(factsOf(game, l, 1).find((f) => f.id === "1.end")!.text).toBe(
-      "Normal Bot's mouse steps onto Guest Ferret's cat (a capture): Guest Ferret wins.",
+      "Red's mouse steps onto Blue's cat (a capture): Blue wins.",
     );
   });
 
@@ -496,32 +497,18 @@ describe("trap words", () => {
     const l = labelGame(game);
     const facts = factsOf(game, l, 0);
     const cite = ["0.play", "0.label", "0.walk2"];
-    const seats = ["Guest Ferret", "Normal Bot"];
     expect(
-      checkSentence(
-        "Guest Ferret traps its own cat with ^a1.",
-        cite,
-        facts,
-        seats,
-      ),
+      checkSentence("Blue traps its own cat with ^a1.", cite, facts),
     ).toEqual([]);
-    expect(
-      checkSentence(
-        "Guest Ferret traps Normal Bot with ^a1.",
-        cite,
-        facts,
-        seats,
-      ),
-    ).toEqual([
+    expect(checkSentence("Blue traps Red with ^a1.", cite, facts)).toEqual([
       '"traps" needs a cited fact that says trap-closes or seal or box in',
     ]);
     // "own" elsewhere in the sentence does not make the trap the mover's.
     expect(
       checkSentence(
-        "Guest Ferret traps Normal Bot's mouse in its own corner with ^a1.",
+        "Blue traps Red's mouse in its own corner with ^a1.",
         cite,
         facts,
-        seats,
       ),
     ).toEqual([
       '"traps" needs a cited fact that says trap-closes or seal or box in',
@@ -540,12 +527,7 @@ describe("label words", () => {
     expect(l.plies[1].tags).toContain("missed-punish");
     const facts = factsOf(game, l, 1);
     expect(
-      checkSentence(
-        "Normal Bot punishes the blunder.",
-        ["1.play", "1.label"],
-        facts,
-        ["Guest Ferret", "Normal Bot"],
-      ),
+      checkSentence("Red punishes the blunder.", ["1.play", "1.label"], facts),
     ).toEqual(['"punishes" needs a cited fact that says punish']);
   });
 });
@@ -567,7 +549,7 @@ describe("factsOf", () => {
         .text;
     };
     // The other side's cat 4 -> 9 with the best move: that is why it is best.
-    expect(best([6, 9])).toContain("Normal Bot's cat would need 9 steps");
+    expect(best([6, 9])).toContain("Red's cat would need 9 steps");
     // The mover's own cat longer (a wall that guards its mouse): not told.
     expect(best([8, 4])).not.toContain("would need");
   });
@@ -623,24 +605,17 @@ describe("box-in", () => {
     expect(l.plies[0].tags).toContain("box-in");
     const facts = factsOf(game, l, 0);
     expect(facts.find((f) => f.id === "0.box")!.text).toBe(
-      "The walls >f4 and ^g3 box in Normal Bot's mouse: the cells it reaches before Guest Ferret's cat fall from 42 to 20.",
+      "The walls >f4 and ^g3 box in Red's mouse: the cells it reaches before Blue's cat fall from 42 to 20.",
     );
-    const seats = ["Guest Ferret", "Normal Bot"];
     expect(
       checkSentence(
-        "Guest Ferret's walls >f4 and ^g3 box in Normal Bot's mouse, from 42 to 20 cells.",
+        "Blue's walls >f4 and ^g3 box in Red's mouse, from 42 to 20 cells.",
         ["0.box", "0.play"],
         facts,
-        seats,
       ),
     ).toEqual([]);
     expect(
-      checkSentence(
-        "Guest Ferret boxes in the board.",
-        ["0.play"],
-        facts,
-        seats,
-      ),
+      checkSentence("Blue boxes in the board.", ["0.play"], facts),
     ).toEqual(['"boxes in" needs a cited fact that says box in']);
   });
 });
@@ -664,15 +639,14 @@ describe("writeSentences and box-in", () => {
         ? [
             {
               ply: 0,
-              sentence: "Guest Ferret places >f4 and ^g3.",
+              sentence: "Blue places >f4 and ^g3.",
               factIds: ["0.play"],
             },
           ]
         : [
             {
               ply: 0,
-              sentence:
-                "Guest Ferret's walls >f4 and ^g3 box in Normal Bot's mouse.",
+              sentence: "Blue's walls >f4 and ^g3 box in Red's mouse.",
               factIds: ["0.box", "0.play"],
             },
           ];
@@ -707,8 +681,8 @@ describe("a box-in sentence says the box", () => {
           ply: 0,
           sentence:
             asked.length === 1
-              ? "Guest Ferret plays a wall move."
-              : "Guest Ferret's walls box in Normal Bot's mouse.",
+              ? "Blue plays a wall move."
+              : "Blue's walls box in Red's mouse.",
           factIds: ["0.box", "0.play"],
         },
       ];
@@ -842,8 +816,7 @@ describe("a box-in told by its walls", () => {
     const out = writeSentences(game, l, () => [
       {
         ply: 0,
-        sentence:
-          "Guest Ferret's walls >f4 and ^g3 close Normal Bot's mouse in a corner.",
+        sentence: "Blue's walls >f4 and ^g3 close Red's mouse in a corner.",
         factIds: ["0.box", "0.play"],
       },
     ]);
@@ -851,10 +824,9 @@ describe("a box-in told by its walls", () => {
     const facts = factsOf(game, l, 0);
     expect(
       checkSentence(
-        "Guest Ferret's own cat walk stays at 9 steps.",
+        "Blue's own cat walk stays at 9 steps.",
         ["0.walk1"],
         facts,
-        ["Guest Ferret", "Normal Bot"],
       ),
     ).toEqual([]);
   });
@@ -862,7 +834,8 @@ describe("a box-in told by its walls", () => {
 
 describe("the race and its moments (2Xnv0iiY, engine of 2026-10-31; C36)", () => {
   const l = fixtureLabels("2Xnv0iiY");
-  const names = { 1: "P1", 2: "P2" } as const;
+  // P1 is the human.
+  const names = { 1: "Blue", 2: "Red" } as const;
 
   test("every ply carries the race before and after it, in words", () => {
     expect(l.plies[26].race.before).toEqual({
@@ -870,10 +843,10 @@ describe("the race and its moments (2Xnv0iiY, engine of 2026-10-31; C36)", () =>
       toMove: 1,
     });
     expect(raceWords(l.plies[26].race.before, names)).toBe(
-      "tied 9-9, P1 to move",
+      "tied 9-9, Blue to move",
     );
     expect(raceWords(l.plies[26].race.after, names)).toBe(
-      "P1 leads by 2 (9-11, P2 to move)",
+      "Blue leads by 2 (9-11, Red to move)",
     );
     // A plain cat step keeps the race; walls that add 4 gain 2.
     expect(l.plies[28].raceGain).toBe(0);
@@ -909,7 +882,7 @@ describe("the race and its moments (2Xnv0iiY, engine of 2026-10-31; C36)", () =>
     // plain step (7-9); the engine 89% -> 90%.
     expect(l.plies[26].raceGain).toBe(0);
     expect(l.plies[26].label).toBe("quiet");
-    expect(l.turningPoint).toContain("from ply 9 (move 5..., Superhuman Bot)");
+    expect(l.turningPoint).toContain("from ply 9 (move 5..., Red)");
     expect(l.turningPoint).toContain("the capture at ply 40");
   });
 
@@ -938,9 +911,9 @@ describe("costShown (VX-IPenv, engine of 2026-10-29)", () => {
     const l = labelGame(gameFacts(fixture.game, fixture.engine, null, null));
     const link = (from: number) =>
       l.links.find((k) => k.kind === "blunder-punish" && k.from === from);
-    // Ply 9: Normal Bot's cat 2 -> 4, Guest Jackal's 3 -> 2; walled back at once.
+    // Ply 9: Red's cat 2 -> 4, Blue's 3 -> 2; walled back at once.
     expect(link(8)).toMatchObject({ to: 9, costShown: false });
-    // Ply 12: ^a1 ^b1, Guest Jackal's cat 2 -> 16.
+    // Ply 12: ^a1 ^b1, Blue's cat 2 -> 16.
     expect(link(11)).toMatchObject({ to: 12, costShown: true });
   });
 });
@@ -958,16 +931,14 @@ describe("checkSentence", () => {
   ]);
   const l = labelGame(game);
   const facts = [...factsOf(game, l, 0), ...factsOf(game, l, 1)];
-  const seats = ["Guest Ferret", "Normal Bot"];
   const ids = (...names: string[]) => names.map((n) => `0.${n}`);
 
   test("a sentence made of cited facts passes", () => {
     expect(
       checkSentence(
-        "Guest Ferret misses the walls >c4 and ^c3, and the win chance falls from 70% to 20%: a blunder.",
+        "Blue misses the walls >c4 and ^c3, and the win chance falls from 70% to 20%: a blunder.",
         ids("best", "engine", "label", "play"),
         facts,
-        seats,
       ),
     ).toEqual([]);
   });
@@ -977,7 +948,6 @@ describe("checkSentence", () => {
       "Guest Raven's cat needs 9 steps from e5.",
       ids("play", "walk1"),
       facts,
-      seats,
     );
     expect(reasons.join("; ")).toContain("number 9");
     expect(reasons.join("; ")).toContain("e5");
@@ -985,21 +955,11 @@ describe("checkSentence", () => {
   });
 
   test("a judgment word needs a cited fact that says it", () => {
+    expect(checkSentence("Blue punishes the bot.", ids("play"), facts)).toEqual(
+      ['"punishes" needs a cited fact that says punish'],
+    );
     expect(
-      checkSentence(
-        "Guest Ferret punishes the bot.",
-        ids("play"),
-        facts,
-        seats,
-      ),
-    ).toEqual(['"punishes" needs a cited fact that says punish']);
-    expect(
-      checkSentence(
-        "Normal Bot punishes the blunder.",
-        ["1.play", "1.link1"],
-        facts,
-        seats,
-      ),
+      checkSentence("Red punishes the blunder.", ["1.play", "1.link1"], facts),
     ).toEqual([]);
   });
 
@@ -1007,28 +967,19 @@ describe("checkSentence", () => {
     // Move 1 is the engine's top choice; move 0 is not (see the game above).
     const top = ["1.best", "1.play"];
     const notTop = ["0.best", "0.play"];
-    expect(
-      checkSentence("Normal Bot plays the best move.", top, facts, seats),
-    ).toEqual([]);
-    expect(
-      checkSentence("Guest Ferret plays the best move.", notTop, facts, seats),
-    ).toEqual(['"best" needs a cited fact that says top choice']);
-    expect(
-      checkSentence("Guest Ferret misses >c4.", notTop, facts, seats),
-    ).toEqual([]);
-    expect(
-      checkSentence("Normal Bot skips a wall.", top, facts, seats),
-    ).toEqual(['"skips" needs a cited fact that says preferred']);
+    expect(checkSentence("Red plays the best move.", top, facts)).toEqual([]);
+    expect(checkSentence("Blue plays the best move.", notTop, facts)).toEqual([
+      '"best" needs a cited fact that says top choice',
+    ]);
+    expect(checkSentence("Blue misses >c4.", notTop, facts)).toEqual([]);
+    expect(checkSentence("Red skips a wall.", top, facts)).toEqual([
+      '"skips" needs a cited fact that says preferred',
+    ]);
   });
 
   test("engine notation is refused; the preferred move is told in words", () => {
     expect(
-      checkSentence(
-        "Guest Ferret misses Cg5 with >c4.",
-        ["0.best", "0.play"],
-        facts,
-        seats,
-      ),
+      checkSentence("Blue misses Cg5 with >c4.", ["0.best", "0.play"], facts),
     ).toContain("uses engine notation Cg5; say the pawn step in words");
     const game = gameOf([
       {
@@ -1053,66 +1004,58 @@ describe("checkSentence", () => {
 
   test('number words are checked, "one" before a unit too (VR1 B3)', () => {
     const check = (sentence: string) =>
-      checkSentence(sentence, ids("walk2"), facts, seats);
-    expect(check("Normal Bot's cat is one step from the mouse.")).toEqual([
+      checkSentence(sentence, ids("walk2"), facts);
+    expect(check("Red's cat is one step from the mouse.")).toEqual([
       '"one step" (1) is not in the cited facts',
     ]);
-    expect(check("Normal Bot's cat needs seventeen steps.")).toEqual([
+    expect(check("Red's cat needs seventeen steps.")).toEqual([
       '"seventeen" (17) is not in the cited facts',
     ]);
-    expect(check("Normal Bot's cat needs thirty steps.")).toHaveLength(1);
-    expect(check("Normal Bot's cat needs four steps.")).toEqual([]);
+    expect(check("Red's cat needs thirty steps.")).toHaveLength(1);
+    expect(check("Red's cat needs four steps.")).toEqual([]);
     expect(check("One of the walls is >c4.")).toHaveLength(1); // >c4 uncited
   });
 
   test('"from N to M" must be a cited before/after pair, in order', () => {
     const check = (sentence: string) =>
-      checkSentence(sentence, ids("walk2", "engine"), facts, seats);
-    expect(check("Normal Bot's walk falls from 6 to 4.")).toEqual([]);
-    expect(check("Normal Bot's walk grows from 4 to 6.")).toEqual([
+      checkSentence(sentence, ids("walk2", "engine"), facts);
+    expect(check("Red's walk falls from 6 to 4.")).toEqual([]);
+    expect(check("Red's walk grows from 4 to 6.")).toEqual([
       '"from 4 to 6" is not a before/after pair of the cited facts',
     ]);
-    expect(check("Guest Ferret's chance falls from 70% to 20%.")).toEqual([]);
-    // Normal Bot's numbers under Guest Ferret's name (VR1: owner swaps).
+    expect(check("Blue's chance falls from 70% to 20%.")).toEqual([]);
+    // Red's numbers under Blue's name (VR1: owner swaps).
     expect(
       checkSentence(
-        "Guest Ferret's walk falls from 6 to 4.",
+        "Blue's walk falls from 6 to 4.",
         ids("walk1", "walk2"),
         facts,
-        seats,
       ),
-    ).toEqual([`"from 6 to 4" is not Guest Ferret's walk in the cited facts`]);
+    ).toEqual([`"from 6 to 4" is not Blue's walk in the cited facts`]);
   });
 
   test("colour words and uppercase cells are checked", () => {
     const check = (sentence: string) =>
-      checkSentence(sentence, ids("play"), facts, seats);
+      checkSentence(sentence, ids("play"), facts);
     expect(check("Red's cat moves.")).toEqual([
       '"Red" is not in the cited facts',
     ]);
-    expect(check("Guest Ferret goes to C5.")).toEqual([
-      "C5 is not in the cited facts",
-    ]);
+    expect(check("Blue goes to C5.")).toEqual(["C5 is not in the cited facts"]);
   });
 
   test("a walk names its owner", () => {
     const check = (sentence: string) =>
-      checkSentence(sentence, ids("walk2", "play"), facts, seats);
-    expect(check("Normal Bot's walk falls from 6 to 4.")).toEqual([]);
-    expect(check("Normal Bot's cat walk falls from 6 to 4.")).toEqual([]);
-    expect(check("Guest Ferret leaves the walk at 4 steps.")).toEqual([
-      '"walk" must follow its owner\'s name ("<player>\'s walk")',
+      checkSentence(sentence, ids("walk2", "play"), facts);
+    expect(check("Red's walk falls from 6 to 4.")).toEqual([]);
+    expect(check("Red's cat walk falls from 6 to 4.")).toEqual([]);
+    expect(check("Blue leaves the walk at 4 steps.")).toEqual([
+      '"walk" must follow its owner ("Red\'s walk" or "Blue\'s walk")',
     ]);
-    expect(check("Normal Bot cuts its walk to 4.")).toHaveLength(1);
+    expect(check("Red cuts its walk to 4.")).toHaveLength(1);
   });
 
   test("intent and feeling fail, and so does a fact of another move", () => {
-    const reasons = checkSentence(
-      "Guest Ferret panics.",
-      ["7.play"],
-      facts,
-      seats,
-    );
+    const reasons = checkSentence("Blue panics.", ["7.play"], facts);
     expect(reasons.join("; ")).toContain("7.play");
     expect(reasons.join("; ")).toContain("panics");
   });
@@ -1124,12 +1067,12 @@ describe("checkSentence", () => {
       return [
         {
           ply: 0,
-          sentence: "Guest Ferret wants 99 walls.",
+          sentence: "Blue wants 99 walls.",
           factIds: ["0.play"],
         },
         {
           ply: 1,
-          sentence: "Normal Bot punishes the blunder.",
+          sentence: "Red punishes the blunder.",
           factIds: ["1.play", "1.link1"],
         },
       ];
@@ -1139,8 +1082,146 @@ describe("checkSentence", () => {
     expect(out.sentences![0].sentence).toBe(factsOf(game, l, 0)[0].text);
     expect(out.sentences![1]).toMatchObject({
       fallback: false,
-      sentence: "Normal Bot punishes the blunder.",
+      sentence: "Red punishes the blunder.",
     });
+  });
+});
+
+describe("the players are Red and Blue (cycle 20, 2026-12-28)", () => {
+  /** Every text of a game that a model or the Director reads. */
+  const textsOf = (gameId: string, edit = (g: SemanticGame) => g) => {
+    const { game, engine, deep, forced } = loadFixture(gameId);
+    const facts = gameFacts(edit(game), engine, deep ?? null, forced ?? null);
+    const labels = labelGame(facts);
+    const s = { facts, labels, sentences: null, seen: null };
+    let request = "";
+    writeSentences(facts, labels, (input) => {
+      request += input;
+      return [];
+    });
+    let vision = "";
+    checkSeen(s, "/tmp/tiles", (input) => {
+      vision += input;
+      return { plies: [], costUsd: 0 };
+    });
+    return { facts, labels, request, vision, table: renderTable(s) };
+  };
+  /** Both seats an official bot of one name, as a Normal v Normal lab game. */
+  const twins = (g: SemanticGame): SemanticGame => ({
+    ...g,
+    seats: g.seats.map((x) => ({
+      ...x,
+      kind: "official bot" as const,
+      name: "Normal Bot",
+    })),
+  });
+
+  test("g0lamky7: the human is P1 and Blue, the bot is P2 and Red, in every text", () => {
+    const { facts, labels, table } = textsOf("g0lamky7");
+    expect(seatColorsOf(facts.game)).toEqual({ 1: "Blue", 2: "Red" });
+    const fact = (id: string) =>
+      factsOf(facts, labels, Number(id.split(".")[0])).find((f) => f.id === id)!
+        .text;
+    expect(fact("0.play")).toStartWith("Move 1: Blue ");
+    expect(fact("0.who")).toBe("Blue is a guest player.");
+    expect(fact("1.play")).toStartWith("Move 1: Red ");
+    expect(fact("1.who")).toBe("Red is a bot.");
+    expect(table.split("\n")[0]).toContain(
+      "Guest Osprey (Blue, P1) vs Normal Bot (Red, P2)",
+    );
+    expect(table).toContain("Players: Red is BOT on the board, Blue is BRO.");
+  });
+
+  test("a seat's own name is only in the table's first line", () => {
+    for (const id of ["g0lamky7", "EDP5pYum", "3IDHT0zF", "_T3d_YPz"]) {
+      const { facts, request, vision, table } = textsOf(id);
+      const [head, ...rest] = table.split("\n");
+      for (const { name } of facts.game.seats) {
+        expect(head).toContain(name);
+        for (const text of [request, vision, rest.join("\n")])
+          expect(text).not.toContain(name);
+      }
+    }
+  });
+
+  test("two seats with one name: each side keeps its own walk", () => {
+    const { facts, labels, table } = textsOf("EDP5pYum", twins);
+    expect(table.split("\n")[0]).toContain(
+      "Normal Bot (Red, P1) vs Normal Bot (Blue, P2)",
+    );
+    // A move that changes one side's walk: the other side's name is refused.
+    const ply = facts.plies.findIndex(
+      (f) => f.hunts[1].after - f.hunts[1].before >= 2,
+    );
+    const { before, after } = facts.plies[ply].hunts[1];
+    const check = (who: string) =>
+      checkSentence(
+        `${who}'s walk grows from ${before} to ${after}.`,
+        [`${ply}.walk1`, `${ply}.walk2`],
+        factsOf(facts, labels, ply),
+      );
+    expect(check("Blue")).toEqual([]);
+    expect(check("Red")).toEqual([
+      `"from ${before} to ${after}" is not Red's walk in the cited facts`,
+    ]);
+  });
+
+  test("the board's names: fixed for a bot and a human, else the list's bro decides", () => {
+    const { game } = loadFixture("g0lamky7");
+    const both = (kind: SeatKind) => ({
+      ...game,
+      seats: game.seats.map((x) => ({ ...x, kind })),
+    });
+    expect(playersLine(both("official bot"))).toBe(
+      "Players: two bots, so the edit list's `bro` decides who is BRO on the board: bro 1 is Red, bro 2 is Blue.",
+    );
+    expect(playersLine(both("guest"))).toBe(
+      "Players: two humans, so the edit list's `bro` decides who is BRO on the board: bro 1 is Red, bro 2 is Blue.",
+    );
+  });
+
+  test('"red" inside a word is no player and no colour (VR1 H1)', () => {
+    const facts = [
+      { id: "0.best", text: "Instead of this move, the engine preferred >c4." },
+      { id: "0.play", text: "Move 1: Blue places a wall >a1." },
+      { id: "0.walk", text: "Red's cat (on a1) needs 4 steps." },
+    ];
+    // "preferred" holds "red", but names no Red.
+    expect(
+      checkSentence("Blue walls the red cat.", ["0.best", "0.play"], facts),
+    ).toEqual([
+      '"cat" is not in the cited facts',
+      '"red" is not in the cited facts',
+    ]);
+    expect(checkSentence("Red misses >c4.", ["0.best"], facts)).toEqual([
+      '"Red" is not in the cited facts',
+    ]);
+    // Every colour is read, not only the first.
+    expect(checkSentence("Blue walls Red.", ["0.play"], facts)).toEqual([
+      '"Red" is not in the cited facts',
+    ]);
+    expect(
+      checkSentence("Blue reduces it with >a1.", ["0.play"], facts),
+    ).toEqual([]);
+    expect(
+      checkSentence("Blue slows Red's cat.", ["0.play", "0.walk"], facts),
+    ).toEqual([]);
+  });
+
+  test("a seat's own name, or a made-up bot, is refused", () => {
+    const facts = [{ id: "0.play", text: "Move 1: Red places a wall >a1." }];
+    for (const name of ["Normal Bot", "Guest Ferret", "Red Bot"])
+      expect(checkSentence(`${name} places >a1.`, ["0.play"], facts)).toContain(
+        `"${name}" is not a player: the players are Red and Blue`,
+      );
+  });
+
+  test("the image check says that this ply's walls are yellow (VR1 H2)", () => {
+    const { vision } = textsOf("g0lamky7");
+    expect(vision).toContain(
+      "a new wall of Red is yellow in its after tile, not red",
+    );
+    expect(vision).toContain('reads "steps red N · blue M"');
   });
 });
 
@@ -1179,7 +1260,7 @@ describe("checkSeen (the image check)", () => {
       "ply 1: tiles tile-ply-0.png (before) and tile-ply-1.png (after)",
     );
     expect(asked).toContain("fall from 42 to 20");
-    expect(asked).toContain("Normal Bot plays red");
+    expect(asked).toContain("The players are Red and Blue");
     expect(asked).not.toContain("ply 0:");
   });
 
@@ -1386,7 +1467,7 @@ describe("CASES from C16 on: what a move means (2026-11-01)", () => {
 
   test("paceLine: the words the Director reads, with and without a seen check", () => {
     // The daily look: the human P1 blue, the bot P2 red (qKeMIIRp's seats).
-    const COLORS = { 1: "blue", 2: "red" } as const;
+    const COLORS = { 1: "Blue", 2: "Red" } as const;
     const pace = {
       moments: [4, 9],
       longestQuiet: { from: 10, to: 30 },
@@ -1394,14 +1475,14 @@ describe("CASES from C16 on: what a move means (2026-11-01)", () => {
       biggestJump: { ply: 12, mover: 1 as PlayerId, before: 3, after: 13 },
     };
     expect(paceLine(pace, null, COLORS)).toBe(
-      "Pace: 2 board moments; the first at 3. (ply 4); the race lead changes once (ply 9); biggest walk jump: red 3 -> 13 at ply 12 (move 7., by blue); the longest quiet run plies 10-30 (21 plies)",
+      "Pace: 2 board moments; the first at 3. (ply 4); the race lead changes once (ply 9); biggest walk jump: Red 3 -> 13 at ply 12 (move 7., by Blue); the longest quiet run plies 10-30 (21 plies)",
     );
     const seen = [
       { ply: 4, seen: false, reason: "" },
       { ply: 9, seen: true, reason: "" },
     ];
     expect(paceLine(pace, seen, COLORS)).toBe(
-      "Pace: 2 board moments; the first at 3. (ply 4); the race lead changes once (ply 9); biggest walk jump: red 3 -> 13 at ply 12 (move 7., by blue); the longest quiet run plies 10-30 (21 plies); seen 1 of 2 checked, the first seen at ply 9",
+      "Pace: 2 board moments; the first at 3. (ply 4); the race lead changes once (ply 9); biggest walk jump: Red 3 -> 13 at ply 12 (move 7., by Blue); the longest quiet run plies 10-30 (21 plies); seen 1 of 2 checked, the first seen at ply 9",
     );
     expect(
       paceLine(
@@ -1446,15 +1527,15 @@ describe("CASES from C16 on: what a move means (2026-11-01)", () => {
 
   test("seatColorsOf: the daily look's colours; a bot-vs-bot game has seat 1 red (Nil, 2026-11-22)", () => {
     const { game } = loadFixture("qKeMIIRp");
-    expect(seatColorsOf(game)).toEqual({ 1: "blue", 2: "red" });
+    expect(seatColorsOf(game)).toEqual({ 1: "Blue", 2: "Red" });
     const bots = {
       ...game,
       seats: game.seats.map((x) => ({ ...x, kind: "official bot" as const })),
     };
-    expect(seatColorsOf(bots)).toEqual({ 1: "red", 2: "blue" });
+    expect(seatColorsOf(bots)).toEqual({ 1: "Red", 2: "Blue" });
     const l = fixtureLabels("qKeMIIRp");
     expect(paceLine(l.pace, null, seatColorsOf(bots))).toContain(
-      "biggest walk jump: blue 3 -> 13 at ply 12 (move 7., by red)",
+      "biggest walk jump: Blue 3 -> 13 at ply 12 (move 7., by Red)",
     );
   });
 
@@ -1477,7 +1558,7 @@ describe("CASES from C16 on: what a move means (2026-11-01)", () => {
     expect(l.plies[19].label).toBe("punish");
     const { game } = loadFixture("qKeMIIRp");
     expect(paceLine(l.pace, null, seatColorsOf(game))).toContain(
-      "biggest walk jump: red 3 -> 13 at ply 12 (move 7., by blue)",
+      "biggest walk jump: Red 3 -> 13 at ply 12 (move 7., by Blue)",
     );
   });
 
@@ -1700,7 +1781,6 @@ describe("missed wins (C78, the puzzle ending)", () => {
     const [m28, m38] = l.missedWins;
     expect(m38).toMatchObject({
       mover: 1,
-      seat: "Normal Bot",
       played: "Cg2",
       winTurn: 3,
       confirmed: true,
@@ -1716,7 +1796,6 @@ describe("missed wins (C78, the puzzle ending)", () => {
     expect(l.missedWins[0]).toMatchObject({
       ply: 47,
       mover: 2,
-      seat: "Normal Bot",
       confirmed: true,
       winTurn: 3,
     });
@@ -1747,10 +1826,10 @@ describe("missed wins (C78, the puzzle ending)", () => {
   });
 
   test("the line names each verdict, and none", () => {
-    const colors = { 1: "blue", 2: "red" } as const;
+    const colors = { 1: "Blue", 2: "Red" } as const;
     expect(missedWinLine([], colors)).toBe("Missed wins: none");
     expect(missedWinLine(fixtureLabels("EDP5pYum").missedWins, colors)).toBe(
-      "Missed wins: ply 28 (move 15., Normal Bot, blue) 95% -> 42%, not confirmed (deep 95% -> 39%, no win for blue in 3 turns); ply 38 (move 20., Normal Bot, blue) 98% -> 0%, confirmed: a 3-turn win",
+      "Missed wins: ply 28 (move 15., Blue) 95% -> 42%, not confirmed (deep 95% -> 39%, no win for Blue in 3 turns); ply 38 (move 20., Blue) 98% -> 0%, confirmed: a 3-turn win",
     );
     const { game, engine } = loadFixture("u6D6S_f_");
     expect(
@@ -1759,7 +1838,7 @@ describe("missed wins (C78, the puzzle ending)", () => {
         colors,
       ),
     ).toBe(
-      "Missed wins: ply 47 (move 24..., Normal Bot, red) 95% -> 7%, not checked (--deep)",
+      "Missed wins: ply 47 (move 24..., Red) 95% -> 7%, not checked (--deep)",
     );
   });
 
@@ -1820,43 +1899,32 @@ describe("cycle 8 cases (C79, C82-C84)", () => {
 });
 
 describe("the forced-win line agrees with the stored search (cycle 8, the 11-26 table)", () => {
-  // [ply, side to move, colour, turns, winning count, played verdict, the
+  // [ply, side to move, turns, winning count, played verdict, the
   // C87 puzzle gate: the mover's win chance before -> after the move]
   const fail = "puzzle FAIL (no risk: still winning after the move)";
   const table: Record<
     string,
-    [number, string, string, number, number, "lost" | "delayed", string][]
+    [number, string, number, number, "lost" | "delayed", string][]
   > = {
     EDP5pYum: [
       [
         38,
-        "Normal Bot",
-        "red",
+        "Red",
         3,
         1,
         "lost",
         "win chance 98% -> 0%, puzzle PASS (the move cost the win)",
       ],
     ],
-    _T3d_YPz: [
-      [29, "Guest Yak", "blue", 3, 1, "lost", `win chance 94% -> 93%, ${fail}`],
-    ],
+    _T3d_YPz: [[29, "Blue", 3, 1, "lost", `win chance 94% -> 93%, ${fail}`]],
     qKeMIIRp: [
-      [37, "Normal Bot", "red", 3, 1, "lost", `win chance 94% -> 96%, ${fail}`],
-      [
-        39,
-        "Normal Bot",
-        "red",
-        2,
-        1,
-        "delayed",
-        `win chance 99% -> 100%, ${fail}`,
-      ],
+      [37, "Red", 3, 1, "lost", `win chance 94% -> 96%, ${fail}`],
+      [39, "Red", 2, 1, "delayed", `win chance 99% -> 100%, ${fail}`],
     ],
     // Nil, 2026-11-27 on ply 14: "red is clearly winning, there's no risk".
     KqbeyXIF: [
-      [14, "Normal Bot", "red", 2, 1, "lost", `win chance 97% -> 97%, ${fail}`],
-      [16, "Normal Bot", "red", 3, 3, "lost", `win chance 96% -> 98%, ${fail}`],
+      [14, "Red", 2, 1, "lost", `win chance 97% -> 97%, ${fail}`],
+      [16, "Red", 3, 3, "lost", `win chance 96% -> 98%, ${fail}`],
     ],
   };
   const words = {
@@ -1888,7 +1956,7 @@ describe("the forced-win line agrees with the stored search (cycle 8, the 11-26 
         .replace(/ \(\d+ of \d+ plies searched\)$/, "")
         .split(/; (?=ply \d+ \(move)/);
       expect(parts).toHaveLength(rows.length);
-      rows.forEach(([ply, name, colour, turns, count, verdict, gate], i) => {
+      rows.forEach(([ply, name, turns, count, verdict, gate], i) => {
         const f = forced.find((x) => x.ply === ply);
         if (!f) throw new Error(`no stored search at ply ${ply}`);
         expect(f).toMatchObject({
@@ -1901,7 +1969,7 @@ describe("the forced-win line agrees with the stored search (cycle 8, the 11-26 
         const winning = f.winning ?? [];
         expect(winning).toHaveLength(count);
         expect(parts[i]).toBe(
-          `ply ${ply} (move ${siteMove(ply)}, ${name}, ${colour} to move) a ${turns}-turn win, ${count} of ${f.legalCount} first moves win (${winning.join(", ")}); played ${f.played}: ${words[verdict]}; ${gate}`,
+          `ply ${ply} (move ${siteMove(ply)}, ${name} to move) a ${turns}-turn win, ${count} of ${f.legalCount} first moves win (${winning.join(", ")}); played ${f.played}: ${words[verdict]}; ${gate}`,
         );
       });
     });
@@ -2777,7 +2845,7 @@ describe("cycle 19: a mistake that leaves the mover's mouse in reach (2026-12-26
     );
     // The sentence gets the fact, and the image check its text.
     expect(factsOf(facts, l, 24).find((f) => f.id === "24.left")?.text).toBe(
-      "Before this move Guest Weasel's cat was 2 steps from Normal Bot's mouse, close enough to take it on the next turn, and a step or a wall could keep it out of reach. After this move it is still 2 steps away: the move leaves Normal Bot's mouse in reach.",
+      "Before this move Blue's cat was 2 steps from Red's mouse, close enough to take it on the next turn, and a step or a wall could keep it out of reach. After this move it is still 2 steps away: the move leaves Red's mouse in reach.",
     );
     expect(engineOnly(l.plies[24])).toBe(false);
     expect(

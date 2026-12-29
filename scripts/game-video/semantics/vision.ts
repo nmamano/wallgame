@@ -24,9 +24,9 @@
  */
 import { THREAT_WALK } from "../race-replay";
 import type { PlayerId } from "../../../shared/domain/game-types";
-import { boxedRoom } from "./facts";
+import { boxedRoom, seatColorsOf } from "./facts";
 import { countersShow, isMoment, type PlyLabel, type Tag } from "./labels";
-import { MODEL, seatColorsOf, type GameSemantics } from "./sentences";
+import { MODEL, type GameSemantics } from "./sentences";
 
 export interface PlySeen {
   ply: number;
@@ -181,8 +181,7 @@ export const ENGINE_ONLY_REASON =
 export const claimOf = (s: GameSemantics, ply: number): string => {
   const f = s.facts.plies[ply];
   const l = s.labels.plies[ply];
-  const name = (p: PlayerId) =>
-    s.facts.game.seats.find((x) => x.playerOrder === p)?.name ?? `P${p}`;
+  const names = seatColorsOf(s.facts.game);
   const { focus } = l;
   /** A pawn's cell after the move, from any hunt that names it. */
   const cellOf = (pawn: { player: PlayerId; type: string }) =>
@@ -196,7 +195,7 @@ export const claimOf = (s: GameSemantics, ply: number): string => {
   const target =
     focus.target.type === "home"
       ? "its home"
-      : `${name(focus.target.player)}'s ${focus.target.type} (on ${cellOf(focus.target)})`;
+      : `${names[focus.target.player]}'s ${focus.target.type} (on ${cellOf(focus.target)})`;
   const lines = [
     `label: ${l.label}${l.tags.length > 1 ? ` (also ${l.tags.filter((t) => t !== l.label).join(", ")})` : ""}`,
     `sentence: ${s.sentences?.[ply]?.sentence ?? "(none)"}`,
@@ -207,11 +206,11 @@ export const claimOf = (s: GameSemantics, ply: number): string => {
     // under a blunder has the blunder's focus).
     const room = boxedRoom(f);
     lines.push(
-      `the new walls close in ${name(room.target.player)}'s mouse on ${cellOf(room.target)}: the cells it reaches before ${room.hunters.map((h) => `${name(h.player)}'s ${h.type}`).join(" or ")} fall from ${room.before} to ${room.after}`,
+      `the new walls close in ${names[room.target.player]}'s mouse on ${cellOf(room.target)}: the cells it reaches before ${room.hunters.map((h) => `${names[h.player]}'s ${h.type}`).join(" or ")} fall from ${room.before} to ${room.after}`,
     );
   } else {
     lines.push(
-      `${name(focus.hunter.player)}'s ${focus.hunter.type} (on ${cellOf(focus.hunter)} after the move) needs ${focus.before} steps to reach ${target} before the move and ${focus.after} after it`,
+      `${names[focus.hunter.player]}'s ${focus.hunter.type} (on ${cellOf(focus.hunter)} after the move) needs ${focus.before} steps to reach ${target} before the move and ${focus.after} after it`,
     );
   }
   lines.push(
@@ -224,17 +223,10 @@ export const claimOf = (s: GameSemantics, ply: number): string => {
 const tileBefore = (ply: number) =>
   ply === 0 ? "tile-start.png" : `tile-ply-${ply - 1}.png`;
 
-const prompt = (s: GameSemantics, plies: number[]): string => {
-  const colors = seatColorsOf(s.facts.game);
-  const seats = s.facts.game.seats
-    .map(
-      (x) =>
-        `${x.name} plays ${colors[x.playerOrder as PlayerId]} (pawns and walls in that colour)`,
-    )
-    .join("; ");
-  return `You check whether a viewer of a short Wall Game video can SEE what a move means.
+const prompt = (s: GameSemantics, plies: number[]): string =>
+  `You check whether a viewer of a short Wall Game video can SEE what a move means.
 Wall Game: each player has a cat and a mouse; a cat wins by reaching the other player's mouse. Walls make paths longer.
-${seats}. The images are board tiles in this folder. tile-ply-N.png is the position after ply N; tile-start.png is the start. In a tile, the walls and the pawn move of that ply are drawn in yellow, and the line under the board reads "steps red N · blue M": each side's cat's shortest walk to its target.
+The players are Red and Blue: each one's pawns, and the walls of its earlier moves, have its colour. The images are board tiles in this folder. tile-ply-N.png is the position after ply N; tile-start.png is the start. In a tile, the walls and the pawn move of that ply are drawn in YELLOW, whoever made them: a new wall of Red is yellow in its after tile, not red, and a new wall of Blue is yellow, not blue. And the line under the board reads "steps red N · blue M": each side's cat's shortest walk to its target.
 
 For each move below, Read its two tiles (before and after). Then answer:
 - seen: true when a viewer who looks at the two tiles for two seconds can see "what a viewer should see": the new walls (yellow in the after tile) where the claim says they matter, the pawns where it says, the change in the step counter. false when there is nothing to see but the engine's verdict, when it takes careful counting to believe, or when the picture shows something else.
@@ -245,7 +237,6 @@ MOVES:
 ${plies.map((ply) => `ply ${ply}: tiles ${tileBefore(ply)} (before) and tile-ply-${ply}.png (after)\n${claimOf(s, ply)}`).join("\n\n")}
 
 Return JSON: {"plies": [{"ply": <ply>, "seen": <true|false>, "reason": "..."}]}, one entry per move.`;
-};
 
 /** One headless model call over `tilesDir`; returns its structured output. */
 export const askVision = (

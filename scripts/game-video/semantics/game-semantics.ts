@@ -77,6 +77,7 @@ import {
   type DeepData,
   type EngineData,
   type SemanticGame,
+  seatColorsOf,
 } from "./facts";
 import { labelGame, missedWinPlies } from "./labels";
 import {
@@ -97,7 +98,6 @@ import {
   REPEAT_DAYS,
   type RecentEnding,
   puzzlePlies,
-  seatColorsOf,
   renderTable,
   writeSentences,
   type GameSemantics,
