@@ -7,8 +7,11 @@
  *   gone   the position without the pawns that move next, and without
  *          those that get another size as they do: under their glide.
  * A cell is cleaned with the same cell of a board where it is empty, a gap
- * between two cells with the start board's (cleanPlan), and the pawns that
- * stay are drawn again from their own art at the places the page gave them.
+ * between two cells with the start board's (cleanPlan), but for a gap where
+ * the same turn put a wall after the step: that wall is on no board without
+ * the page's arrow over it, so its middle is drawn from the wall beside the
+ * arrow. The pawns that stay are drawn again from their own art at the places
+ * the page gave them.
  * A pawn that only gets another face (pawn-faces.mjs) needs no clean cell: a
  * cell copied from another board brings the edge and the shadow of a wall that
  * stands there later. Its old shape gets the cell's colour, and the new
@@ -38,6 +41,7 @@ export const pawnStep = (p) => ({ do: "pawn", ...picture(p) });
 
 /**
  * The drawing steps of one board's picture, in shares of the picture.
+ * `walled`: whether a wall of this board stands in a gap.
  * `at` places a cell's middle, `cell` is a cell's size, `pitch` the way to
  * the next one, `label` the corner that holds a label (LABEL_CORNER).
  * `pawns`: [{ cell, src, x, y, w, h }] what stands on `cells`. `stood`: the
@@ -46,6 +50,7 @@ export const pawnStep = (p) => ({ do: "pawn", ...picture(p) });
  * @param {{
  *   clean: ReturnType<typeof import("./turn.mjs").cleanPlan>,
  *   cells: number[][], gaps: number[][][], arrows: string[],
+ *   walled: (a: number[], b: number[]) => boolean,
  *   pawns: { cell: number[], src: string, x: number, y: number, w: number, h: number }[],
  *   at: (cell: number[]) => { x: number, y: number },
  *   cell: { x: number, y: number }, pitch: { x: number, y: number },
@@ -58,6 +63,7 @@ export const boardSteps = ({
   clean,
   cells,
   gaps,
+  walled,
   arrows,
   pawns,
   at,
@@ -87,8 +93,10 @@ export const boardSteps = ({
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
       const across = a[0] === b[0];
       return {
-        do: "gap",
-        from: 0,
+        // `down`: the wall of a step to the side stands upright.
+        ...(walled(a, b)
+          ? { do: "wall", down: across }
+          : { do: "gap", from: 0 }),
         box: across
           ? box(mid, pitch.x - cell.x, GAP_WIDTH * pitch.y)
           : box(mid, GAP_WIDTH * pitch.x, pitch.y - cell.y),
@@ -216,6 +224,14 @@ export const paintBoard = async ({ board, steps, bare = false }) => {
     const [x1, y1] = [Math.ceil(x + w), Math.ceil(y + h)];
     const copy = (from, a, b, c, d) =>
       g.drawImage(pictures.get(`board${from}`), a, b, c, d, a, b, c, d);
+    if (s.do === "wall") {
+      // The wall is the same along its middle: one line across it, from just
+      // beside the arrow, drawn along the part that the arrow crossed.
+      const [w0, h0] = [x1 - x0, y1 - y0];
+      if (s.down) g.drawImage(base, x0, y0 - 2, w0, 1, x0, y0, w0, h0);
+      else g.drawImage(base, x0 - 2, y0, 1, h0, x0, y0, w0, h0);
+      continue;
+    }
     if (s.from !== null) {
       copy(s.from, x0, y0, x1 - x0, y1 - y0);
       continue;

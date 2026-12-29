@@ -4120,6 +4120,10 @@ const TURN_LOOK = await (async () => {
             y: LABEL_CORNER.y / clip.height,
           },
           stood: (b) => drawn(pawns[b], null),
+          walled: (a, b) =>
+            !REPLAYED.states[board].grid
+              .accessibleNeighbors(a)
+              .some((c) => c.join() === b.join()),
           ...what,
         }),
       );

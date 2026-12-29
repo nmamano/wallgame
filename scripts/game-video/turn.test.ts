@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { chromium } from "playwright";
+import { CHROME } from "./chrome.mjs";
 import {
   GLIDE_SECONDS,
   GROW_SECONDS,
@@ -23,6 +26,8 @@ import {
 import {
   LABEL_CORNER,
   boardSteps,
+  loadPictures,
+  paintBoard,
   pawnStep,
   pawnsOnArrows,
 } from "./turn-boards.mjs";
@@ -319,6 +324,7 @@ describe("the clean board pictures", () => {
       clean: late,
       cells: [cell(0)],
       gaps: [],
+      walled: () => false,
       arrows: [],
       pawns: [],
       at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
@@ -355,6 +361,7 @@ describe("the clean board pictures", () => {
     // Alone, it is drawn as on its board.
     const steps = boardSteps({
       ...{ clean, cells, gaps: [], arrows: [], faces: [], pawns: [mouse] },
+      walled: () => false,
       at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
       ...{ cell: { x: 0.8, y: 0.8 }, pitch: { x: 1, y: 1 } },
       ...{ label: { x: 0.02, y: 0.03 }, stood: () => [] },
@@ -376,6 +383,7 @@ describe("the clean board pictures", () => {
       clean,
       cells: clean.cells(1),
       gaps: clean.gaps(1),
+      walled: () => false,
       arrows: ["<path/>"],
       pawns: [
         { cell: cell(1), src: "cat", x: 1.5, y: 0.5, w: 0.6, h: 0.6 },
@@ -412,6 +420,7 @@ describe("the clean board pictures", () => {
       clean,
       cells: clean.cells(1),
       gaps: [],
+      walled: () => false,
       arrows: ["<path/>"],
       pawns: faces,
       at: ([r, c]: number[]) => ({ x: c + 0.5, y: r + 0.5 }),
@@ -434,4 +443,85 @@ describe("the clean board pictures", () => {
     });
     expect(steps[4]).toMatchObject({ src: "p1-mouse-scared" });
   });
+});
+
+/**
+ * A step and, in the same turn, a wall across it (vet of v-2026-12-27-4,
+ * 2026-12-29): the strip under the page's arrow came from the start board, so
+ * the new wall had a hole once the arrow was gone.
+ */
+describe("the gap that a step crossed", () => {
+  // Cells of 40 px, 60 px from middle to middle, on a board of 120 px.
+  const steps = (to: number[], walled: boolean) =>
+    boardSteps({
+      clean: cleanPlan([{ cells: [] }], [[]]),
+      cells: [],
+      gaps: [[[0, 0], to]],
+      walled: () => walled,
+      arrows: [],
+      pawns: [],
+      at: ([r, c]: number[]) => ({ x: (c + 0.5) / 2, y: (r + 0.5) / 2 }),
+      cell: { x: 40 / 120, y: 40 / 120 },
+      pitch: { x: 0.5, y: 0.5 },
+      label: { x: 0.02, y: 0.03 },
+      faces: [],
+      stood: () => [],
+    });
+  const ways: [string, number[]][] = [
+    ["to the side", [0, 1]],
+    ["down", [1, 0]],
+  ];
+
+  test("walled in the same turn, it is drawn along its wall", () => {
+    expect(steps([0, 1], true)).toMatchObject([{ do: "wall", down: true }]);
+    expect(steps([1, 0], true)).toMatchObject([{ do: "wall", down: false }]);
+    expect(steps([1, 0], false)).toMatchObject([{ do: "gap", from: 0 }]);
+  });
+
+  test.skipIf(!existsSync(CHROME))(
+    "in Chromium: the wall is whole, and an open gap is empty, with no arrow",
+    async () => {
+      // The gap to the right of the first cell; turned, the one under it. The
+      // wall's edge has a line of its own, the arrow lies over its middle.
+      const board = (to: number[], wall: boolean, arrow: boolean) =>
+        `data:image/svg+xml,${encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" shape-rendering="crispEdges"><rect width="120" height="120" fill="#0a1128"/><g${to[0] === 1 ? ' transform="matrix(0 1 1 0 0 0)"' : ""}>${
+            wall
+              ? '<rect x="50" y="5" width="20" height="50" fill="#2563eb"/><rect x="50" y="5" width="2" height="50" fill="#60a5fa"/>'
+              : ""
+          }${arrow ? '<rect x="50" y="18" width="20" height="24" fill="#fff"/>' : ""}</g></svg>`,
+        )}`;
+      const browser = await chromium.launch({ executablePath: CHROME });
+      try {
+        const page = await browser.newPage();
+        for (const [name, to] of ways) {
+          for (const wall of [true, false]) {
+            await page.evaluate(loadPictures, {
+              board0: board(to, false, false),
+              board1: board(to, wall, true),
+              board2: board(to, wall, false),
+            });
+            const paint = async (n: number, s: ReturnType<typeof steps>) => {
+              const png: unknown = await page.evaluate(paintBoard, {
+                board: n,
+                steps: s,
+              });
+              return String(png);
+            };
+            const painted = await paint(1, steps(to, wall));
+            const asked = [name, wall ? "walled" : "open"];
+            expect([...asked, painted === (await paint(2, []))]).toEqual([
+              ...asked,
+              true,
+            ]);
+            // The arrow was there to clean.
+            expect(painted === (await paint(1, []))).toBe(false);
+          }
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    20_000,
+  );
 });

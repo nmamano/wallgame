@@ -325,7 +325,8 @@ export const startBack = ([a, b, ...rest], by) => {
  * the cells to clean, each from a board where that cell is empty and no
  * arrow crosses it (null: none is), and the gaps between two cells of the
  * way, from the start board. Walls are only added, so a gap that a pawn
- * walked through is clean there. With no such board, the cell's corners (its
+ * walked through is clean there; one that the same turn then walled is drawn
+ * from its own board (turn-boards.mjs). With no such board, the cell's corners (its
  * label) come from one where no pawn stands on it: the arrow of a pawn that
  * leaves for the first time on the last move starts in the middle. Else from
  * one where two pawns do: the page draws those small, off the corners.
