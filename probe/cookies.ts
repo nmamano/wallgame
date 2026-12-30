@@ -33,6 +33,32 @@ Bun.serve({
     const u = new URL(r.url);
     const run = u.searchParams.get("run") ?? "x";
     const n = Number(u.searchParams.get("n") ?? 0);
+    // The player leaves Safari on the form's page and comes back later. "memory"
+    // is like our state cookie (no lifetime), "kept" has 30 minutes.
+    if (u.pathname === "/leave") {
+      const ours = u.searchParams.get("https") ? A : http;
+      const id = run;
+      const secure = ours === A ? "; Secure" : "";
+      return to(`${B}/hold?run=${run}${ours === A ? "&https=1" : ""}`, [
+        `memory${id}=1; Path=/; HttpOnly; SameSite=Lax${secure}`,
+        `kept${id}=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=1800${secure}`,
+      ]);
+    }
+    if (u.pathname === "/hold") {
+      const ours = u.searchParams.get("https") ? A : http;
+      return page(
+        `<a href="${ours}/return?run=${run}" style="display:block;margin:120px 20px;padding:40px;font-size:30px">GO BACK</a>`,
+      );
+    }
+    if (u.pathname === "/return") {
+      const names = (r.headers.get("cookie") ?? "")
+        .split(/;\s*/)
+        .map((c) => c.split("=")[0]!)
+        .filter((c) => c.endsWith(run))
+        .map((c) => c.slice(0, -run.length));
+      got.set(run, `came back with: ${names.join(", ") || "NO COOKIE"}`);
+      return page("RETURNED");
+    }
     if (u.pathname === "/result")
       return new Response(
         [...got].map(([k, v]) => `${k}: ${v}`).join("\n") || "nothing yet",

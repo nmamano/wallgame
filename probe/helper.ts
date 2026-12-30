@@ -14,7 +14,7 @@ const base = "http://localhost:5173";
 const root = new URL("..", import.meta.url).pathname;
 process.chdir(root);
 const asked: string[] = [];
-const server = Bun.spawn(["bun", "server/index.ts"], {
+const server = Bun.spawn(["bun", "probe/entry.ts"], {
   stdout: "pipe",
   stderr: "inherit",
   env: {

@@ -111,7 +111,8 @@ final class SignUpTest: XCTestCase {
     let digits = helper("/mail?name=\(name)")
     say("code: the email came: \(digits.count == 6); \(helper("/mail-log"))")
     if digits.count != 6 { return }
-    code.tap()
+    // With the keyboard open, one more tap brings the menu "Paste" over the button.
+    if !safari.keyboards.firstMatch.exists { code.tap() }
     Thread.sleep(forTimeInterval: 1.5)
     shot("code-4-keyboard")
     let next = web(safari, "Continue")
@@ -123,6 +124,12 @@ final class SignUpTest: XCTestCase {
       say("code: the form does not send itself after the last digit")
       if next.exists && next.isHittable { next.tap() } else { safari.typeText("\n") }
       Thread.sleep(forTimeInterval: 8)
+      if !helper("/asked").contains("/api/callback") {
+        shot("code-4b-not-sent")
+        if next.exists && next.isHittable { next.tap() }
+        Thread.sleep(forTimeInterval: 10)
+        say("code: a second tap on Continue was needed")
+      }
     }
     let asked = helper("/asked")
     say("code: Kinde came back to our server: \(asked.contains("/api/callback"))")
@@ -139,6 +146,35 @@ final class SignUpTest: XCTestCase {
       shot("cookies-\(run)")
       say("cookies, \(run): the chain came to its end: \(end)")
       if !end { texts("cookies", safari) }
+    }
+  }
+
+  // MARK: the player leaves Safari on the form's page and comes back
+
+  func test5LeaveSafari() {
+    // Safari's one-time tip takes the first tap.
+    open("http://localhost:5180/result")
+    for _ in 1...10 {
+      let close = safari.buttons.matching(NSPredicate(format: "label ==[c] 'close'")).firstMatch
+      if close.exists && close.isHittable { close.tap() }
+      Thread.sleep(forTimeInterval: 1)
+    }
+    for (name, https, how, seconds) in [
+      ("stay30", "", "stay", 30.0), ("home30", "", "home", 30.0), ("other30", "", "other", 30.0),
+      ("Sstay30", "&https=1", "stay", 30.0), ("Shome30", "&https=1", "home", 30.0), ("Sother30", "&https=1", "other", 30.0), ("Sother120", "&https=1", "other", 120.0),
+    ] {
+      open("http://localhost:5180/leave?run=\(name)\(https)")
+      let link = web(safari, "GO BACK")
+      let there = link.waitForExistence(timeout: 30)
+      if how != "stay" { XCUIDevice.shared.press(.home) }
+      if how == "other" { XCUIDevice.shared.system.open(URL(string: "App-prefs:")!) }
+      Thread.sleep(forTimeInterval: seconds)
+      if how != "stay" { safari.activate() }
+      Thread.sleep(forTimeInterval: 2)
+      let same = link.exists
+      link.tap()
+      let back = safari.webViews.staticTexts["RETURNED"].waitForExistence(timeout: 20)
+      say("leave, \(name): form there \(there), still there \(same), returned \(back)")
     }
   }
 
