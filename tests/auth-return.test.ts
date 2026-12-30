@@ -139,6 +139,37 @@ describe("/api/register and /api/login keep the return path", () => {
   }
 });
 
+describe("the state cookie of a sign-in", () => {
+  // Without a lifetime it is gone when the phone closes the browser, and the
+  // player leaves the browser to read the code in their email.
+  for (const route of ["/api/register", "/api/login"]) {
+    it(`${route} keeps it for a day`, async () => {
+      const response = await createApp().app.request(route);
+      const cookie = response.headers
+        .getSetCookie()
+        .find((line) => line.startsWith("ac-state-key="));
+      expect(cookie).toMatch(/Max-Age=86400;/);
+    });
+  }
+
+  it("goes away with its use", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const response = await createApp().app.request(
+        "/api/callback?code=abc&state=used",
+        { headers: { cookie: "ac-state-key=used" } },
+      );
+      expect(
+        response.headers
+          .getSetCookie()
+          .filter((line) => line.startsWith("ac-state-key=")),
+      ).toEqual(["ac-state-key=; Max-Age=0; Path=/"]);
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
 describe("the guest-game link cookie", () => {
   const linkCookie = (response: Response) =>
     response.headers

@@ -37,6 +37,15 @@ export const kindeClient = createKindeServerClient(
   },
 );
 
+/** The Kinde library's name for what ties the callback to this browser. */
+const STATE_KEY = "ac-state-key";
+/**
+ * Without a lifetime, the cookie is gone when the phone closes the browser while
+ * the player reads the code in their email. A day, because Kinde's page can stay
+ * open for hours and then send a new code.
+ */
+const STATE_MAX_AGE_S = 24 * 60 * 60;
+
 /**
  * Kinde's tokens in the browser's cookies.
  *
@@ -60,6 +69,7 @@ export const sessionManager = (c: Context): SessionManager => {
         httpOnly: true,
         secure: isProduction, // Only require HTTPS in production (localhost doesn't have HTTPS)
         sameSite: "Lax",
+        ...(key === STATE_KEY && { maxAge: STATE_MAX_AGE_S }),
       } as const;
       set.set(key, value);
       if (typeof value === "string") {
