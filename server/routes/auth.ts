@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { continueDeletion } from "../account-deletion";
 import { kindeClient, sessionManager } from "../kinde";
 import { deletedLoginOf, getUserMiddleware, whoIs } from "../who-is";
-import { ensureUserExists, getUserIdFromKinde } from "../db/user-helpers";
+import { getUserIdFromKinde } from "../db/user-helpers";
 import { linkGuestGamesToNewAccount } from "../db/guest-games";
 import {
   linkGuestGamesSchema,
@@ -69,32 +69,9 @@ export const authRoute = new Hono()
       return c.redirect("/profile?deleted=wait");
     }
 
-    // Ensure user exists in our database
-    // Note: getUserProfile might return null immediately after handleRedirectToApp
-    // due to timing issues. We'll create the user lazily when they first access
-    // a protected endpoint (see settings.ts for fallback logic).
-    const manager = sessionManager(c);
-    const isAuthenticated = await kindeClient.isAuthenticated(manager);
-    if (isAuthenticated) {
-      try {
-        // Try to get user profile, but don't fail if it's null (timing issue)
-        const kindeUser = await kindeClient.getUserProfile(manager);
-        if (kindeUser?.id) {
-          await ensureUserExists(kindeUser);
-        } else {
-          // User profile not available yet - this is OK, we'll create them
-          // lazily when they first access a protected endpoint
-          console.log(
-            "User profile not available in callback (will be created on first access)",
-          );
-        }
-      } catch (error) {
-        // Log error but don't fail the callback - user can still log in
-        // The user will be created automatically when they first access settings
-        console.error("Error ensuring user exists in callback:", error);
-      }
-    }
-
+    // The account itself is made by the first request of the page that needs it
+    // (getUserFromKinde).
+    //
     // The page sends its anonymous id once; the server links only to a new
     // account (task B).
     markSignedIn(c);

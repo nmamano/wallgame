@@ -20,6 +20,7 @@ import {
   spyOn,
 } from "bun:test";
 import { Hono } from "hono";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { LINK_GUEST_GAMES_COOKIE } from "../shared/contracts/user";
 import {
   markSignedIn,
@@ -32,20 +33,27 @@ import {
 let createApp: typeof import("../server/app").createApp;
 
 /** What the stand-in answers when the server exchanges a sign-in's code. */
-let tokenAnswer: () => Response | Promise<Response>;
+let tokenAnswer: (asked: URLSearchParams) => Response | Promise<Response>;
 const refuseTheCode = () =>
   Response.json({ error: "invalid_grant" }, { status: 400 });
-/** Its key address is always dead: 503. */
+const noKeys = () => new Response("unavailable", { status: 503 });
+/** Its public keys, for the check of a token. */
+let keysAnswer: () => Response | Promise<Response>;
 const fakeKinde = Bun.serve({
   port: 0,
-  fetch: (request) =>
-    new URL(request.url).pathname === "/oauth2/token"
-      ? tokenAnswer()
-      : new Response("unavailable", { status: 503 }),
+  fetch: async (request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/oauth2/token")
+      return tokenAnswer(new URLSearchParams(await request.text()));
+    if (pathname === "/oauth2/v2/user_profile")
+      return Response.json({ id: "kp_player" });
+    return keysAnswer();
+  },
 });
 
 beforeEach(() => {
   tokenAnswer = refuseTheCode;
+  keysAnswer = noKeys;
 });
 
 afterAll(async () => {
@@ -367,5 +375,115 @@ describe("a sign-in that does not finish", () => {
       expect(reason).not.toContain("state-value");
       expect(reason.length).toBeGreaterThan(0);
     }
+  });
+});
+
+// One pair for all tests: the library asks for the public keys once.
+const keyPair = generateKeyPair("RS256");
+const goodKeys = async () => {
+  const key = await exportJWK((await keyPair).publicKey);
+  return Response.json({ keys: [{ ...key, alg: "RS256", kid: "k" }] });
+};
+const login = async (sub: string, expires: string) =>
+  new SignJWT({ sub })
+    .setProtectedHeader({ alg: "RS256", kid: "k" })
+    .setIssuedAt(0)
+    .setExpirationTime(expires)
+    .sign((await keyPair).privateKey);
+
+describe("a good sign-in, while the browser still has an old login", () => {
+  // The old login has expired, so the server would have to renew it.
+  for (const [name, renewal] of [
+    ["Kinde refuses to renew the old one", refuseTheCode],
+    [
+      "Kinde does not answer for the old one",
+      () => new Promise<Response>(() => undefined),
+    ],
+  ] as const) {
+    it(`${name}: the new login counts, and nobody asks about the old one`, async () => {
+      const fresh = await login("kp_new", "1h");
+      const old = await login("kp_old", "-1h");
+      const asked: (string | null)[] = [];
+      keysAnswer = goodKeys;
+      tokenAnswer = (form) => {
+        asked.push(form.get("grant_type"));
+        if (form.get("grant_type") === "refresh_token") return renewal();
+        return Response.json({
+          access_token: fresh,
+          id_token: fresh,
+          refresh_token: "refresh-new",
+        });
+      };
+
+      const response = await createApp().app.request(
+        "/api/callback?code=abc&state=st",
+        {
+          headers: {
+            cookie: `ac-state-key=st; access_token=${old}; id_token=${old}; refresh_token=refresh-old; ${RETURN_COOKIE}=%2Fgame%2Fabc`,
+          },
+        },
+      );
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe("/game/abc");
+      expect(asked).toEqual(["authorization_code"]);
+      // What the browser has afterward: its last word for each cookie counts.
+      const kept = new Map(
+        response.headers.getSetCookie().map((line) => {
+          const [pair] = line.split(";");
+          return [pair.split("=")[0], pair.split("=")[1]] as const;
+        }),
+      );
+      expect(kept.get("access_token")).toBe(fresh);
+      expect(kept.get("id_token")).toBe(fresh);
+      expect(kept.get("refresh_token")).toBe("refresh-new");
+    });
+  }
+});
+
+describe("an expired login that Kinde does not renew in time", () => {
+  it("stays in the browser, and the next request renews it", async () => {
+    const old = await login("kp_player", "-1h");
+    const fresh = await login("kp_player", "1h");
+    const cookie = `access_token=${old}; id_token=${old}; refresh_token=refresh-old`;
+    const me = () =>
+      createApp().app.request("/api/me", { headers: { cookie } });
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    const asked = Promise.withResolvers<void>();
+    const late = Promise.withResolvers<Response>();
+    const renewed = () =>
+      Response.json({
+        access_token: fresh,
+        id_token: fresh,
+        refresh_token: "refresh-new",
+      });
+    keysAnswer = goodKeys;
+    tokenAnswer = () => {
+      asked.resolve();
+      return late.promise;
+    };
+    jest.useFakeTimers();
+    try {
+      const answer = me();
+      await asked.promise;
+      jest.advanceTimersByTime(10_000);
+      const cutOff = await answer;
+      // Not "a guest": the player is still signed in.
+      expect(cutOff.status).toBe(500);
+      expect(cutOff.headers.getSetCookie()).toEqual([]);
+    } finally {
+      jest.useRealTimers();
+      log.mockRestore();
+    }
+    late.resolve(renewed());
+
+    // Kinde takes the old key again and gives the same answer, at least for 90
+    // seconds (measured in its test area, 2026-12-30).
+    tokenAnswer = renewed;
+    const next = await me();
+    expect(await next.json()).toEqual({ user: { id: "kp_player" } });
+    expect(next.headers.getSetCookie().join()).toContain(
+      "refresh_token=refresh-new",
+    );
   });
 });
