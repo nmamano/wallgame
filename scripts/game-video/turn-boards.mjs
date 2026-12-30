@@ -194,17 +194,59 @@ export const paintBoard = async ({ board, steps, bare = false }) => {
       ).data;
       return `rgb(${red},${green},${blue})`;
     };
+    /*
+      Where the page drew pawn `p` on `shown`, as [dx, dy] in pixels from its
+      spot: the browser moves a pawn to its own grid of pixels, up to 2 of
+      ours away (measured on 6 captures, 2026-12-30), and a thin line of its
+      old face stayed there. The place where its drawing fits the picture best.
+    */
+    const offOf = (p, shown) => {
+      const reach = 3;
+      const [px, py, pw, ph] = inPixels(p.box).map((v) => Math.round(v));
+      const [w, h] = [pw + 2 * reach, ph + 2 * reach];
+      const pixelsOf = (draw) => {
+        const at = document.createElement("canvas");
+        at.width = w;
+        at.height = h;
+        const on = at.getContext("2d");
+        on.imageSmoothingQuality = "high";
+        on.translate(reach - px, reach - py);
+        draw(on);
+        return on.getImageData(0, 0, w, h).data;
+      };
+      const drawn = pixelsOf((on) => pawn(on, p));
+      const page = pixelsOf((on) => on.drawImage(shown, 0, 0));
+      const solid = [];
+      for (let i = 0; i < drawn.length; i += 4) {
+        if (drawn[i + 3] > 250) solid.push(i);
+      }
+      let best = { off: [0, 0], far: Infinity };
+      for (let dy = -reach; dy <= reach; dy += 1) {
+        for (let dx = -reach; dx <= reach; dx += 1) {
+          const shift = 4 * (dy * w + dx);
+          let far = 0;
+          for (const i of solid) {
+            for (let k = 0; k < 3; k += 1) {
+              far += Math.abs(drawn[i + k] - page[i + shift + k]);
+            }
+          }
+          if (far < best.far) best = { off: [dx, dy], far };
+        }
+      }
+      return best.off;
+    };
     // Paint the shapes of `gone`, one pixel wider, in `colour`, inside the
-    // box at (a, b), c by d.
-    const unpaint = (gone, colour, a, b, c, d) => {
+    // box at (a, b), c by d: where the page drew them on `shown`.
+    const unpaint = (gone, shown, colour, a, b, c, d) => {
       const shape = document.createElement("canvas");
       shape.width = c;
       shape.height = d;
       const on = shape.getContext("2d");
       on.translate(-a, -b);
       for (const p of gone) {
+        const [ox, oy] = offOf(p, shown);
         for (const dx of [-1, 0, 1]) {
-          for (const dy of [-1, 0, 1]) pawn(on, p, dx, dy);
+          for (const dy of [-1, 0, 1]) pawn(on, p, ox + dx, oy + dy);
         }
       }
       on.globalCompositeOperation = "source-in";
@@ -215,7 +257,8 @@ export const paintBoard = async ({ board, steps, bare = false }) => {
     if (s.do === "face") {
       const inCell = inPixels(s.cell);
       const [a, b, c, d] = inCell.map((v) => Math.round(v));
-      unpaint([{ src: s.was, box: s.box }], colourOf(inCell), a, b, c, d);
+      const calm = { src: s.was, box: s.box };
+      unpaint([calm], base, colourOf(inCell), a, b, c, d);
       pawn(g, s);
       continue;
     }
@@ -261,7 +304,9 @@ export const paintBoard = async ({ board, steps, bare = false }) => {
       [x1 - cw, y1 - ch],
     ]) {
       copy(s.corners, cx, cy, cw, ch);
-      if (s.stood.length > 0) unpaint(s.stood, colour, cx, cy, cw, ch);
+      if (s.stood.length > 0) {
+        unpaint(s.stood, cells, colour, cx, cy, cw, ch);
+      }
     }
   }
   return canvas.toDataURL("image/png").split(",")[1];
