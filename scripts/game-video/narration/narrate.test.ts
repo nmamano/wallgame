@@ -142,7 +142,7 @@ echo half > "$last"; echo "$last" > ${box.dir}/part; exit 1
         .digest("hex"),
     ).toBe("801d47445d4fc836502cd2c2adaef618edcc698b3bacd57074c55c80b47b109d");
     expect(narrationKey({ text: "but it's bro's move." }, "zoey")).toBe(
-      "ee13a0614f44eaf880f6ac73290f7026",
+      "9f3d6552ed3bf864ccedf81958ff9d89",
     );
   });
 

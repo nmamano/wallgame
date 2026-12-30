@@ -47,7 +47,7 @@ export const NARRATION_LANG = "en-us";
 export const PHONON_MODEL = {
   name: "Phonon 31M",
   license: "Apache-2.0",
-  image: "wallgame-narrator:1",
+  image: "wallgame-narrator:2",
   files: {
     LICENSE: "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "chat_template.jinja":

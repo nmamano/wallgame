@@ -46,10 +46,10 @@ Nil's pick of 2026-12-22 (ask 037b1f53), with other voices for variety.
   folder from the pinned revisions. One file differs from its original:
   `processor_config.json` names the mounted folder for the codec, as the
   container has no network.
-- It runs in the image `wallgame-narrator:1` (`phonon/Dockerfile`: the base
+- It runs in the image `wallgame-narrator:2` (`phonon/Dockerfile`: the base
   by digest, every package at one version and hash), which holds no weights
   and no code of ours. Build it with
-  `docker build -t wallgame-narrator:1 scripts/game-video/narration/phonon`.
+  `docker build -t wallgame-narrator:2 scripts/game-video/narration/phonon`.
   The box's Docker cleanup keeps every tag of `wallgame-narrator`: delete an
   old version by hand, so that at most 2 stay. Never tag it `latest`.
 - narrate.mjs starts the container with its limits: no network, no root, no
