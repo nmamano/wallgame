@@ -72,14 +72,23 @@ export const kindeClient = {
   getClaimValue: inTime(sdk.getClaimValue),
 };
 
-/** The Kinde library's name for what ties the callback to this browser. */
-const STATE_KEY = "ac-state-key";
+const DAY_S = 24 * 60 * 60;
 /**
- * Without a lifetime, the cookie is gone when the phone closes the browser while
- * the player reads the code in their email. A day, because Kinde's page can stay
- * open for hours and then send a new code.
+ * How long the browser keeps each cookie, by the Kinde library's names. Without
+ * a lifetime, a cookie is gone when the browser ends, and a phone ends it by
+ * itself.
  */
-const STATE_MAX_AGE_S = 24 * 60 * 60;
+const MAX_AGE_S: Record<string, number> = {
+  // What ties the callback to this browser. The player leaves the browser to
+  // read the code in their email. A day, because Kinde's page can stay open for
+  // hours and then send a new code.
+  "ac-state-key": DAY_S,
+  // The login. Each renewal sets all three again. Kinde renews a login for 15
+  // days (its setting for our application), so a longer life has no use.
+  access_token: 15 * DAY_S,
+  id_token: 15 * DAY_S,
+  refresh_token: 15 * DAY_S,
+};
 
 /**
  * Kinde's tokens in the browser's cookies.
@@ -104,7 +113,7 @@ export const sessionManager = (c: Context): SessionManager => {
         httpOnly: true,
         secure: isProduction, // Only require HTTPS in production (localhost doesn't have HTTPS)
         sameSite: "Lax",
-        ...(key === STATE_KEY && { maxAge: STATE_MAX_AGE_S }),
+        maxAge: MAX_AGE_S[key],
       } as const;
       set.set(key, value);
       if (typeof value === "string") {

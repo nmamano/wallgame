@@ -441,6 +441,61 @@ describe("a good sign-in, while the browser still has an old login", () => {
   }
 });
 
+describe("a login stays in the browser for 15 days", () => {
+  const LOGIN = ["access_token", "id_token", "refresh_token"];
+  /** The lifetime in seconds that the answer gives to each login cookie. */
+  const lifetimes = (response: Response) =>
+    LOGIN.map((name) => {
+      const line = response.headers
+        .getSetCookie()
+        .findLast((cookie) => cookie.startsWith(`${name}=`));
+      return line && Number(/Max-Age=(\d+)/.exec(line)?.[1]);
+    });
+  const FIFTEEN_DAYS = 15 * 24 * 60 * 60;
+  const newLogin = async () => {
+    const token = await login("kp_player", "1h");
+    return Response.json({
+      access_token: token,
+      id_token: token,
+      refresh_token: "refresh-new",
+    });
+  };
+  const expired = async () => {
+    const old = await login("kp_player", "-1h");
+    return `access_token=${old}; id_token=${old}; refresh_token=refresh-old`;
+  };
+
+  it("after a sign-in", async () => {
+    keysAnswer = goodKeys;
+    tokenAnswer = newLogin;
+    const response = await createApp().app.request(
+      "/api/callback?code=abc&state=st",
+      { headers: { cookie: "ac-state-key=st" } },
+    );
+    expect(lifetimes(response)).toEqual(LOGIN.map(() => FIFTEEN_DAYS));
+  });
+
+  it("and again after each renewal", async () => {
+    keysAnswer = goodKeys;
+    tokenAnswer = newLogin;
+    const response = await createApp().app.request("/api/me", {
+      headers: { cookie: await expired() },
+    });
+    expect(await response.json()).toEqual({ user: { id: "kp_player" } });
+    expect(lifetimes(response)).toEqual(LOGIN.map(() => FIFTEEN_DAYS));
+  });
+
+  it("and a login that Kinde no longer renews makes a guest, once", async () => {
+    keysAnswer = goodKeys;
+    const response = await createApp().app.request("/api/me", {
+      headers: { cookie: await expired() },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ user: null });
+    expect(lifetimes(response)).toEqual([0, 0, 0]);
+  });
+});
+
 describe("an expired login that Kinde does not renew in time", () => {
   it("stays in the browser, and the next request renews it", async () => {
     const old = await login("kp_player", "-1h");
