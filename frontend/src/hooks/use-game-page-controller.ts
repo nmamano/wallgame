@@ -1727,7 +1727,9 @@ export function useGamePageController(gameId: string) {
     waitingAccessReason,
   ]);
 
-  const pendingTurnRequestRef = useRef<PlayerId | null>(null);
+  /** The open request for a move. A new game has the same player ids, so a
+   * request that ends knows itself by this object, not by its player. */
+  const pendingTurnRequestRef = useRef<{ playerId: PlayerId } | null>(null);
   const [gameInstanceId, setGameInstanceId] = useState(0);
   const currentGameIdRef = useRef(0);
   const lastScoredGameIdRef = useRef(0);
@@ -3152,7 +3154,7 @@ export function useGamePageController(gameId: string) {
   const requestMoveForPlayer = useCallback(
     (playerId: PlayerId) => {
       if (interactionLocked) return;
-      if (pendingTurnRequestRef.current === playerId) return;
+      if (pendingTurnRequestRef.current?.playerId === playerId) return;
 
       const currentState = gameStateRef.current;
       if (currentState?.status !== "playing") return;
@@ -3160,7 +3162,8 @@ export function useGamePageController(gameId: string) {
       const controller = seatActionsRef.current[playerId];
       if (!controller || !isSupportedController(controller)) return;
 
-      pendingTurnRequestRef.current = playerId;
+      const request = { playerId };
+      pendingTurnRequestRef.current = request;
 
       if (isLocalController(controller)) {
         setLocalActivePlayerId(playerId);
@@ -3187,7 +3190,7 @@ export function useGamePageController(gameId: string) {
           setActionError(null);
         })
         .catch((error) => {
-          if (error) {
+          if (error && pendingTurnRequestRef.current === request) {
             console.error(error);
             setActionError(
               error instanceof Error
@@ -3197,12 +3200,9 @@ export function useGamePageController(gameId: string) {
           }
         })
         .finally(() => {
-          if (pendingTurnRequestRef.current === playerId) {
-            pendingTurnRequestRef.current = null;
-          }
-          if (isLocalController(controller)) {
-            setLocalActivePlayerId((prev) => (prev === playerId ? null : prev));
-          }
+          if (pendingTurnRequestRef.current !== request) return;
+          pendingTurnRequestRef.current = null;
+          if (isLocalController(controller)) setLocalActivePlayerId(null);
         });
     },
     [applyMove, interactionLocked, isMultiplayerMatch],
@@ -3213,7 +3213,7 @@ export function useGamePageController(gameId: string) {
     if (gameState.status !== "playing") return;
     if (interactionLocked) return;
     if (isMultiplayerMatch && gameAwaitingServerRef.current) return;
-    if (pendingTurnRequestRef.current === gameState.turn) return;
+    if (pendingTurnRequestRef.current?.playerId === gameState.turn) return;
     requestMoveForPlayer(gameState.turn);
   }, [gameState, interactionLocked, isMultiplayerMatch, requestMoveForPlayer]);
 
