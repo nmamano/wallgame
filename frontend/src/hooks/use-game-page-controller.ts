@@ -223,6 +223,9 @@ const DEFAULT_PLAYER_COLORS: Record<PlayerId, PlayerColor> = {
   2: "blue",
 };
 
+/** A seat as the start of a game knows it: see `localSeatViews`. */
+type LocalSeat = Omit<GamePlayer, "name" | "color">;
+
 interface StoredLocalGameConfig {
   config?: Partial<GameConfiguration>;
   players?: PlayerType[];
@@ -802,33 +805,15 @@ export function useGamePageController(gameId: string) {
       });
       seatActionsRef.current = controllers;
 
-      const initialPlayers: GamePlayer[] = sanitizedPlayers.map(
-        (type, index) => ({
+      setLocalSeats(
+        sanitizedPlayers.map((type, index) => ({
           id: `p${index + 1}`,
           playerId: (index + 1) as PlayerId,
-          name: buildPlayerName(
-            type,
-            nextOrder[index],
-            localPreferences.displayName,
-          ),
           rating: 1500,
-          // `players` gives each seat its real colour (playerColorsForBoard).
-          color: DEFAULT_PLAYER_COLORS[(index + 1) as PlayerId],
           type,
           isOnline: type === "you" || type.includes("bot"),
-        }),
+        })),
       );
-      seatViewsRef.current = initialPlayers;
-      setFallbackSeatViews(initialPlayers);
-
-      const matchingList: MatchingPlayer[] = initialPlayers.map((player) => ({
-        id: player.id,
-        type: player.type,
-        name: player.name,
-        isReady: player.type === "you",
-        isYou: player.type === "you",
-      }));
-      setMatchingPlayers(matchingList);
 
       setRematchState((prev) => ({
         status: "idle",
@@ -842,7 +827,7 @@ export function useGamePageController(gameId: string) {
     // stable setters from useBoardInteractions, so they don't need to be in the dependency array.
     // They're accessed via closure and are guaranteed stable by React's useState.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [applyServerUpdate, localPreferences, seatActionsRef],
+    [applyServerUpdate, seatActionsRef],
   );
 
   useEffect(() => {
@@ -1076,7 +1061,24 @@ export function useGamePageController(gameId: string) {
     gameStateRef.current = gameState;
   }, [gameState]);
 
-  const [fallbackSeatViews, setFallbackSeatViews] = useState<GamePlayer[]>([]);
+  const [localSeats, setLocalSeats] = useState<LocalSeat[]>([]);
+  // The name and the colour come from the settings, which can arrive or change
+  // during the game: they are added here, so that they never start a new one.
+  const localSeatViews = useMemo(
+    () =>
+      localSeats.map(
+        (seat): GamePlayer => ({
+          ...seat,
+          name: buildPlayerName(
+            seat.type,
+            seatOrder[seat.playerId - 1],
+            localPreferences.displayName,
+          ),
+          color: playerColorsForBoard[seat.playerId],
+        }),
+      ),
+    [localSeats, seatOrder, localPreferences.displayName, playerColorsForBoard],
+  );
 
   const players = useMemo((): GamePlayer[] => {
     if (matchSnapshot) {
@@ -1087,33 +1089,11 @@ export function useGamePageController(gameId: string) {
       });
     }
 
-    if (fallbackSeatViews.length === 0) {
-      return fallbackSeatViews;
-    }
-
-    // No snapshot yet; reuse the fallback list but reapply local overrides.
-    const normalizedFallback = fallbackSeatViews.map((player) => {
-      const isLocal = player.playerId === primaryLocalPlayerId;
-      const resolvedColor =
-        playerColorsForBoard[player.playerId] ?? player.color;
-
-      if (isLocal) {
-        return {
-          ...player,
-          color: resolvedColor,
-        };
-      }
-
-      return {
-        ...player,
-        color: resolvedColor,
-      };
-    });
-
-    return normalizedFallback;
+    // No snapshot (yet).
+    return localSeatViews;
   }, [
     matchSnapshot,
-    fallbackSeatViews,
+    localSeatViews,
     primaryLocalPlayerId,
     localPreferences,
     playerColorsForBoard,
@@ -1287,7 +1267,6 @@ export function useGamePageController(gameId: string) {
     seatActionsRef,
     spectatorBootstrap,
   ]);
-  const [matchingPlayers, setMatchingPlayers] = useState<MatchingPlayer[]>([]);
   const [activeTab, setActiveTab] = useState<"chat" | "history">("history");
   const [chatChannel, setChatChannel] = useState<"game" | "team" | "audience">(
     "game",
@@ -1647,6 +1626,20 @@ export function useGamePageController(gameId: string) {
     ];
   }, [isRemoteFlow, localPreferences.displayName, resolvedMatchType]);
   const hostAbortedLatch = waitingAccessReason === "host-aborted";
+
+  const matchingPlayers = useMemo(
+    () =>
+      localSeatViews.map(
+        ({ id, type, name }): MatchingPlayer => ({
+          id,
+          type,
+          name,
+          isReady: type === "you",
+          isYou: type === "you",
+        }),
+      ),
+    [localSeatViews],
+  );
 
   const matchingPanelPlayers: MatchingPlayer[] = useMemo(() => {
     if (isRemoteFlow && authoritativeMatchStatus) {
