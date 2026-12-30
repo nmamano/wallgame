@@ -4173,7 +4173,16 @@ const TURN_LOOK = await (async () => {
       ...new Map(cells.map((c) => [c.join(), c])).values(),
     ];
     const save = async (name, board, steps, bare = false) => {
-      const png = await page.evaluate(paintBoard, { board, steps, bare });
+      const { png, far } = await page.evaluate(paintBoard, {
+        board,
+        steps,
+        bare,
+      });
+      if (far.length > 0) {
+        log(
+          `WARNING: board ${board}: the page drew ${far.join(", ")} 3 px or more from its spot, so a line of its old face can stay`,
+        );
+      }
       const file = join(WORK, `board-${name}-${board}.png`);
       writeFileSync(file, Buffer.from(png, "base64"));
       return file;

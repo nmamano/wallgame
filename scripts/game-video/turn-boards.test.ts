@@ -25,6 +25,7 @@ describe.skipIf(!existsSync(CHROME))("a face over the page's pawn", () => {
     [2, -2],
     [-2, 1],
     [0, 2],
+    [3, 0],
   ])
     test(`leaves nothing of a pawn drawn ${dx}, ${dy} px off, and the label whole`, async () => {
       const browser = await chromium.launch({ executablePath: CHROME });
@@ -73,8 +74,10 @@ describe.skipIf(!existsSync(CHROME))("a face over the page's pawn", () => {
           scared,
         });
         const share = (v: number) => v / BOARD;
-        const paint = paintBoard as (board: object) => Promise<string>;
-        const png = await page.evaluate(paint, {
+        const paint = paintBoard as (
+          board: object,
+        ) => Promise<{ png: string; far: string[] }>;
+        const { png, far } = await page.evaluate(paint, {
           board: 0,
           steps: [
             {
@@ -100,6 +103,8 @@ describe.skipIf(!existsSync(CHROME))("a face over the page's pawn", () => {
           return got.filter((v, i) => Math.abs(v - want[i]) > 6).length;
         })()`);
         expect(off).toBe(0);
+        // On the edge of the search: the renderer says so.
+        expect(far).toEqual(dx === 3 ? ["calm"] : []);
       } finally {
         await browser.close();
       }

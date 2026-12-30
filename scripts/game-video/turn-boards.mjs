@@ -137,7 +137,8 @@ export const pawnsOnArrows = (cells, pawns) => {
 /**
  * In the page: load the pictures once ({ name: data URL }), then paint each
  * board's steps over its captured picture (`bare`: over nothing); returns its
- * PNG in base64.
+ * PNG in base64, and in `far` the pictures of the pawns that the page drew on
+ * the edge of the search or past it (offOf): a line of their old face can stay.
  */
 export const loadPictures = async (urls) => {
   const load = async (url) => {
@@ -163,6 +164,7 @@ export const paintBoard = async ({ board, steps, bare = false }) => {
   const g = canvas.getContext("2d");
   g.imageSmoothingQuality = "high";
   if (!bare) g.drawImage(base, 0, 0);
+  const far = new Set();
   for (const s of steps) {
     if (s.do === "svg") {
       const img = new Image();
@@ -220,19 +222,20 @@ export const paintBoard = async ({ board, steps, bare = false }) => {
       for (let i = 0; i < drawn.length; i += 4) {
         if (drawn[i + 3] > 250) solid.push(i);
       }
-      let best = { off: [0, 0], far: Infinity };
+      let best = { off: [0, 0], unlike: Infinity };
       for (let dy = -reach; dy <= reach; dy += 1) {
         for (let dx = -reach; dx <= reach; dx += 1) {
           const shift = 4 * (dy * w + dx);
-          let far = 0;
+          let unlike = 0;
           for (const i of solid) {
             for (let k = 0; k < 3; k += 1) {
-              far += Math.abs(drawn[i + k] - page[i + shift + k]);
+              unlike += Math.abs(drawn[i + k] - page[i + shift + k]);
             }
           }
-          if (far < best.far) best = { off: [dx, dy], far };
+          if (unlike < best.unlike) best = { off: [dx, dy], unlike };
         }
       }
+      if (best.off.some((v) => Math.abs(v) === reach)) far.add(p.src);
       return best.off;
     };
     // Paint the shapes of `gone`, one pixel wider, in `colour`, inside the
@@ -309,5 +312,5 @@ export const paintBoard = async ({ board, steps, bare = false }) => {
       }
     }
   }
-  return canvas.toDataURL("image/png").split(",")[1];
+  return { png: canvas.toDataURL("image/png").split(",")[1], far: [...far] };
 };

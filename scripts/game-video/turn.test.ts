@@ -503,11 +503,14 @@ describe("the gap that a step crossed", () => {
               board2: board(to, wall, false),
             });
             const paint = async (n: number, s: ReturnType<typeof steps>) => {
-              const png: unknown = await page.evaluate(paintBoard, {
+              const paints = paintBoard as (
+                board: object,
+              ) => Promise<{ png: string }>;
+              const { png } = await page.evaluate(paints, {
                 board: n,
                 steps: s,
               });
-              return String(png);
+              return png;
             };
             const painted = await paint(1, steps(to, wall));
             const asked = [name, wall ? "walled" : "open"];
