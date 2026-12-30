@@ -211,6 +211,12 @@ export const MEME_SOUNDS = {
   // 2026-12-27.
   "knock-2": { lufs: -19.1, truePeak: -5.8 },
   "violin-2": { lufs: -13.6, truePeak: -5.7 },
+  // The finish when bro wins, two options with a low claim risk (Director
+  // Rewriter, meme cycle 20, 2026-12-30): a small audience cheers and claps,
+  // and a silly brass fanfare, CC0 on freesound.org (meme-sounds.md), our
+  // cuts, measured 2026-12-30.
+  "cheer-1": { lufs: -11.2, truePeak: -2.5 },
+  "fanfare-1": { lufs: -13.4, truePeak: -2.9 },
 };
 
 /**
@@ -295,6 +301,8 @@ export const MEME_FAMILIES = {
   swanee: "the prey gets away: a slide whistle zips up as the mouse steps",
   trumpetcry:
     "the finish, only with a puzzle ending: a loser that turned it round or saved, and still lost (a muted trumpet cries, the trombone's wah-wah joke)",
+  cheer: "the finish, when bro wins: a small audience cheers and claps",
+  fanfare: "the finish, when bro wins: a silly brass fanfare",
 };
 
 /**
@@ -321,7 +329,8 @@ export const MEME_FAMILIES = {
  * gong-1, sword-1 and punch-1 (a gong, a blade, a punch: no word), and
  * squeak-1 (a mouse's squeak made with the lip and teeth, no word: as
  * chomp-1, not a vocal one either), swanee-1 (a slide whistle) and
- * trumpetcry-1 (a trumpet). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
+ * trumpetcry-1 (a trumpet), cheer (an audience off screen, as ooh) and
+ * fanfare (brass). uhoh-3 is a voiced "uh oh" (a VOICE_KEY in the family of
  * uhoh-1's sting). Not known (no source line says, and agents cannot hear): scared-3 ("Shocked sound") and pointing
  * (a part of a Spider-Man theme song). nono ("Oh no no no no") is a voice: it was
  * missing here until 2026-12-19 (the HLRQ vet). The narrator also keeps off the
@@ -440,6 +449,9 @@ export const MEME_SOURCE_NOTES = {
     "low claim risk: the uploader's own recording, bangs on their apartment door, CC0",
   "violin-2":
     'low claim risk: "Hearts and Flowers" (published 1893), played for the uploader by their partner, CC0',
+  "cheer-1": "low claim risk: a small crowd cheers, CC0",
+  "fanfare-1":
+    "low claim risk: a fanfare that the page says was made for theatre and film, CC0",
   "phew-1":
     'low claim risk, weaker source: a man\'s "Phew!" made for a training video, CC0; the page does not name the performer',
 };
@@ -469,6 +481,15 @@ export const OUR_CUTS = {
   "violin-2": {
     end: "silence",
     measured: "the dip between two phrases: -35 dB for 50 ms past 5.38 s",
+  },
+  "cheer-1": {
+    end: "file-end",
+    measured: "the upload ends at 5.02 s, 0.02 s past the cut",
+  },
+  "fanfare-1": {
+    end: "fade",
+    measured:
+      "the last chord's ring: -26 dB past 5.36 s, 18 dB under the chord, a 0.16 s fade",
   },
   "nono-1": {
     end: "silence",
@@ -561,6 +582,7 @@ export const KNOWN_FADE_OUTS = {
   "tick-1": "a clock's ticking, no voice",
   "wind-1": "a gust of wind, no voice",
   "whoosh-1": "a whoosh, no voice",
+  "fanfare-1": "the ring of a last brass chord, no voice",
 };
 
 /**

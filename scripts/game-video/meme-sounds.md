@@ -776,3 +776,40 @@ violin-2 -13.6 LUFS, -5.7 dBTP. Neither is in LEAD_INS.
   finish sounds: 0.7 to 5.2 dB; violin-1 4.1). So the cut lowers that note
   alone, by up to 8 dB, with a volume curve: 3.9 dB. A compressor also
   lowered the notes after it.
+
+## cheer-1 and fanfare-1: the finish when bro wins (2026-12-30)
+
+Director Rewriter, meme cycle 20 (meme list 8204aa0 in the director repo).
+Both only for the finish, and only when bro wins (C119), as fresh options
+beside levelwin-1. Neither has a word, so neither is a voice.
+
+| Key       | Freesound title  | Length | Uploader    | Why it is safe                                                           | Claim risk | Source page                                             |
+| --------- | ---------------- | ------ | ----------- | ------------------------------------------------------------------------ | ---------- | ------------------------------------------------------- |
+| cheer-1   | Freesound 333405 | 5.0 s  | jayfrosting | CC0 (2016-01-19); "Small crowd cheering like at the beginning of a show" | LOW        | https://freesound.org/people/jayfrosting/sounds/333405/ |
+| fanfare-1 | Freesound 513485 | 4.4 s  | olver       | CC0 (2020-04-14); "Funny fanfare made for theatre and film."             | LOW        | https://freesound.org/people/olver/sounds/513485/       |
+
+Our cuts, from the HQ previews that the Director Rewriter fetched (sha256
+862ee590 and 7e3617db; the pages' words are theirs too). The cuts' sha256:
+
+- cheer-1: c7ee97e61849e06324228875f8ff711fbbe42ffcca0f22ccf08d52ea7cdfa3c5
+- fanfare-1: 47cd67bf8dc8390cd602f2f7cb321c4b3a016de71f5c9ff5a02e75abb8673ba8
+
+| Key       | Made from        | Length | Command (ffmpeg, from the downloaded preview)                                                                                                                                                                                              |
+| --------- | ---------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| cheer-1   | Freesound 333405 | 5.0 s  | `-af "atrim=0:5,asetpts=PTS-STARTPTS,volume=-3dB,afade=t=in:d=0.005" -map_metadata -1 -c:a libmp3lame -b:a 128k -ar 44100 -ac 1`                                                                                                           |
+| fanfare-1 | Freesound 513485 | 4.4 s  | `-af "atrim=0.95:5.36,asetpts=PTS-STARTPTS,asetnsamples=64,volume=volume='pow(10,-4/20-5/20*clip((t-2.63)/0.05,0,1))':eval=frame,afade=t=in:d=0.03,afade=t=out:st=4.25:d=0.16" -map_metadata -1 -c:a libmp3lame -b:a 128k -ar 44100 -ac 1` |
+
+Agents cannot hear, so this is measured, not heard (2026-12-30, on the
+encoded cuts). make-sound-reel.mjs --measure: cheer-1 -11.2 LUFS momentary
+max, -2.5 dBTP; fanfare-1 -13.4 LUFS, -2.9 dBTP. Neither is in LEAD_INS. Both
+are cut 3 to 4 dB lower than the upload, as the mix to mono went over full
+scale.
+
+- cheer-1 starts at once, has a soft place at about 2.4 s and is under
+  -45 dB from 4.75 s.
+- fanfare-1 is a silly tune, then one long chord (2.7-4.2 s of the cut). The
+  upload starts with 1.1 s of a low roll that a phone does not play, and its
+  chord is 5 to 7 dB over the notes above 400 Hz. So the cut starts 0.25 s
+  before the first note, and the chord is 5 dB lower: above 400 Hz the notes
+  are now within 2 dB of it (Wall Game Director, 2026-12-30). The chord's ring
+  goes on for about 0.6 s in the upload; the cut fades it out.
