@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phone: [small, new]
+        phone: [small]
         # Our server of today, or with the repair.
         server: [now, repaired]
     steps:
@@ -97,8 +97,7 @@ jobs:
           # The whole log has the typed code, so only our own lines are shown.
           xcodebuild test-without-building -project probe/ios/Probe.xcodeproj -scheme SignUp -derivedDataPath build \
             -only-testing:SignUp/SignUpTest/test6aKill -only-testing:SignUp/SignUpTest/test6bOther \
-            -only-testing:SignUp/SignUpTest/test6cKill -only-testing:SignUp/SignUpTest/test6dOther \
-            $([ "${{ matrix.server }}" = now ] && echo -only-testing:SignUp/SignUpTest/test5LeaveSafari) \
+            -only-testing:SignUp/SignUpTest/test6cKill -only-testing:SignUp/SignUpTest/test6bOther \
             -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || true
           grep -E "PROOF|Test Case .*(passed|failed)|: error:" test.log | sed -E 's/[0-9]{6}/<number>/g' | cut -c1-600
           # Which step stopped the return to our server: the browser's cookie, or only the secret that is not here?

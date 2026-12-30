@@ -238,6 +238,16 @@ final class SignUpTest: XCTestCase {
       after = String(helper("/asked").dropFirst(before))
       if after.contains("/api/callback 302") { break }
     }
+    if !after.contains("/api/callback 302") {
+      shot("\(how)-\(Int(seconds))-not-sent")
+      texts("\(what), after the first Continue", safari)
+      say("\(what), the field has \((code.value as? String ?? "").count) characters, Continue: there \(next.exists), can be tapped \(next.exists && next.isHittable), its place \(next.exists ? "\(next.frame)" : "-"), keyboard \(safari.keyboards.firstMatch.exists ? "\(safari.keyboards.firstMatch.frame)" : "-")")
+      if next.exists && next.isHittable { next.tap() } else { closeKeyboard(); if next.exists { next.tap() } }
+      Thread.sleep(forTimeInterval: 12)
+      after = String(helper("/asked").dropFirst(before))
+      say("\(what): after a second Continue")
+      if !after.contains("/api/callback 302") { shot("\(how)-\(Int(seconds))-not-sent-2"); texts("\(what), after the second Continue", safari) }
+    }
     say("\(what): \(state), code page again \(same), our server heard: \(after)")
   }
 
