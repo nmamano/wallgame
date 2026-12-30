@@ -1098,7 +1098,7 @@ describe("variety", () => {
       cell: "e7",
       emoji,
     });
-    expect(errors([react(3, "skull"), react(9, "eyes")])).toEqual([
+    expect(errors([react(3, "skull"), react(9, "clown")])).toEqual([
       "react is used 2 times (ply 3, ply 9); at most 1 in a video: vary the moments",
     ]);
     const toast = (ply: number) => ({
@@ -1748,6 +1748,13 @@ describe("the overlay event", () => {
     ).toContain(
       "events[0]: ending-caption lasts as long as its moment; it takes no seconds",
     );
+  });
+
+  test("the eyes react is retired", () => {
+    const eyes = { kind: "react", cell: "e7", emoji: "eyes" };
+    expect(errorsOf(overlay(eyes))).toEqual([
+      "events[0]: the eyes react is retired (Wall Game Director, 2026-12-29, meme cycle 20: on every threat the cat itself has big eyes); name another mark",
+    ]);
   });
 
   test("the capture loading bar is retired", () => {

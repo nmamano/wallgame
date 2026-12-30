@@ -89,6 +89,7 @@ import {
   boardFaces,
   calledScared,
   faceDrawing,
+  mouseShocked,
   pawnKey,
   tellsResult,
 } from "./pawn-faces.mjs";
@@ -185,6 +186,7 @@ import {
   keepsOffButtons,
 } from "./overlays.mjs";
 import { boardPawns, pawnCell } from "../../shared/domain/pawns.ts";
+import { SCARED_STEPS } from "../../shared/domain/pawn-faces.ts";
 import {
   introWalkPlan,
   introWalkSeconds,
@@ -5644,6 +5646,21 @@ const renderStyle = async (styleName) => {
     if ("stop" in art) fault("reactor-pawn", ev.ply, art.stop, 0);
     if ("recapture" in art)
       fault("reactor-capture", ev.ply, `the ${ev.asset}: ${art.recapture}`, 0);
+  }
+  const siteFaces = REPLAYED ? boardFaces(REPLAYED.states) : [];
+  for (const ev of EVENTS.filter(
+    (e) => e.kind === "overlay" && OVERLAYS[e.asset].motion === "shock",
+  )) {
+    const faces = siteFaces[ev.ply + 1];
+    const player = seatColors?.[1] === ev.seat ? 1 : 2;
+    if (faces && mouseShocked(faces, player)) {
+      fault(
+        "reactor-scared",
+        ev.ply,
+        `the ${ev.asset} on ply ${ev.ply} shows ${ev.seat}'s mouse, and that mouse already has its scared face on the board: take another picture, or a ply on which its cat is ${SCARED_STEPS + 1} or more steps away`,
+        0,
+      );
+    }
   }
   /*
     The puzzle's position, as direct prints it: the side to move and its

@@ -272,7 +272,7 @@
  *             2026-12-03: 3itY's freeze on d1 in the bottom row framed b-f,
  *             rows 1-4, so the cat on f1 was cut and the mouse on a1 out of
  *             view; a1-f1 shows the cat and the path to the mouse).
- *     react   `emoji` (skull, mind-blown, fire, moai, clown, eyes) pops on
+ *     react   `emoji` (skull, mind-blown, fire, moai, clown) pops on
  *             `cell` and floats up.
  *     path    the hunter on `cell` (after the move) shows its shortest walk
  *             to its target as a dotted line in its colour, with the steps
@@ -743,6 +743,8 @@ export const LINT_KINDS = {
   "path-through-wall": "stops",
   "reactor-pawn": "stops",
   "reactor-capture": "stops",
+  // A shocked mouse beside its own scared or caught face on the board.
+  "reactor-scared": "stops",
   "explain-flat": "warns",
   "callback-joint": "stops",
   "callback-cover": "stops",
@@ -886,7 +888,14 @@ export const REACTIONS = {
   fire: "🔥",
   moai: "🗿",
   clown: "🤡",
-  eyes: "👀",
+};
+/**
+ * The reactions that no new list may pop, each with the reason, for the
+ * message. The videos posted with one keep it.
+ * @type {Record<string, string>}
+ */
+export const RETIRED_REACTIONS = {
+  eyes: "retired (Wall Game Director, 2026-12-29, meme cycle 20: on every threat the cat itself has big eyes)",
 };
 
 /** Seconds per move where the EDL sets no pace. Proposed 2026-10-26. */
@@ -2064,7 +2073,11 @@ export const validateEdl = (raw) => {
         }
       }
       if (ev.kind === "overlay") checkOverlay(ev, out, where);
-      if (ev.kind === "react" && !Object.hasOwn(REACTIONS, ev.emoji)) {
+      if (ev.kind === "react" && Object.hasOwn(RETIRED_REACTIONS, ev.emoji)) {
+        fail(
+          `${where}: the ${ev.emoji} react is ${RETIRED_REACTIONS[ev.emoji]}; name another mark`,
+        );
+      } else if (ev.kind === "react" && !Object.hasOwn(REACTIONS, ev.emoji)) {
         fail(
           `${where}: emoji must be one of ${Object.keys(REACTIONS).join(", ")}, got ${JSON.stringify(ev.emoji)}`,
         );

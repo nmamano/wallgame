@@ -5,6 +5,7 @@ import {
   boardFaces,
   calledScared,
   faceDrawing,
+  mouseShocked,
   pawnKey,
   tellsResult,
 } from "./pawn-faces.mjs";
@@ -44,6 +45,18 @@ describe("boardFaces", () => {
     const won = facesOf([">a4.>a3"], { winner: 1, reason: "resignation" });
     expect(won[0]).toEqual({ "p1-mouse": "scared", "p2-mouse": "scared" });
     expect(won[1]).toEqual({ "p1-cat": "happy", "p1-mouse": "scared" });
+  });
+});
+
+describe("mouseShocked", () => {
+  const on = (face: "scared" | "caught" | "hunting", pawn = "p1-mouse") =>
+    new Map([[pawn, face]]);
+  test("a mouse with its scared or caught face, not a calm one or its cat", () => {
+    expect(mouseShocked(on("scared"), 1)).toBe(true);
+    expect(mouseShocked(on("caught"), 1)).toBe(true);
+    expect(mouseShocked(on("scared"), 2)).toBe(false);
+    expect(mouseShocked(on("hunting", "p1-cat"), 1)).toBe(false);
+    expect(mouseShocked(new Map(), 1)).toBe(false);
   });
 });
 

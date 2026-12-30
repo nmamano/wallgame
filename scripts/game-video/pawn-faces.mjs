@@ -35,6 +35,17 @@ export const boardFaces = (states, result) =>
   );
 
 /**
+ * Whether the board itself already shows `player`'s mouse scared or caught, so
+ * that a big shocked mouse says the same thing again (Wall Game Director,
+ * 2026-12-29, meme cycle 20). Only by the site's rule: a "scared" event of the
+ * list does not count, as a box-in from far may have both.
+ * @param {ReturnType<typeof boardFaces>[number]} faces
+ * @param {number} player
+ */
+export const mouseShocked = (faces, player) =>
+  ["scared", "caught"].includes(faces.get(pawnKey({ player, type: "mouse" })));
+
+/**
  * Whether a frame tells how a game ended: a death card is up ("Bro resigns"),
  * or bro's "mission passed" (Video Reviewer 1, review of the faces, N1),
  * or the ending is at its impact, where its caption and its sound start.
