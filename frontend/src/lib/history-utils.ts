@@ -4,6 +4,7 @@ import {
 } from "../../../shared/domain/game-state";
 import type {
   GameConfiguration,
+  GameResult,
   PlayerId,
 } from "../../../shared/domain/game-types";
 import { clonePawns } from "../../../shared/domain/pawns";
@@ -70,3 +71,14 @@ export function buildHistoryState({
 
   return snapshot;
 }
+
+/**
+ * The game's result at the shown position: only the last one has it, also when
+ * a link or the arrows set the cursor there. A state of buildHistoryState never
+ * says it.
+ */
+export const resultAtCursor = (
+  { result, history }: Pick<GameState, "result" | "history">,
+  cursor: number | null,
+): GameResult | undefined =>
+  cursor === null || cursor >= history.length - 1 ? result : undefined;

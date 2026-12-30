@@ -1,3 +1,4 @@
+import { facedPawns } from "../../../shared/domain/pawn-faces";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import type { PlayerId, Move } from "../../../shared/domain/game-types";
 import type { PlayerColor } from "@/lib/player-colors";
@@ -130,7 +131,7 @@ export function useSoloCampaignGame(
   const boardPawns = useMemo((): BoardPawn[] => {
     if (!gameState) return [];
 
-    const pawns = gameState.getPawns();
+    const pawns = facedPawns(gameState, gameState.result);
     return pawns.map((pawn) => ({
       ...pawn,
       id: pawnId(pawn),
@@ -178,7 +179,7 @@ export function useSoloCampaignGame(
     );
 
     // Build pawns with preview positions in a single pass
-    return gameState.getPawns().map((pawn) => {
+    return facedPawns(gameState, gameState.result).map((pawn) => {
       const basePawn = {
         ...pawn,
         id: pawnId(pawn),

@@ -1,3 +1,4 @@
+import { boardPawns } from "../../../shared/domain/pawns";
 import type { PlayerId, Move, Cell } from "../../../shared/domain/game-types";
 import type { GameState } from "../../../shared/domain/game-state";
 import type { SoloCampaignAIType } from "../../../shared/domain/solo-campaign-levels";
@@ -45,7 +46,7 @@ export class SoloCampaignAIController {
 
     // Get current positions
     const grid = gameState.grid;
-    const pawns = gameState.getPawns();
+    const pawns = boardPawns(gameState.pawns);
 
     // Find the AI's pawn and opponent's pawn
     // In survival: P1 has cat, P2 has mouse

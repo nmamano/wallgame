@@ -14,6 +14,7 @@ import { CrispPillar } from "./crisp-pillar";
 import { useBoardTheme } from "./board-theme-provider";
 import { type PlayerColor, colorHexMap } from "@/lib/player-colors";
 import { PawnImage } from "@/components/pawn-image";
+import { usePawnFaceImages } from "@/hooks/use-pawn-face-images";
 import { Grid } from "../../../shared/domain/grid";
 import type {
   PlayerId,
@@ -28,6 +29,7 @@ import {
   ANNOTATION_PREVIEW_OPACITY,
 } from "@/hooks/use-annotations";
 import type { Pawn } from "../../../shared/domain/game-types";
+import type { FacedPawn } from "../../../shared/domain/pawn-faces";
 import type { PlayerWalk } from "../../../shared/domain/walks";
 import { WalkLayer } from "@/components/walk-layer";
 import { isMovablePawnType } from "../../../shared/domain/pawns";
@@ -45,7 +47,7 @@ type WallPositionWithState = WallPosition & { state?: WallState };
 
 export type ArrowType = "staged" | "premoved" | "calculated" | "best-move";
 
-export type BoardPawn = Pawn & {
+export type BoardPawn = FacedPawn & {
   id: string;
   previewState?: "staged" | "premoved";
   visualType?: Pawn["type"];
@@ -80,7 +82,7 @@ export interface LastWall {
 export interface BoardProps {
   rows?: number;
   cols?: number;
-  pawns?: Pawn[];
+  pawns?: FacedPawn[];
   walls?: WallPositionWithState[];
   arrows?: Arrow[];
   lastMove?: LastMove;
@@ -152,6 +154,38 @@ interface WallMaps {
 }
 
 type PillarColors = Record<EdgeColorKey, string | null>;
+
+/**
+ * Where a pawn stands in its square. Two on one square are small, but the
+ * square that won the game shows both at 62 %, so that a phone shows their
+ * faces. The one in front comes later in the page.
+ */
+const PAWN_PLACES = {
+  alone: "relative w-full h-full",
+  shared: "relative w-[45%] aspect-square",
+  behind: "absolute left-0 top-0 w-[62%] aspect-square",
+  inFront: "absolute right-[2%] bottom-[2%] w-[62%] aspect-square",
+} as const;
+type PawnPlace = keyof typeof PAWN_PLACES;
+
+/**
+ * The two pawns of the square that won the game: the caught mouse in front of
+ * its cat, or in Classic the cat in front of its home. Null for every other
+ * square, also when a third pawn stands there.
+ */
+const winningPair = (cellPawns: BoardPawn[]) => {
+  if (cellPawns.length !== 2) return null;
+  const cat = cellPawns.find((pawn) => pawn.face === "happy");
+  const target = cellPawns.find(
+    (pawn) =>
+      pawn.face === "caught" ||
+      (pawn.type === "home" && pawn.playerId === cat?.playerId),
+  );
+  if (!cat || !target) return null;
+  return target.type === "home"
+    ? { behind: target, inFront: cat }
+    : { behind: cat, inFront: target };
+};
 
 /**
  * Pawns that cannot be picked up. A classic home is drawn on the board but is
@@ -328,6 +362,9 @@ export function Board({
     ...pawn,
     id: pawnId(pawn),
   }));
+  const resolvePawnColor = (pawn: BoardPawn) =>
+    playerColors[pawn.visualPlayerId ?? pawn.playerId];
+  const faceToShow = usePawnFaceImages(pawnsWithIds, resolvePawnColor);
 
   const isPawnInteractionDisabled = (type: Pawn["type"]) =>
     pawnInteractionDisabled(type, disableMousePawnInteraction);
@@ -1186,9 +1223,6 @@ export function Board({
     };
   }, [touchDragPawnId]); // Only depends on touchDragPawnId now
 
-  const resolvePawnColor = (pawn: BoardPawn) =>
-    playerColors[pawn.visualPlayerId ?? pawn.playerId];
-
   // Render drag ghost for touch dragging
   // Note: touchPosition is only set when isDraggingRef is true, so no need to check ref here
   const renderDragGhost = () => {
@@ -1205,6 +1239,7 @@ export function Board({
         <PawnImage
           pawn={{ ...pawn, type: pawn.visualType ?? pawn.type }}
           color={pawnColor}
+          face={faceToShow(pawn)}
           alt="pawn"
           className="h-full w-full scale-[1.06]"
         />
@@ -1400,18 +1435,15 @@ export function Board({
     }
   };
 
-  const renderPawnWrapper = (pawn: BoardPawn, size: "lg" | "sm") => {
+  const renderPawnWrapper = (pawn: BoardPawn, place: PawnPlace) => {
     const pawnColor = resolvePawnColor(pawn);
     const isControllable =
       !forceReadOnly &&
       (controllablePlayerId == null || pawn.playerId === controllablePlayerId);
     const isMouseInteractionDisabled = isPawnInteractionDisabled(pawn.type);
 
-    // Use percentage padding for large pawns to maintain proportions on small screens
-    const dimensionClass =
-      size === "lg" ? "w-full h-full" : "w-[45%] aspect-square";
     // If pawns are too close to the edge boundaries, increase this padding.
-    const paddingStyle = size === "lg" ? { padding: "0%" } : undefined;
+    const paddingStyle = place === "alone" ? { padding: "0%" } : undefined;
 
     const hoverClass =
       isControllable && !isMouseInteractionDisabled ? "hover:scale-110" : "";
@@ -1491,6 +1523,7 @@ export function Board({
         <PawnImage
           pawn={{ ...pawn, type: pawn.visualType ?? pawn.type }}
           color={pawnColor}
+          face={faceToShow(pawn)}
           alt="pawn"
           className="h-full w-full scale-[1.06] select-none"
         />
@@ -1513,7 +1546,7 @@ export function Board({
     return (
       <div
         key={pawn.id}
-        className={`${dimensionClass} transform ${hoverClass} transition-transform ${cursorClass} relative ${previewClasses} ${touchDragOpacity} ${pickClasses} select-none`}
+        className={`${PAWN_PLACES[place]} transform ${hoverClass} transition-transform ${cursorClass} ${previewClasses} ${touchDragOpacity} ${pickClasses} select-none`}
         style={paddingStyle}
         onContextMenu={handleContextMenu}
         onClick={handleClick}
@@ -1756,6 +1789,7 @@ export function Board({
             {grid.map((row, rowIndex) =>
               row.map(({ col: colIndex }) => {
                 const cellPawns = getPawnsForCell(rowIndex, colIndex);
+                const winners = winningPair(cellPawns);
                 const isLight = (rowIndex + colIndex) % 2 === 0;
                 return (
                   <div
@@ -1824,14 +1858,20 @@ export function Board({
                       </span>
                     )}
                     {/* Pawns */}
-                    {cellPawns.length > 0 && (
+                    {winners && (
+                      <div className="absolute inset-0">
+                        {renderPawnWrapper(winners.behind, "behind")}
+                        {renderPawnWrapper(winners.inFront, "inFront")}
+                      </div>
+                    )}
+                    {!winners && cellPawns.length > 0 && (
                       <div className="w-full h-full flex items-center justify-center p-1">
                         {cellPawns.length === 1 ? (
-                          renderPawnWrapper(cellPawns[0], "lg")
+                          renderPawnWrapper(cellPawns[0], "alone")
                         ) : (
                           <div className="w-full h-full flex flex-wrap items-center justify-center gap-0.5">
                             {cellPawns.map((pawn) =>
-                              renderPawnWrapper(pawn, "sm"),
+                              renderPawnWrapper(pawn, "shared"),
                             )}
                           </div>
                         )}

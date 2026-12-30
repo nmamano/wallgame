@@ -97,6 +97,8 @@ function StudyBoard() {
             id: `${row}-${col}-${Date.now()}`,
             playerId: colorToId[selectedPawnColor] as PlayerId,
             type: selectedPawnType,
+            // Loose pawns, no game: nobody hunts here.
+            face: null,
             cell: [row, col],
           };
           return [...prev, newPawn];
