@@ -1,0 +1,24 @@
+# PROBE, not for main (91d2ba09)
+name: Probe
+options:
+  deploymentTarget:
+    iOS: "17.4"
+targets:
+  Login:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [LoginTest.swift]
+    info:
+      path: Login-Info.plist
+      properties:
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.wallgame.probe.login
+      SWIFT_VERSION: "5.0"
+schemes:
+  Login:
+    build:
+      targets:
+        Login: [test]
+    test:
+      targets: [Login]

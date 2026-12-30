@@ -1,17 +1,10 @@
 name: Mobile
 
-# The phone apps (info/mobile-apps.md): build the app, start it on an Android
-# emulator and an iOS simulator, play one local game by touch, and keep the
-# screenshots. Started by hand or by a push to a mobile/* branch, never by main
-# or a pull request, so the normal CI stays as fast as it is.
-#
-# No secrets and no signing here. Standard runners, macOS included, are free
-# for a public repository (GitHub's runner page, read 2026-12-25); a larger
-# runner is not, so do not use one.
+# PROBE, not for main (board task 91d2ba09): is a player still signed in after
+# Safari has ended? No secrets: a stand-in for Kinde.
 on:
-  workflow_dispatch:
   push:
-    branches: ["mobile/**"]
+    branches: ["mobile/login-probe*"]
 
 permissions:
   contents: read
@@ -20,137 +13,54 @@ concurrency:
   group: mobile-${{ github.ref }}
   cancel-in-progress: true
 
-# The app under test takes its updates from mobile/test/update-server.ts.
-env:
-  APP_TEST_SERVER: http://localhost:4174
-
 jobs:
-  android:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      # Capacitor's command line needs Node 24.
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-      - run: sh mobile/test/build-web.sh android
-      - name: Build the app
-        working-directory: mobile/android
-        run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon assembleDebug
-      - name: Start an emulator
-        env:
-          # avdmanager and the emulator have different defaults for this.
-          ANDROID_AVD_HOME: /home/runner/avd
-        run: |
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          image="system-images;android-36;google_apis;x86_64"
-          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
-          echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
-          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -tcpdump "$PWD/net.pcap" > emulator.log 2>&1 &
-          emulator=$!
-          for _ in $(seq 1 120); do
-            kill -0 "$emulator" 2>/dev/null || { cat emulator.log; exit 1; }
-            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
-            sleep 4
-          done
-          tail -40 emulator.log
-          exit 1
-      - name: Play a local game
-        run: |
-          "$ANDROID_HOME/platform-tools/adb" install mobile/android/app/build/outputs/apk/debug/app-debug.apk
-          mkdir -p screenshots
-          node mobile/test/android.ts screenshots
-      - name: Updates, good and bad
-        run: |
-          bun mobile/test/make-builds.ts
-          bun mobile/test/update-server.ts 4174 > update-server.log &
-          "$ANDROID_HOME/platform-tools/adb" reverse tcp:4174 tcp:4174
-          "$ANDROID_HOME/platform-tools/adb" logcat -v time > phone.log &
-          sleep 2
-          node mobile/test/updates.ts screenshots
-      - name: The app asks neither the maker of the updater nor the analytics
-        run: |
-          "$ANDROID_HOME/platform-tools/adb" emu kill
-          sleep 5
-          sudo apt-get install -y tcpdump > /dev/null
-          sh mobile/test/names-asked.sh net.pcap
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android
-          path: |
-            screenshots
-            emulator.log
-            phone.log
-            update-server.log
-
   ios:
-    # An Apple chip: about 30 minutes; the free Intel Mac needs more than 70. On
-    # 2026-12-25 GitHub twice had no such Mac for us and gave the job up after 15
-    # minutes. Then start the job again, or use macos-26-intel for that run.
     runs-on: macos-26
-    # This Mac's speed changes.
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Our server of today, or with the 15 days.
+        server: [now, repaired]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-      - run: sh mobile/test/build-web.sh ios
-      - name: Build the app
+      - name: Start a database, the server and the stand-in for Kinde
         run: |
-          xcodebuild build -project mobile/ios/App/App.xcodeproj -scheme App \
-            -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO -quiet
-      - name: Start a simulator and play a local game
+          if [ "${{ matrix.server }}" = now ]; then
+            grep -v ": 15 \* DAY_S" server/kinde.ts > kinde.now && mv kinde.now server/kinde.ts
+          fi
+          grep -c ": 15 \* DAY_S" server/kinde.ts | sed 's/^/PROOF login cookies with 15 days: /' || true
+          bun install --ci
+          mkdir -p frontend/dist && cp frontend/index.html frontend/dist/index.html
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          brew install --quiet postgresql@17 > brew.log 2>&1 || { tail -30 brew.log; exit 1; }
+          bin="$(brew --prefix postgresql@17)/bin"
+          "$bin/initdb" -D "$RUNNER_TEMP/db" -U postgres -A trust > /dev/null
+          "$bin/pg_ctl" -D "$RUNNER_TEMP/db" -o "-p 55432 -k /tmp" -l "$RUNNER_TEMP/db.log" -w start > /dev/null
+          export DATABASE_URL=postgres://postgres@127.0.0.1:55432/postgres
+          bun scripts/migrate.ts > migrate.log 2>&1 || { tail -20 migrate.log; exit 1; }
+          nohup bun probe/login.ts > login.log 2>&1 &
+          for _ in $(seq 1 120); do grep -q ready login.log && break; sleep 0.5; done
+          grep ready login.log || { tail -40 login.log; exit 1; }
+      - name: Build the test
         run: |
           curl -sSfL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
           unzip -q xcodegen.zip
-          # The update test's server on this computer has no https.
-          plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' \
-            build-ios/Build/Products/Debug-iphonesimulator/App.app/Info.plist
-          bun mobile/test/make-builds.ts
-          bun mobile/test/update-server.ts 4174 > update-server.log &
-          sudo tcpdump -i any -w net.pcap port 53 2> /dev/null &
-          xcodegen/bin/xcodegen --spec mobile/ios-ui-test/project.yml
-          phone=$(xcrun simctl list devices available --json |
-            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
-          xcrun simctl bootstatus "$phone" -b
-          xcrun simctl install "$phone" build-ios/Build/Products/Debug-iphonesimulator/App.app
-          xcodebuild test -project mobile/ios-ui-test/LocalGame.xcodeproj -scheme LocalGame \
-            -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO
-          sudo pkill tcpdump
-          sleep 2
-          sudo chmod a+r net.pcap
-          sh mobile/test/names-asked.sh net.pcap
-      - name: Take the screenshots out of the test result
-        if: always()
+          xcodegen/bin/xcodegen --spec probe/ios/project.yml
+          xcodebuild build-for-testing -project probe/ios/Probe.xcodeproj -scheme Login \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO > xcode.log 2>&1 ||
+            { grep -E "error|warning: unre" xcode.log | head -30; exit 1; }
+      - name: Run it
         run: |
-          mkdir -p screenshots
-          [ -d test.xcresult ] || exit 0
-          xcrun xcresulttool export attachments --path test.xcresult --output-path attachments
-          jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' attachments/manifest.json |
-            while IFS="$(printf '\t')" read -r file name; do
-              case "$name" in ios-*) cp "attachments/$file" "screenshots/$name" ;; esac
-            done
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ios
-          path: |
-            screenshots
-            update-server.log
+          phone=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | (map(select(.name | test("^iPhone [0-9]+$"))) + .)[0].udid')
+          xcrun simctl list devices | grep "$phone"
+          xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcodebuild test-without-building -project probe/ios/Probe.xcodeproj -scheme Login -derivedDataPath build \
+            -destination "id=$phone" CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || true
+          grep -E "PROOF|Test Case .*(passed|failed)|: error:" test.log | cut -c1-400
+          curl -s localhost:5174/asked | sed 's/^/PROOF Kinde was asked: /'
