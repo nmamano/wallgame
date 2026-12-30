@@ -160,6 +160,9 @@ export function MobileActionToolbar({
 
   const barClass =
     "flex min-h-10 min-w-0 flex-1 items-center justify-center px-1";
+  // The end of a sentence is its news, so it wraps. Three lines fit in the row.
+  const sentenceClass =
+    "-my-1 min-w-0 flex-1 text-xs leading-[13px] wrap-anywhere";
 
   // ── Endgame toolbar ──
   if (gameStatus === "finished") {
@@ -190,10 +193,10 @@ export function MobileActionToolbar({
     return (
       <div className={`${barClass} gap-2 py-1`}>
         {/* The result text takes the room the buttons leave, centred there,
-            and wraps to a second line before it reaches them. */}
+            and wraps to three lines at most before it reaches them. */}
         <div className="flex-1 min-w-0 flex items-center justify-center">
           <Trophy className="w-4 h-4 text-yellow-500 shrink-0 mr-1.5 max-[340px]:hidden" />
-          <span className="text-xs font-medium leading-tight text-center line-clamp-2">
+          <span className="-my-1 text-xs font-medium leading-[13px] text-center line-clamp-3">
             {resultHeadline}
             {resultDetail ? ` - ${resultDetail}` : ""}
           </span>
@@ -311,8 +314,7 @@ export function MobileActionToolbar({
     return (
       <div className={`${barClass} gap-2 py-1`}>
         <Handshake className="w-4 h-4 text-primary shrink-0" />
-        <span className="text-xs truncate">Draw offer</span>
-        <div className="flex-1" />
+        <span className={sentenceClass}>Draw offer</span>
         <Button
           size="sm"
           className="h-7 px-2 text-[10px]"
@@ -336,8 +338,7 @@ export function MobileActionToolbar({
     return (
       <div className={`${barClass} gap-2 py-1`}>
         <RotateCcw className="w-4 h-4 shrink-0" />
-        <span className="text-xs truncate">Takeback request</span>
-        <div className="flex-1" />
+        <span className={sentenceClass}>Takeback request</span>
         <Button
           size="sm"
           className="h-7 px-2 text-[10px]"
@@ -361,10 +362,7 @@ export function MobileActionToolbar({
   if (incomingPassiveNotice && !isReadOnlyView) {
     return (
       <div className={`${barClass} gap-2 py-1`}>
-        <span className="text-xs truncate">
-          {incomingPassiveNotice.message}
-        </span>
-        <div className="flex-1" />
+        <span className={sentenceClass}>{incomingPassiveNotice.message}</span>
         <Button
           size="sm"
           variant="ghost"
@@ -383,8 +381,7 @@ export function MobileActionToolbar({
     return (
       <div className={`${barClass} gap-2 py-1`}>
         <Handshake className="w-4 h-4 shrink-0" />
-        <span className="text-xs truncate">Draw offered...</span>
-        <div className="flex-1" />
+        <span className={sentenceClass}>Draw offered...</span>
         {canCancelDrawOffer !== null && (
           <Button
             size="sm"
@@ -404,8 +401,7 @@ export function MobileActionToolbar({
     return (
       <div className={`${barClass} gap-2 py-1`}>
         <RotateCcw className="w-4 h-4 shrink-0" />
-        <span className="text-xs truncate">Takeback requested...</span>
-        <div className="flex-1" />
+        <span className={sentenceClass}>Takeback requested...</span>
         {canCancelTakebackRequest !== null && (
           <Button
             size="sm"

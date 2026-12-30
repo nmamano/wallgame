@@ -312,11 +312,15 @@ function GamePageContent() {
     if (!el) return;
     // Synchronous initial measurement (avoids layout flash)
     const measure = () => {
-      const { width, height } = el.getBoundingClientRect();
-      const rem = parseFloat(
-        getComputedStyle(document.documentElement).fontSize,
-      );
-      setBoardSlot({ width, height, rem });
+      // The size in the layout: a rect would include the turn of the capture
+      // shake.
+      const slot = getComputedStyle(el);
+      const page = getComputedStyle(document.documentElement);
+      setBoardSlot({
+        width: parseFloat(slot.width),
+        height: parseFloat(slot.height),
+        rem: parseFloat(page.fontSize),
+      });
     };
     measure();
     // Track subsequent changes (orientation, resize, keyboard, bars)
@@ -324,6 +328,14 @@ function GamePageContent() {
     observer.observe(el);
     return () => observer.disconnect();
   }, [board.shouldRender, isLargeScreen]);
+
+  // The desktop's chat tab can be open when a tablet is turned upright. The
+  // phone layout then starts with its chat closed, and the next message needs
+  // its sign.
+  const { onTabChange } = chat;
+  useEffect(() => {
+    if (!isLargeScreen) onTabChange("history");
+  }, [isLargeScreen, onTabChange]);
 
   // Banner stack shared by the mobile and desktop trees — defined once so the
   // two layouts cannot drift (the desktop tree used to be missing the puzzle
@@ -391,10 +403,13 @@ function GamePageContent() {
     // For < 8 columns, use 8 as reference so cells don't grow oversized.
     const gapPx = 12;
     const columnsAcross = Math.max(cols, 8);
-    // The minimum tappable size, while there is something to tap. A finished
-    // game's board is only looked at, so it may shrink to make room for the end
-    // strips (task B).
-    const minCellPx = actions.endgame.gameStatus === "finished" ? 12 : 20;
+    // This page can play no more moves here: the game is over, or the seat is
+    // lost.
+    const isOnlyLookedAt =
+      actions.endgame.gameStatus !== "playing" || board.isSeatLost;
+    // The minimum tappable size, while there is something to tap. A board that
+    // is only looked at may shrink to make room for the end strips (task B).
+    const minCellPx = isOnlyLookedAt ? 12 : 20;
     const widthCellPx =
       boardSlot &&
       (boardSlot.width - (columnsAcross - 1) * gapPx) / columnsAcross;
@@ -410,8 +425,14 @@ function GamePageContent() {
         : 32; // Before the first measurement
     const remPx = boardSlot?.rem ?? 16;
     const isShortScreen = viewportHeight < 600;
-    // One place for both, as on the desktop: under the board there is no room.
-    const topBarMessage = board.connectionStatusText ?? board.actionError;
+    // During a game the connection line and the reason of a refused move cover
+    // the moves: a strip of its own would move the board under the player's
+    // finger. Afterwards the moves stay free, because nothing on the board
+    // would clear the text, and the connection line gets its strip.
+    const topBarMessage = isOnlyLookedAt
+      ? null
+      : (board.connectionStatusText ?? board.actionError);
+    const connectionStrip = isOnlyLookedAt ? board.connectionStatusText : null;
 
     return (
       <>
@@ -583,6 +604,14 @@ function GamePageContent() {
             )}
           </div>
 
+          {connectionStrip && (
+            <div
+              role="status"
+              className="relative z-20 shrink-0 border-t border-border bg-card px-3 py-1.5 text-center text-xs text-muted-foreground"
+            >
+              {connectionStrip}
+            </div>
+          )}
           {/* The account offer after a guest's win (task B): a strip of its
               own above the next steps, so no button moves. */}
           {actions.endgame.winOffer && (

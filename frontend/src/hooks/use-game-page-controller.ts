@@ -3953,6 +3953,7 @@ export function useGamePageController(gameId: string) {
     actionStatusText,
     connectionStatusText,
     takesNoAction,
+    isSeatLost,
     clearStagedActions,
     commitStagedActions,
     // Annotation handlers and state (for board right-click interactions)
