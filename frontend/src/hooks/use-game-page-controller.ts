@@ -1779,10 +1779,12 @@ export function useGamePageController(gameId: string) {
     if (historyCursor !== null && historyEntryCount > previousLength) {
       setHasNewMovesWhileRewound(true);
     }
-    // A takeback: the actions that wait for the player's return from the
+    // A takeback: the page shows the live position, because the next move is
+    // played there. The actions that wait for the player's return from the
     // history belong to a position that is gone.
     if (historyEntryCount < previousLength) {
       stagedActionsSnapshotRef.current = null;
+      setHistoryCursor(null);
     }
     previousHistoryLengthRef.current = historyEntryCount;
   }, [historyEntryCount, historyCursor]);
