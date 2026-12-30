@@ -45,12 +45,7 @@ import {
   type SeatOrder,
 } from "@/lib/seat-order";
 import type { GameConfiguration } from "../../../shared/domain/game-types";
-import {
-  userQueryOptions,
-  fetchGameSession,
-  abortGameSession,
-  launchPuzzle,
-} from "@/lib/api";
+import { userQueryOptions, abortGameSession, launchPuzzle } from "@/lib/api";
 import { useLaunchWhenOpen } from "@/components/launch-when-open";
 import { findPuzzleBot } from "@/lib/puzzle-launch";
 import { useSettings } from "@/hooks/use-settings";
@@ -447,19 +442,11 @@ export function useGamePageController(gameId: string) {
     [],
   );
 
-  const applyMatchSnapshotIfCurrent = useCallback(
-    (snapshot: GameSnapshot): boolean => {
+  const applyMatchSnapshot = useCallback(
+    (snapshot: GameSnapshot) => {
       applyServerUpdate({ type: "match", snapshot });
-      return true;
     },
     [applyServerUpdate],
-  );
-
-  const handleMatchSnapshotUpdate = useCallback(
-    (snapshot: GameSnapshot) => {
-      void applyMatchSnapshotIfCurrent(snapshot);
-    },
-    [applyMatchSnapshotIfCurrent],
   );
 
   const maskToken = useCallback((value?: string | null) => {
@@ -497,7 +484,7 @@ export function useGamePageController(gameId: string) {
   } = useOnlineGameSession({
     gameId,
     localPreferences,
-    onMatchSnapshotUpdate: handleMatchSnapshotUpdate,
+    onMatchSnapshotUpdate: applyMatchSnapshot,
     debugMatch,
     enabled: shouldUseOnlineSession,
   });
@@ -586,7 +573,6 @@ export function useGamePageController(gameId: string) {
 
   const spectatorSessionRef = useRef<SpectatorSession | null>(null);
   const spectatorInitializedRef = useRef(false);
-  const isMultiplayerMatchRef = useRef(isMultiplayerMatch);
   const chatHandlerRef = useRef<{
     onMessage: (msg: {
       channel: "game" | "team" | "audience";
@@ -598,9 +584,6 @@ export function useGamePageController(gameId: string) {
     onError: (err: { code: string; message: string }) => void;
   } | null>(null);
   const mySocketIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    isMultiplayerMatchRef.current = isMultiplayerMatch;
-  }, [isMultiplayerMatch]);
   const [spectatorStatus, setSpectatorStatus] = useState<{
     isLoading: boolean;
     error: string | null;
@@ -869,26 +852,6 @@ export function useGamePageController(gameId: string) {
           gameInitializedRef.current = true;
         }
 
-        if (
-          state.moveCount === 0 &&
-          isMultiplayerMatchRef.current &&
-          seat &&
-          gameInitializedRef.current
-        ) {
-          fetchGameSession({
-            gameId,
-            token: seat.token,
-          })
-            .then((details) => {
-              applyMatchSnapshotIfCurrent(details.snapshot);
-            })
-            .catch((err) => {
-              console.error(
-                "[game-page] Failed to refresh match snapshot on new game",
-                err,
-              );
-            });
-        }
         const resolvedState = hydrateGameStateFromSerialized(state, config);
         if (resolvedState.status === "playing") {
           setRematchState((prev) => {
@@ -927,9 +890,7 @@ export function useGamePageController(gameId: string) {
         // message could restore it, and that message needs the opponent to
         // move - impossible while the turn is yours.
       },
-      onMatchStatus: (snapshot) => {
-        applyMatchSnapshotIfCurrent(snapshot);
-      },
+      onMatchStatus: applyMatchSnapshot,
       onRematchOffer: (playerId) => {
         const offerer = playerId as PlayerId;
         rematchRequestIdRef.current += 1;
@@ -998,7 +959,7 @@ export function useGamePageController(gameId: string) {
   }, [
     remoteConnection,
     addSystemMessage,
-    applyMatchSnapshotIfCurrent,
+    applyMatchSnapshot,
     applyServerUpdate,
     debugMatch,
     gameId,
@@ -1124,10 +1085,7 @@ export function useGamePageController(gameId: string) {
 
   const applySpectatorSnapshotUpdate = useCallback(
     (snapshot: GameSnapshot) => {
-      const applied = applyMatchSnapshotIfCurrent(snapshot);
-      if (!applied) {
-        return;
-      }
+      applyMatchSnapshot(snapshot);
       setPlayerTypes((prev) => {
         const matches =
           prev.length === SPECTATOR_PLAYER_TYPES.length &&
@@ -1141,7 +1099,7 @@ export function useGamePageController(gameId: string) {
         return matches ? prev : SPECTATOR_PLAYER_TYPES;
       });
     },
-    [applyMatchSnapshotIfCurrent],
+    [applyMatchSnapshot],
   );
 
   const applySpectatorStateUpdate = useCallback(

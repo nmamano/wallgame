@@ -233,27 +233,6 @@ export const createGameSession = async (args: {
   );
 };
 
-export const fetchGameSession = async (args: {
-  gameId: string;
-  token: string;
-}): Promise<GameSessionDetails> => {
-  const access = await resolveGameAccess({
-    gameId: args.gameId,
-    token: args.token,
-  });
-  if (access.kind !== "player") {
-    throw new Error("Unable to resolve player access for this token.");
-  }
-  return {
-    snapshot: access.matchStatus,
-    role: access.seat.role,
-    playerId: access.seat.playerId,
-    token: access.seat.token,
-    socketToken: access.seat.socketToken,
-    shareUrl: access.shareUrl,
-  };
-};
-
 export const resolveGameAccess = async (args: {
   gameId: string;
   token?: string;
