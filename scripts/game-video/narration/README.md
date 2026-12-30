@@ -56,7 +56,14 @@ Nil's pick of 2026-12-22 (ask 037b1f53), with other voices for variety.
   capability, a read-only root, 3 CPUs at low weight, 4 GB, the weights
   read-only and one empty folder to write to.
 - Each line is drawn from seed 7 on 3 threads, as the samples were, so the
-  same line makes the same bytes. Phonon has no speed control.
+  same line makes the same bytes in the same image version. Phonon has no
+  speed control.
+- Image 2 (torch 2.15, 2026-12-30) makes a new take of each line, so an old
+  list that is rendered again does not sound the same as its posted video.
+  Compared on 2026-12-30 with image 1, two lines each of zoey, harper and
+  marlowe: the same words, pitch within 3 Hz, length within 0.2 s, and a
+  small difference in rhythm. This was by measures and sound pictures, not
+  by ear. Not compared: juniper, delia, brooklyn and hadley.
 - Then ffmpeg sets each line to `NARRATION_LINE_LUFS`, the median of the
   33 af_heart lines made until 2026-12-22, under the same peak limit.
 - When it cannot speak (no image, a wrong hash, a time-out), the job stops
