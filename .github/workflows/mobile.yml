@@ -26,6 +26,8 @@ jobs:
       fail-fast: false
       matrix:
         phone: [small, new]
+        # Our server of today, or with the repair.
+        server: [now, repaired]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -33,6 +35,10 @@ jobs:
           bun-version: 1.4.4
       - name: Build the site
         run: |
+          if [ "${{ matrix.server }}" = now ]; then
+            grep -v "key === STATE_KEY" server/kinde.ts > kinde.now && mv kinde.now server/kinde.ts
+          fi
+          grep -c "key === STATE_KEY" server/kinde.ts | sed 's/^/PROOF lines of the repair in the server: /' || true
           bun install --ci
           (cd frontend && bun install --ci && bunx vite build > ../build.log 2>&1 || { tail -40 ../build.log; exit 1; })
       - name: Start a database and our server
@@ -90,14 +96,20 @@ jobs:
           done) > processes.log 2>/dev/null &
           # The whole log has the typed code, so only our own lines are shown.
           xcodebuild test-without-building -project probe/ios/Probe.xcodeproj -scheme SignUp -derivedDataPath build \
-            -only-testing:SignUp/SignUpTest/test5LeaveSafari \
-            -only-testing:SignUp/SignUpTest/test2WonGameToCode \
+            -only-testing:SignUp/SignUpTest/test6aKill -only-testing:SignUp/SignUpTest/test6bOther \
+            -only-testing:SignUp/SignUpTest/test6cKill -only-testing:SignUp/SignUpTest/test6dOther \
+            $([ "${{ matrix.server }}" = now ] && echo -only-testing:SignUp/SignUpTest/test5LeaveSafari) \
             -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || true
           grep -E "PROOF|Test Case .*(passed|failed)|: error:" test.log | sed -E 's/[0-9]{6}/<number>/g' | cut -c1-600
           # Which step stopped the return to our server: the browser's cookie, or only the secret that is not here?
           grep -E "sign-in not finished|comes with" helper.log | sed 's/^/PROOF /' || echo "PROOF the server says nothing about the return"
           curl -s localhost:5180/result | sed 's/^/PROOF /'
           echo; head -80 processes.log
+          # Did Safari end by itself?
+          for f in ~/Library/Logs/DiagnosticReports/*Safari*.ips ~/Library/Logs/DiagnosticReports/*WebKit*.ips; do
+            [ -e "$f" ] || continue
+            tail -n +2 "$f" | jq -c '{at: .captureTime, app: .procName, exception, termination, why: .asi}' | cut -c1-700 | sed 's/^/PROOF crash /'
+          done
       - name: Take the screenshots out of the test result
         if: always()
         run: |
@@ -112,5 +124,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-${{ matrix.phone }}
+          name: ios-${{ matrix.phone }}-${{ matrix.server }}
           path: screenshots

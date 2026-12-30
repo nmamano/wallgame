@@ -159,30 +159,86 @@ final class SignUpTest: XCTestCase {
       if close.exists && close.isHittable { close.tap() }
       Thread.sleep(forTimeInterval: 1)
     }
-    // "other": the player opens another app. "kill": iOS ends Safari meanwhile, as it does when memory is short.
-    for (name, https, how, seconds) in [
-      ("Sstay30", "&https=1", "stay", 30.0), ("Sother5", "&https=1", "other", 5.0), ("Sother30", "&https=1", "other", 30.0),
-      ("Shome30", "&https=1", "home", 30.0), ("Sother120", "&https=1", "other", 120.0), ("other30", "", "other", 30.0),
-      ("Skill5", "&https=1", "kill", 5.0), ("Skill30", "&https=1", "kill", 30.0), ("Sother30b", "&https=1", "other", 30.0),
+    // "other": the player opens another app. "kill": Safari's process is ended meanwhile.
+    let https = "https://a.127.0.0.1.nip.io:5443"
+    let http = "http://localhost:5180"
+    for (name, address, how, seconds) in [
+      ("Sstay5", https, "stay", 5.0), ("Sother5", https, "other", 5.0), ("Sother30", https, "other", 30.0), ("Sother120", https, "other", 120.0),
+      ("Skill5", https, "kill", 5.0), ("Hkill5", http, "kill", 5.0), ("Skill30", https, "kill", 30.0), ("Sstay5b", https, "stay", 5.0),
     ] {
-      open("http://localhost:5180/leave?run=\(name)\(https)")
+      open("\(address)/leave?run=\(name)\(address == https ? "&https=1" : "")")
       let link = web(safari, "GO BACK")
       let there = link.waitForExistence(timeout: 30)
-      if how != "stay" { XCUIDevice.shared.press(.home) }
-      if how == "other" || how == "kill" { XCUIDevice.shared.system.open(URL(string: "App-prefs:")!) }
-      Thread.sleep(forTimeInterval: 3)
-      if how == "kill" { safari.terminate() }
-      Thread.sleep(forTimeInterval: seconds)
-      // 1 not running, 2 suspended in the background, 3 running in the background, 4 in front
-      let state = safari.state.rawValue
-      let left = clock()
-      if how != "stay" { safari.activate() }
-      Thread.sleep(forTimeInterval: 2)
-      let same = link.waitForExistence(timeout: 15)
+      let state = away(how, seconds)
+      let same = link.waitForExistence(timeout: 20)
       if same { link.tap() }
       let back = safari.webViews.staticTexts["RETURNED"].waitForExistence(timeout: 20)
-      say("leave, \(name): form there \(there), state while away \(state), back at \(left), form again \(same), returned \(back)")
+      say("leave, \(name): form there \(there), \(state), form again \(same), returned \(back)")
     }
+  }
+
+  /// The player leaves Safari and comes back. Says what Safari was meanwhile, and starts it again if it ended by itself on the way back.
+  private func away(_ how: String, _ seconds: Double) -> String {
+    if how == "stay" { Thread.sleep(forTimeInterval: seconds); return "in Safari" }
+    XCUIDevice.shared.press(.home)
+    XCUIDevice.shared.system.open(URL(string: "App-prefs:")!)
+    Thread.sleep(forTimeInterval: 3)
+    if how == "kill" { safari.terminate() }
+    Thread.sleep(forTimeInterval: seconds)
+    // 1 not running, 2 suspended in the background, 3 running in the background, 4 in front
+    let state = safari.state.rawValue
+    let left = clock()
+    safari.activate()
+    Thread.sleep(forTimeInterval: 4)
+    var again = ""
+    if safari.state != .runningForeground { again = ", SAFARI ENDED BY ITSELF, state \(safari.state.rawValue)"; safari.activate(); Thread.sleep(forTimeInterval: 4) }
+    return "\(how) \(Int(seconds)) s, state \(state), back at \(left)\(again)"
+  }
+
+  // MARK: the real sign-up form and our real server; the player leaves Safari to read the code
+
+  func test6aKill() { signUp("kill", 30) }
+  func test6bOther() { signUp("other", 30) }
+  func test6cKill() { signUp("kill", 5) }
+  func test6dOther() { signUp("other", 120) }
+
+  private func signUp(_ how: String, _ seconds: Double) {
+    let what = "sign-up, \(how) \(Int(seconds)) s"
+    // Kinde must not know the last test's person.
+    open("https://wallgame-crocodile.us.kinde.com/logout?redirect=http%3A%2F%2Flocalhost%3A5173")
+    Thread.sleep(forTimeInterval: 8)
+    let before = helper("/asked").count
+    open("http://localhost:5173/api/register?return=/about")
+    let create = web(safari, "Create your account")
+    guard create.waitForExistence(timeout: 40) else { say("\(what): NO FORM"); texts(what, safari); return }
+    Thread.sleep(forTimeInterval: 2)
+    let name = "wgt" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16)
+    let fields = safari.webViews.textFields
+    for (index, text) in ["Test", "Phone", "\(name)@maildrop.cc"].enumerated() {
+      press(fields.element(boundBy: index), "\(what), field \(index + 1)")
+      fields.element(boundBy: index).typeText(text)
+    }
+    if create.isHittable { create.tap() } else { safari.typeText("\n") }
+    let sent = web(safari, "enter the code")
+    guard sent.waitForExistence(timeout: 30) else { say("\(what): NO CODE PAGE"); texts(what, safari); return }
+    let state = away(how, seconds)
+    let same = sent.waitForExistence(timeout: 20)
+    let digits = helper("/mail?name=\(name)")
+    let code = safari.webViews.textFields.firstMatch
+    guard same, digits.count == 6 else { say("\(what): \(state), code page again \(same), email came \(digits.count == 6)"); texts(what, safari); return }
+    if !safari.keyboards.firstMatch.exists { code.tap() }
+    Thread.sleep(forTimeInterval: 1.5)
+    code.typeText(digits)
+    Thread.sleep(forTimeInterval: 1)
+    let next = web(safari, "Continue")
+    if next.exists && next.isHittable { next.tap() } else { safari.typeText("\n") }
+    var after = ""
+    for _ in 1...20 {
+      Thread.sleep(forTimeInterval: 1)
+      after = String(helper("/asked").dropFirst(before))
+      if after.contains("/api/callback 302") { break }
+    }
+    say("\(what): \(state), code page again \(same), our server heard: \(after)")
   }
 
   private func clock() -> String {
