@@ -141,8 +141,11 @@ const gql = async (query: string) =>
       body: JSON.stringify({ query }),
     })
   ).json()) as any;
+let mailLog = "";
 const mailCode = async (name: string) => {
+  const start = Date.now();
   for (let i = 0; i < 50; i++) {
+    mailLog = `asked ${i + 1} times in ${Math.round((Date.now() - start) / 1000)} s`;
     const m = (await gql(`{ inbox(mailbox: "${name}") { id subject } }`)).data
       ?.inbox?.[0];
     if (m) {
@@ -154,6 +157,7 @@ const mailCode = async (name: string) => {
       const text = `${m.subject} ${String(f?.html || f?.data).replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " ")}`;
       const code = /(?<![\w#=])\d{6}(?!\w)/.exec(text)?.[0];
       if (code) return code;
+      mailLog += ", a mail without a code";
     }
     await Bun.sleep(2000);
   }
@@ -170,6 +174,8 @@ Bun.serve({
       if (u.pathname === "/resign")
         return (friend.send({ type: "resign" }), "ok");
       if (u.pathname === "/mail") return mailCode(u.searchParams.get("name")!);
+      if (u.pathname === "/plain") return "plain page";
+      if (u.pathname === "/mail-log") return mailLog;
       if (u.pathname === "/asked") return asked.join(" | ");
       if (u.pathname === "/quit")
         return (setTimeout(() => (server.kill(), process.exit(0)), 100), "bye");

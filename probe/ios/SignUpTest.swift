@@ -11,6 +11,13 @@ final class SignUpTest: XCTestCase {
   // MARK: the live form. Only its address is opened: no visit in our statistics, no account.
 
   func test1LiveForm() {
+    // Safari's first start shows its own tip over the page, and that takes the first tap. So it must be gone before we judge the form.
+    open("http://localhost:5174/plain")
+    for n in 1...20 {
+      let close = safari.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR identifier ==[c] 'close'")).firstMatch
+      if close.exists && close.isHittable { shot("live-0-safari-tip"); close.tap(); say("Safari's own tip closed after \(n) s"); break }
+      Thread.sleep(forTimeInterval: 1)
+    }
     open("https://wallgame.io/api/register")
     let google = web(safari, "Continue with Google")
     say("live: the form is there: \(google.waitForExistence(timeout: 40))")
@@ -20,8 +27,8 @@ final class SignUpTest: XCTestCase {
     let button = web(safari, "Create your account")
     frames("live, before the tap", field, button)
     let before = button.frame.width
-    field.tap()
-    Thread.sleep(forTimeInterval: 2)
+    press(field, "live, email field")
+    Thread.sleep(forTimeInterval: 1)
     shot("live-2-keyboard")
     frames("live, keyboard open", field, button)
     say("live: the page zooms at the tap: \(abs(button.frame.width - before) > 2)")
@@ -32,6 +39,7 @@ final class SignUpTest: XCTestCase {
     // Google, up to its first page. Nothing is typed there.
     if !google.isHittable { safari.webViews.firstMatch.swipeDown() }
     Thread.sleep(forTimeInterval: 1)
+    say("live: Google's button can be tapped with the keyboard open: \(google.isHittable)")
     google.tap()
     Thread.sleep(forTimeInterval: 8)
     shot("live-4-google")
@@ -76,8 +84,7 @@ final class SignUpTest: XCTestCase {
     let fields = safari.webViews.textFields
     for (index, text) in ["Test", "Phone", "\(name)@maildrop.cc"].enumerated() {
       let field = fields.element(boundBy: index)
-      field.tap()
-      Thread.sleep(forTimeInterval: 1)
+      press(field, "test form, field \(index + 1)")
       field.typeText(text)
     }
     frames("test form, keyboard open", fields.element(boundBy: 2), create)
@@ -101,7 +108,8 @@ final class SignUpTest: XCTestCase {
     shot("code-3-back-in-safari")
     say("code: after 30 s in another app the page is the same: \(sent.exists && code.exists)")
     let digits = helper("/mail?name=\(name)")
-    say("code: the email came: \(digits.count == 6)")
+    say("code: the email came: \(digits.count == 6); \(helper("/mail-log"))")
+    if digits.count != 6 { return }
     code.tap()
     Thread.sleep(forTimeInterval: 1.5)
     shot("code-4-keyboard")
@@ -128,6 +136,9 @@ final class SignUpTest: XCTestCase {
     let base = "Mozilla/5.0 (iPhone; CPU iPhone OS \(version) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
     for (label, name) in [
       ("instagram", base + " Instagram 390.0.0.28.85 (iPhone16,1; iOS \(version); en_US; en; scale=3.00; 1179x2556; 0)"),
+      // Two of the six people used Chrome, and the Google app may count as Safari in our statistics.
+      ("chrome", base.replacingOccurrences(of: " Mobile/", with: " CriOS/143.0.7499.108 Mobile/") + " Safari/604.1"),
+      ("google-app", base.replacingOccurrences(of: " Mobile/", with: " GSA/398.0.841834211 Mobile/") + " Safari/604.1"),
       ("own-name", ""),
     ] {
       inApp.launchEnvironment = ["PAGE": "https://wallgame.io/api/register", "NAME": name]
@@ -145,6 +156,16 @@ final class SignUpTest: XCTestCase {
   }
 
   // MARK: helpers
+
+  /// A tap must bring the keyboard. Says how many taps it took, with a picture of a tap that did nothing.
+  private func press(_ field: XCUIElement, _ name: String) {
+    for n in 1...4 {
+      field.tap()
+      if safari.keyboards.firstMatch.waitForExistence(timeout: 4) { return say("\(name): keyboard after tap \(n)") }
+      shot("tap-without-keyboard-\(n)")
+    }
+    say("\(name): NO keyboard after 4 taps")
+  }
 
   private func say(_ line: String) { print("PROOF \(line)") }
 
