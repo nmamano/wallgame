@@ -26,16 +26,51 @@ import { type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 
 // Client for authorization code flow
-export const kindeClient = createKindeServerClient(
-  GrantType.AUTHORIZATION_CODE,
-  {
-    authDomain: process.env.KINDE_DOMAIN!,
-    clientId: process.env.KINDE_CLIENT_ID!,
-    clientSecret: process.env.KINDE_CLIENT_SECRET,
-    redirectURL: process.env.KINDE_REDIRECT_URI!,
-    logoutRedirectURL: process.env.KINDE_LOGOUT_REDIRECT_URI,
-  },
-);
+const sdk = createKindeServerClient(GrantType.AUTHORIZATION_CODE, {
+  authDomain: process.env.KINDE_DOMAIN!,
+  clientId: process.env.KINDE_CLIENT_ID!,
+  clientSecret: process.env.KINDE_CLIENT_SECRET,
+  redirectURL: process.env.KINDE_REDIRECT_URI!,
+  logoutRedirectURL: process.env.KINDE_LOGOUT_REDIRECT_URI,
+});
+
+/** As for a deletion (kinde-deletion.ts). */
+const TIME_LIMIT_MS = 10_000;
+
+/**
+ * The SDK's calls to Kinde have no time limit. A player would wait until our
+ * own server drops the request (index.ts), and the proxy would then send it
+ * again, with a sign-in code that is good for one use.
+ *
+ * The call itself goes on, and its late answer counts for nothing.
+ */
+const inTime =
+  <Args extends unknown[], Answer>(ask: (...args: Args) => Promise<Answer>) =>
+  async (...args: Args): Promise<Answer> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("no answer from Kinde in time")),
+        TIME_LIMIT_MS,
+      );
+    });
+    try {
+      return await Promise.race([ask(...args), limit]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+/** What we use of the SDK. The first three only build an address. */
+export const kindeClient = {
+  login: sdk.login,
+  register: sdk.register,
+  logout: sdk.logout,
+  handleRedirectToApp: inTime(sdk.handleRedirectToApp),
+  isAuthenticated: inTime(sdk.isAuthenticated),
+  getUserProfile: inTime(sdk.getUserProfile),
+  getClaimValue: inTime(sdk.getClaimValue),
+};
 
 /** The Kinde library's name for what ties the callback to this browser. */
 const STATE_KEY = "ac-state-key";

@@ -16,6 +16,7 @@ import {
   beforeAll,
   beforeEach,
   afterAll,
+  jest,
   spyOn,
 } from "bun:test";
 import { Hono } from "hono";
@@ -31,7 +32,7 @@ import {
 let createApp: typeof import("../server/app").createApp;
 
 /** What the stand-in answers when the server exchanges a sign-in's code. */
-let tokenAnswer: () => Response;
+let tokenAnswer: () => Response | Promise<Response>;
 const refuseTheCode = () =>
   Response.json({ error: "invalid_grant" }, { status: 400 });
 /** Its key address is always dead: 503. */
@@ -285,6 +286,35 @@ describe("a sign-in that does not finish", () => {
     expect(logged).toEqual([
       "[auth] sign-in not finished reason=invalid_grant",
     ]);
+  });
+
+  it("goes there too when Kinde never answers, after 10 seconds", async () => {
+    const asked = Promise.withResolvers<void>();
+    tokenAnswer = () => {
+      asked.resolve();
+      return new Promise<Response>(() => undefined);
+    };
+    jest.useFakeTimers();
+    try {
+      const answer = callback(
+        `?code=abc&state=${STATE}`,
+        `ac-state-key=${STATE}`,
+      );
+      await asked.promise;
+      jest.advanceTimersByTime(9_999);
+      expect(await Promise.race([answer, Promise.resolve("waiting")])).toBe(
+        "waiting",
+      );
+      jest.advanceTimersByTime(1);
+      const { response, logged } = await answer;
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe("/profile");
+      expect(logged).toEqual([
+        '[auth] sign-in not finished reason="no answer from Kinde in time"',
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("goes there too when Kinde's keys do not load, and logs no part of the token", async () => {
