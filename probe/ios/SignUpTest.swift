@@ -159,23 +159,36 @@ final class SignUpTest: XCTestCase {
       if close.exists && close.isHittable { close.tap() }
       Thread.sleep(forTimeInterval: 1)
     }
+    // "other": the player opens another app. "kill": iOS ends Safari meanwhile, as it does when memory is short.
     for (name, https, how, seconds) in [
-      ("stay30", "", "stay", 30.0), ("home30", "", "home", 30.0), ("other30", "", "other", 30.0),
-      ("Sstay30", "&https=1", "stay", 30.0), ("Shome30", "&https=1", "home", 30.0), ("Sother30", "&https=1", "other", 30.0), ("Sother120", "&https=1", "other", 120.0),
+      ("Sstay30", "&https=1", "stay", 30.0), ("Sother5", "&https=1", "other", 5.0), ("Sother30", "&https=1", "other", 30.0),
+      ("Shome30", "&https=1", "home", 30.0), ("Sother120", "&https=1", "other", 120.0), ("other30", "", "other", 30.0),
+      ("Skill5", "&https=1", "kill", 5.0), ("Skill30", "&https=1", "kill", 30.0), ("Sother30b", "&https=1", "other", 30.0),
     ] {
       open("http://localhost:5180/leave?run=\(name)\(https)")
       let link = web(safari, "GO BACK")
       let there = link.waitForExistence(timeout: 30)
       if how != "stay" { XCUIDevice.shared.press(.home) }
-      if how == "other" { XCUIDevice.shared.system.open(URL(string: "App-prefs:")!) }
+      if how == "other" || how == "kill" { XCUIDevice.shared.system.open(URL(string: "App-prefs:")!) }
+      Thread.sleep(forTimeInterval: 3)
+      if how == "kill" { safari.terminate() }
       Thread.sleep(forTimeInterval: seconds)
+      // 1 not running, 2 suspended in the background, 3 running in the background, 4 in front
+      let state = safari.state.rawValue
+      let left = clock()
       if how != "stay" { safari.activate() }
       Thread.sleep(forTimeInterval: 2)
-      let same = link.exists
-      link.tap()
+      let same = link.waitForExistence(timeout: 15)
+      if same { link.tap() }
       let back = safari.webViews.staticTexts["RETURNED"].waitForExistence(timeout: 20)
-      say("leave, \(name): form there \(there), still there \(same), returned \(back)")
+      say("leave, \(name): form there \(there), state while away \(state), back at \(left), form again \(same), returned \(back)")
     }
+  }
+
+  private func clock() -> String {
+    let f = DateFormatter()
+    f.dateFormat = "HH:mm:ss"
+    return f.string(from: Date())
   }
 
   // MARK: the browser inside another app

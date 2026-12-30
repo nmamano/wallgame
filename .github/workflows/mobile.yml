@@ -83,6 +83,11 @@ jobs:
           # No lesson about the keyboard over the first page.
           xcrun simctl spawn "$phone" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcrun simctl spawn "$phone" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true
+          # Do Safari and its network process live on while the player is away? Only changes are noted.
+          (last=""; while sleep 1; do
+            now=$(ps -axo pid=,comm= | grep -E "MobileSafari$|WebKit.Networking$" | awk '{n=split($0,a,"/"); printf "%s:%s ", a[n], $1}')
+            [ "$now" = "$last" ] || echo "PROOF processes $(date +%H:%M:%S) $now"; last=$now
+          done) > processes.log 2>/dev/null &
           # The whole log has the typed code, so only our own lines are shown.
           xcodebuild test-without-building -project probe/ios/Probe.xcodeproj -scheme SignUp -derivedDataPath build \
             -only-testing:SignUp/SignUpTest/test5LeaveSafari \
@@ -90,8 +95,9 @@ jobs:
             -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || true
           grep -E "PROOF|Test Case .*(passed|failed)|: error:" test.log | sed -E 's/[0-9]{6}/<number>/g' | cut -c1-600
           # Which step stopped the return to our server: the browser's cookie, or only the secret that is not here?
-          grep "sign-in not finished" helper.log | sed 's/^/PROOF /' || echo "PROOF the server says nothing about the return"
+          grep -E "sign-in not finished|comes with" helper.log | sed 's/^/PROOF /' || echo "PROOF the server says nothing about the return"
           curl -s localhost:5180/result | sed 's/^/PROOF /'
+          echo; head -80 processes.log
       - name: Take the screenshots out of the test result
         if: always()
         run: |
