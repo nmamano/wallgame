@@ -1,0 +1,39 @@
+# PROBE, not for main (e30394e6). InApp = a web view as in Instagram; SignUp = the test that drives Safari and InApp.
+name: Probe
+options:
+  deploymentTarget:
+    iOS: "17.4"
+targets:
+  InApp:
+    type: application
+    platform: iOS
+    sources: [InApp.swift]
+    info:
+      path: InApp-Info.plist
+      properties:
+        UILaunchScreen: {}
+        CFBundleDisplayName: InApp
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.wallgame.probe.inapp
+      SWIFT_VERSION: "5.0"
+  SignUp:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [SignUpTest.swift]
+    dependencies:
+      - target: InApp
+    info:
+      path: SignUp-Info.plist
+      properties:
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.wallgame.probe.signup
+      SWIFT_VERSION: "5.0"
+schemes:
+  SignUp:
+    build:
+      targets:
+        InApp: [test]
+        SignUp: [test]
+    test:
+      targets: [SignUp]
