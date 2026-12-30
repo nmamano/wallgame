@@ -31,23 +31,16 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
-      - name: Build the site
-        run: |
-          bun install --ci
-          (cd frontend && bun install --ci && bunx vite build > ../build.log 2>&1 || { tail -40 ../build.log; exit 1; })
-      - name: Start a database and our server
+      - name: Start the cookie page, over http and over https
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-          brew install --quiet postgresql@17 > brew.log 2>&1 || { tail -30 brew.log; exit 1; }
-          bin="$(brew --prefix postgresql@17)/bin"
-          "$bin/initdb" -D "$RUNNER_TEMP/db" -U postgres -A trust > /dev/null
-          "$bin/pg_ctl" -D "$RUNNER_TEMP/db" -o "-p 55432 -k /tmp" -l "$RUNNER_TEMP/db.log" -w start > /dev/null
-          export DATABASE_URL=postgres://postgres@127.0.0.1:55432/postgres
-          bun scripts/migrate.ts > migrate.log 2>&1 || { tail -20 migrate.log; exit 1; }
-          nohup bun probe/helper.ts > helper.log 2>&1 &
-          for _ in $(seq 1 120); do grep -q ready helper.log && break; sleep 0.5; done
-          grep ready helper.log || { cat helper.log; exit 1; }
-          curl -s localhost:5174/new | grep -o "probe/" | head -1
+          brew install --quiet caddy > brew.log 2>&1 || { tail -30 brew.log; exit 1; }
+          nohup bun probe/cookies.ts > cookies.log 2>&1 &
+          XDG_DATA_HOME="$RUNNER_TEMP/caddy" nohup caddy run --config probe/Caddyfile --adapter caddyfile > caddy.log 2>&1 &
+          root="$RUNNER_TEMP/caddy/caddy/pki/authorities/local/root.crt"
+          for _ in $(seq 1 60); do [ -s "$root" ] && grep -q ready cookies.log && break; sleep 0.5; done
+          sleep 2
+          curl -sS --cacert "$root" -o /dev/null -w "https %{http_code}\n" "https://a.127.0.0.1.nip.io:5443/result"
       - name: Build the test
         run: |
           curl -sSfL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
@@ -69,16 +62,16 @@ jobs:
           fi
           xcrun simctl list devices | grep "$phone"
           xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl keychain "$phone" add-root-cert "$RUNNER_TEMP/caddy/caddy/pki/authorities/local/root.crt"
           # No lesson about the keyboard over the first page.
           xcrun simctl spawn "$phone" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcrun simctl spawn "$phone" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true
           # The whole log has the typed code, so only our own lines are shown.
           xcodebuild test-without-building -project probe/ios/Probe.xcodeproj -scheme SignUp -derivedDataPath build \
-            -only-testing:SignUp/SignUpTest/test2WonGameToCode \
+            -only-testing:SignUp/SignUpTest/test4Cookies \
             -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || true
           grep -E "PROOF|Test Case .*(passed|failed)|: error:" test.log | sed -E 's/[0-9]{6}/<number>/g' | cut -c1-600
-          # Which step stopped the return to our server: the browser's cookie, or only the secret that is not here?
-          grep "sign-in not finished" helper.log | sed 's/^/PROOF /' || echo "PROOF the server says nothing about the return"
+          curl -s localhost:5180/result | sed 's/^/PROOF /'
       - name: Take the screenshots out of the test result
         if: always()
         run: |

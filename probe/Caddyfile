@@ -1,0 +1,9 @@
+{
+	auto_https disable_redirects
+	skip_install_trust
+	admin off
+}
+https://a.127.0.0.1.nip.io:5443, https://b.127.0.0.1.sslip.io:5443 {
+	tls internal
+	reverse_proxy localhost:5180
+}

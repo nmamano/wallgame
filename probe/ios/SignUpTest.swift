@@ -130,6 +130,18 @@ final class SignUpTest: XCTestCase {
     if asked.contains("/api/callback") { shot("code-5-back-on-our-site") } else { texts("stopped at the code", safari) }
   }
 
+  // MARK: which cookies come back from another site (probe/cookies.ts; the chain runs by itself)
+
+  func test4Cookies() {
+    for run in ["first", "second"] {
+      open("http://localhost:5180/start?run=\(run)&n=0")
+      let end = safari.webViews.staticTexts["END"].waitForExistence(timeout: 60)
+      shot("cookies-\(run)")
+      say("cookies, \(run): the chain came to its end: \(end)")
+      if !end { texts("cookies", safari) }
+    }
+  }
+
   // MARK: the browser inside another app
 
   func test3InApp() {
