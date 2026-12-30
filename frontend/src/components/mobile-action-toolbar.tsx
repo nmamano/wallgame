@@ -94,18 +94,15 @@ export interface MobileToolbarEndgameProps {
 interface MobileActionToolbarProps {
   live: MobileToolbarLiveProps;
   endgame: MobileToolbarEndgameProps;
-  /** Why the player's last press or move was refused. */
-  actionError: string | null;
 }
 
 /**
- * Compact floating toolbar for mobile game page.
- * Replaces the full ActionsPanel with a slim 40px bar.
+ * The actions on the phone's game page: the left part of the bottom bar, in
+ * place of the full ActionsPanel.
  */
 export function MobileActionToolbar({
   live,
   endgame,
-  actionError,
 }: MobileActionToolbarProps) {
   const {
     drawDecisionPrompt,
@@ -162,7 +159,7 @@ export function MobileActionToolbar({
   const manualActionsBlocked = manualActionsDisabled || isReadOnlyView;
 
   const barClass =
-    "flex items-center justify-center w-full px-2 bg-card/90 backdrop-blur border-t border-border";
+    "flex min-h-10 min-w-0 flex-1 items-center justify-center px-1";
 
   // ── Endgame toolbar ──
   if (gameStatus === "finished") {
@@ -191,11 +188,11 @@ export function MobileActionToolbar({
         : undefined;
 
     return (
-      <div className={`${barClass} gap-2 py-1`} style={{ minHeight: "40px" }}>
+      <div className={`${barClass} gap-2 py-1`}>
         {/* The result text takes the room the buttons leave, centred there,
             and wraps to a second line before it reaches them. */}
         <div className="flex-1 min-w-0 flex items-center justify-center">
-          <Trophy className="w-4 h-4 text-yellow-500 shrink-0 mr-1.5" />
+          <Trophy className="w-4 h-4 text-yellow-500 shrink-0 mr-1.5 max-[340px]:hidden" />
           <span className="text-xs font-medium leading-tight text-center line-clamp-2">
             {resultHeadline}
             {resultDetail ? ` - ${resultDetail}` : ""}
@@ -271,7 +268,9 @@ export function MobileActionToolbar({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 px-1.5 text-[10px]"
+            // The tap area reaches over the edges of the small button.
+            className="relative h-7 px-1.5 text-[10px] before:absolute before:-inset-x-1 before:-inset-y-2"
+            aria-label="Exit"
             onClick={handleExitAfterMatch}
           >
             <LogOut className="w-3 h-3" />
@@ -284,7 +283,7 @@ export function MobileActionToolbar({
   // ── Resign confirmation ──
   if (resignFlowPlayerId) {
     return (
-      <div className={`${barClass} gap-2 py-1`} style={{ minHeight: "40px" }}>
+      <div className={`${barClass} gap-2 py-1`}>
         <span className="text-xs text-muted-foreground">Resign?</span>
         <div className="flex-1" />
         <Button
@@ -310,7 +309,7 @@ export function MobileActionToolbar({
   // ── Incoming draw/takeback decision ──
   if (drawDecisionPrompt) {
     return (
-      <div className={`${barClass} gap-2 py-1`} style={{ minHeight: "40px" }}>
+      <div className={`${barClass} gap-2 py-1`}>
         <Handshake className="w-4 h-4 text-primary shrink-0" />
         <span className="text-xs truncate">Draw offer</span>
         <div className="flex-1" />
@@ -335,7 +334,7 @@ export function MobileActionToolbar({
 
   if (takebackDecisionPrompt) {
     return (
-      <div className={`${barClass} gap-2 py-1`} style={{ minHeight: "40px" }}>
+      <div className={`${barClass} gap-2 py-1`}>
         <RotateCcw className="w-4 h-4 shrink-0" />
         <span className="text-xs truncate">Takeback request</span>
         <div className="flex-1" />
@@ -361,7 +360,7 @@ export function MobileActionToolbar({
   // ── Incoming passive notice ──
   if (incomingPassiveNotice && !isReadOnlyView) {
     return (
-      <div className={`${barClass} gap-2 py-1`} style={{ minHeight: "40px" }}>
+      <div className={`${barClass} gap-2 py-1`}>
         <span className="text-xs truncate">
           {incomingPassiveNotice.message}
         </span>
@@ -370,6 +369,7 @@ export function MobileActionToolbar({
           size="sm"
           variant="ghost"
           className="h-7 px-1.5 text-[10px]"
+          aria-label="Close"
           onClick={handleDismissIncomingNotice}
         >
           <X className="w-3 h-3" />
@@ -381,7 +381,7 @@ export function MobileActionToolbar({
   // ── Pending outgoing offers ──
   if (pendingDrawForLocal && pendingDrawOffer) {
     return (
-      <div className={`${barClass} gap-2 py-1`} style={{ minHeight: "40px" }}>
+      <div className={`${barClass} gap-2 py-1`}>
         <Handshake className="w-4 h-4 shrink-0" />
         <span className="text-xs truncate">Draw offered...</span>
         <div className="flex-1" />
@@ -402,7 +402,7 @@ export function MobileActionToolbar({
 
   if (takebackPendingForLocal && pendingTakebackRequest) {
     return (
-      <div className={`${barClass} gap-2 py-1`} style={{ minHeight: "40px" }}>
+      <div className={`${barClass} gap-2 py-1`}>
         <RotateCcw className="w-4 h-4 shrink-0" />
         <span className="text-xs truncate">Takeback requested...</span>
         <div className="flex-1" />
@@ -423,42 +423,36 @@ export function MobileActionToolbar({
 
   // ── Default: action buttons ──
   return (
-    <div className={`${barClass} gap-3 py-1`} style={{ minHeight: "40px" }}>
-      {/* In this row, and not in a strip of its own: the board must not move
-          under the finger of a player who just tried an illegal move. So three
-          lines, the longest reason at 320px, must fit without a higher row. */}
-      {actionError && (
-        <span className="flex-1 min-w-0 -my-1 text-[11px] leading-[13px] text-red-500">
-          {actionError}
-        </span>
-      )}
-      <div className={`flex shrink-0 ${actionError ? "gap-1" : "gap-3"}`}>
+    <div className={barClass}>
+      <div className="flex min-w-0 -my-0.5">
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-11 w-11 shrink"
           onClick={handleStartResign}
           disabled={actionsDisabled}
           title="Resign"
+          aria-label="Resign"
         >
           <Flag className="w-4 h-4" />
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-11 w-11 shrink"
           onClick={handleOfferDraw}
           disabled={
             actionsDisabled || manualActionsBlocked || Boolean(pendingDrawOffer)
           }
           title="Offer Draw"
+          aria-label="Offer Draw"
         >
           <Handshake className="w-4 h-4" />
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-11 w-11 shrink"
           onClick={handleRequestTakeback}
           disabled={
             actionsDisabled ||
@@ -467,16 +461,18 @@ export function MobileActionToolbar({
             !hasTakebackHistory
           }
           title="Request Takeback"
+          aria-label="Request Takeback"
         >
           <RotateCcw className="w-4 h-4" />
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-11 w-11 shrink"
           onClick={handleGiveTime}
           disabled={actionsDisabled || manualActionsBlocked || isUnlimited}
           title="Give Time"
+          aria-label="Give Time"
         >
           <Timer className="w-4 h-4" />
         </Button>

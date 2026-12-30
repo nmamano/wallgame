@@ -15,7 +15,7 @@ interface MobileMoveBarProps {
 }
 
 /**
- * Compact horizontal move bar for mobile game page.
+ * The moves, in the top bar of the phone's game page.
  * Moves scroll horizontally in a carousel; nav buttons on the edges.
  * The active move auto-scrolls into view.
  */
@@ -26,20 +26,23 @@ export function MobileMoveBar({
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
 
-  // Auto-scroll to keep the active move visible.
-  // If no move is active (e.g. jumped to initial position before first move),
-  // scroll the container to the start.
+  // Determine which ply is active (cursor, or latest if live)
+  const activePly = historyNav.cursor ?? historyNav.latestPlyIndex;
+
+  // Keep the active move in view, also when a new move arrives. If no move is
+  // active (e.g. jumped to initial position before first move), scroll the
+  // container to the start. Without an animation: each new move would start it
+  // again, and the active move would come into view late.
   useEffect(() => {
-    if (activeRef.current && scrollRef.current) {
-      activeRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-        inline: "center",
-      });
-    } else if (scrollRef.current) {
-      scrollRef.current.scrollTo({ left: 0, behavior: "smooth" });
-    }
-  }, [historyNav.cursor]);
+    const strip = scrollRef.current;
+    if (!strip) return;
+    const move = activeRef.current;
+    strip.scrollTo({
+      left: move
+        ? move.offsetLeft - (strip.clientWidth - move.offsetWidth) / 2
+        : 0,
+    });
+  }, [activePly]);
 
   // Flatten rows into a list of individual moves for the horizontal strip
   const moves: { notation: string; plyIndex: number }[] = [];
@@ -56,19 +59,14 @@ export function MobileMoveBar({
       });
   }
 
-  // Determine which ply is active (cursor, or latest if live)
-  const activePly = historyNav.cursor ?? historyNav.latestPlyIndex;
-
   return (
-    <div
-      className="flex items-center w-full px-1 shrink-0 gap-0.5"
-      style={{ height: "32px" }}
-    >
+    <div className="flex h-8 w-full items-center">
       {/* Jump to start */}
       <Button
         variant="ghost"
         size="icon"
         className="h-7 w-7 shrink-0"
+        aria-label="Jump to beginning"
         onClick={historyNav.jumpStart}
         disabled={!historyNav.canStepBack}
       >
@@ -80,6 +78,7 @@ export function MobileMoveBar({
         variant="ghost"
         size="icon"
         className="h-7 w-7 shrink-0"
+        aria-label="Step back"
         onClick={historyNav.stepBack}
         disabled={!historyNav.canStepBack}
       >
@@ -89,7 +88,7 @@ export function MobileMoveBar({
       {/* Scrollable move list */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-x-auto overflow-y-hidden flex items-center gap-0.5 min-w-0 scrollbar-none"
+        className="relative flex-1 overflow-x-auto overflow-y-hidden flex items-center gap-0.5 min-w-0 scrollbar-none"
       >
         {moves.length === 0 ? (
           <span className="text-[10px] text-muted-foreground px-1 whitespace-nowrap">
@@ -121,6 +120,7 @@ export function MobileMoveBar({
         variant="ghost"
         size="icon"
         className="h-7 w-7 shrink-0"
+        aria-label="Step forward"
         onClick={historyNav.stepForward}
         disabled={!historyNav.canStepForward}
       >
@@ -132,6 +132,7 @@ export function MobileMoveBar({
         variant="ghost"
         size="icon"
         className="h-7 w-7 shrink-0"
+        aria-label="Go live"
         onClick={historyNav.jumpEnd}
         disabled={!historyNav.canStepForward}
       >

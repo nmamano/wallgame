@@ -21,16 +21,22 @@ const TEXT =
 export function WinOfferBlock({
   offer,
   buttonClassName,
+  short = false,
 }: {
   offer: WinOffer;
   /** The button size of the surrounding bar. */
   buttonClassName: string;
+  /** On a short screen the board needs the room of the small text. */
+  short?: boolean;
 }) {
   const copy = COPY[offer.trigger];
   return (
     <div className="flex w-full min-w-0 flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="truncate text-sm font-bold lg:text-base">
+        {/* The whole title must fit beside the button at 320 px. */}
+        <h3
+          className={`truncate font-bold lg:text-base ${short ? "text-[13px] tracking-tight" : "text-sm"}`}
+        >
           {copy.title}
         </h3>
         <Button
@@ -52,7 +58,9 @@ export function WinOfferBlock({
           )}
         </Button>
       </div>
-      <p className="text-xs leading-tight text-muted-foreground">{TEXT}</p>
+      {!short && (
+        <p className="text-xs leading-tight text-muted-foreground">{TEXT}</p>
+      )}
     </div>
   );
 }

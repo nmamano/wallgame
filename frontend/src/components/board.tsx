@@ -144,6 +144,8 @@ export interface BoardProps {
   gapSizeRem?: number;
   /** Override default max cell size (default: 3rem) */
   maxCellSizeRem?: number;
+  /** The margin around a pawn in its cell (rem). Without it, 4 px. */
+  pawnMarginRem?: number;
   /** Edge-to-edge mode: strips internal padding and border-radius */
   flush?: boolean;
 }
@@ -355,6 +357,7 @@ export function Board({
   onArrowDragFinalize,
   gapSizeRem: gapSizeRemProp,
   maxCellSizeRem: maxCellSizeRemProp,
+  pawnMarginRem,
   flush = false,
 }: BoardProps) {
   // Generate IDs for pawns internally
@@ -383,6 +386,10 @@ export function Board({
   const paddingX = flush ? 0 : 2; // rem (p-4 = 1rem on each side, 0 in flush mode)
 
   const gapValue = `${gapSize}rem`;
+  const pawnMarginStyle =
+    pawnMarginRem === undefined
+      ? undefined
+      : { padding: `${pawnMarginRem}rem` };
   const boardTheme = useBoardTheme();
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [gridMetrics, setGridMetrics] = useState({
@@ -1865,7 +1872,10 @@ export function Board({
                       </div>
                     )}
                     {!winners && cellPawns.length > 0 && (
-                      <div className="w-full h-full flex items-center justify-center p-1">
+                      <div
+                        className="w-full h-full flex items-center justify-center p-1"
+                        style={pawnMarginStyle}
+                      >
                         {cellPawns.length === 1 ? (
                           renderPawnWrapper(cellPawns[0], "alone")
                         ) : (
