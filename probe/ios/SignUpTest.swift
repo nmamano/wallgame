@@ -201,6 +201,10 @@ final class SignUpTest: XCTestCase {
   func test6bOther() { signUp("other", 30) }
   func test6cKill() { signUp("kill", 5) }
   func test6dOther() { signUp("other", 120) }
+  func test7aKill() { signUp("kill", 20) }
+  func test7bKill() { signUp("kill", 21) }
+  func test7cKill() { signUp("kill", 22) }
+  func test7dKill() { signUp("kill", 23) }
 
   private func signUp(_ how: String, _ seconds: Double) {
     let what = "sign-up, \(how) \(Int(seconds)) s"
@@ -221,8 +225,10 @@ final class SignUpTest: XCTestCase {
     if create.isHittable { create.tap() } else { safari.typeText("\n") }
     let sent = web(safari, "enter the code")
     guard sent.waitForExistence(timeout: 30) else { say("\(what): NO CODE PAGE"); texts(what, safari); return }
+    Thread.sleep(forTimeInterval: 10)
     let state = away(how, seconds)
-    let same = sent.waitForExistence(timeout: 20)
+    let same = sent.waitForExistence(timeout: 30)
+    shot("\(how)-\(Int(seconds))-back-in-safari")
     let digits = helper("/mail?name=\(name)")
     let code = safari.webViews.textFields.firstMatch
     guard same, digits.count == 6 else { say("\(what): \(state), code page again \(same), email came \(digits.count == 6)"); texts(what, safari); return }
