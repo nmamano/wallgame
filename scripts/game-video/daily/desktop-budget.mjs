@@ -2,10 +2,12 @@
  * The 4090's render budget, read in the background (Wall Game Director,
  * 2026-10-29, with the Warden's budget of the same day in
  * ~/nil/infra/DESKTOP-COMPUTE.md). The budget is the TOTAL of Chromium
- * workers of all render jobs that run on the desktop at one time: up to 20
- * when Nil's screen is locked, up to 12 when it is not. The limits are not
- * enforced on the desktop (cgroup v1), so the worker count that the app
- * gives each job is the real limit.
+ * workers of all render jobs that run on the desktop at one time, and of
+ * their memory labels. Both limits are the Warden's: desktop-status prints
+ * them, with the reason, and this file holds no copy (2026-12-30: a copy
+ * kept 12 threads when the Warden gave 20 with the screen unlocked). The
+ * limits are not enforced on the desktop (cgroup v1), so the worker count
+ * that the app gives each job is the real limit.
  *
  * desktop-status takes about 10 s, so the app reads it in the background
  * and a job start uses the last reading, at most MAX_AGE_MS old. A job
@@ -18,23 +20,25 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 
 export const BUDGET = {
-  lockedThreads: 20,
-  unlockedThreads: 12,
   /** The renderer takes 1 to 16 workers (render-game-video.mjs). */
   perJob: 16,
   /** Fewer workers than this is not worth a start: wait for more. */
   minPerJob: 4,
+  /** The most workers of a job with the small memory label (memoryGb). */
+  smallJob: 6,
   minWslFreeGb: 6,
   minVramFreeMib: 4096,
 };
 export const MAX_AGE_MS = 60_000;
 /**
- * desktop-run's memory label for a job of `workers` (a label only, as the
- * desktop does not enforce it): two jobs of 6 stay inside the 12 GB that
- * all render jobs may use together. 2 jobs of 8 workers used about 4.7 GB
- * (Warden, 2026-10-29).
+ * desktop-run's memory label in GB for a job of `workers` (a label only, as
+ * the desktop does not enforce it): two jobs of 6 stay inside the 12 GB
+ * that all render jobs may use together. 2 jobs of 8 workers used about
+ * 4.7 GB (Warden, 2026-10-29).
  */
-export const memoryFor = (workers) => (workers <= 6 ? "6G" : "8G");
+const memoryGb = (workers) => (workers <= BUDGET.smallJob ? 6 : 8);
+/** The label as desktop-run takes it. */
+export const memoryFor = (workers) => `${memoryGb(workers)}G`;
 export const READ_EVERY_MS = 20_000;
 /**
  * The minutes of the UTC day that the 4090 keeps free for the Wall Game
@@ -81,13 +85,19 @@ export const parseStatus = (text) => {
   const jobs = [...text.matchAll(/^ {2}job-(\S+)\.service running$/gm)].map(
     (m) => m[1],
   );
-  // Threads that a reservation keeps free and its jobs do not hold yet
+  const max = /^max (\d+) threads(?:\. (.*?)\.?$)?/.exec(budget);
+  // The memory labels of all running jobs, the app's too. No line: not
+  // known, and desktop-run has the last word at the start.
+  const held = /^\d+ of \d+ threads, (\d+) of (\d+) GB memory$/.exec(
+    value("held") ?? "",
+  );
+  // What a reservation keeps free and its jobs do not hold yet
   // (Warden, 2026-12-28). One that is for our jobs too does not block them.
   // No line: not known, and desktop-run has the last word at the start.
-  const reserved = /^(\d+) threads, \d+ GB(?: \((.*)\))?$/.exec(
+  const reserved = /^(\d+) threads, (\d+) GB(?: \((.*)\))?$/.exec(
     value("reserved") ?? "",
   );
-  const reservedFor = reserved?.[2] ?? null;
+  const reservedFor = reserved?.[3] ?? null;
   const ours = reservedFor?.split("; ").some((r) =>
     // As desktop-run matches a name: a shorter prefix is ours too.
     r
@@ -96,13 +106,17 @@ export const parseStatus = (text) => {
       .some((x) => x !== "" && NAME_PREFIX.startsWith(x)),
   );
   return {
-    locked: value("win_locked") === "True",
     wait: budget.startsWith("WAIT") ? budget : null,
-    unknown: budget === "" || budget.startsWith("UNKNOWN"),
-    maxThreads: Number(/^max (\d+) threads/.exec(budget)?.[1] ?? 0),
+    /** The thread limit, or null when the budget line gives none. */
+    maxThreads: max ? Number(max[1]) : null,
+    /** Why the limit is what it is, in desktop-status's words. */
+    limitReason: max?.[2] ?? null,
+    heldGb: held ? Number(held[1]) : null,
+    totalGb: held ? Number(held[2]) : null,
     wslFreeGb: free ? Number(free[1]) : null,
     vramFreeMib: gpu ? Number(gpu[3]) - Number(gpu[2]) : null,
     reserved: reserved && !ours ? Number(reserved[1]) : 0,
+    reservedGb: reserved && !ours ? Number(reserved[2]) : 0,
     reservedFor,
     jobs,
   };
@@ -110,16 +124,16 @@ export const parseStatus = (text) => {
 
 /**
  * What the head of the queue may do now: {workers} or {wait}.
- * `reading` is {at, status, others, error}: `others` is the threads of the
- * running jobs that are not the app's. `ownThreads` is what the app's
- * running jobs use, and `behind` how many jobs wait after this one.
+ * `reading` is {at, status, others, othersGb, error}: `others` is the
+ * threads of the running jobs that are not the app's, and `othersGb` their
+ * memory (null: not known). `own` is the workers of each running job of the
+ * app, and `behind` how many jobs wait after this one.
  * `backupWindow` null is for a test that runs at any time of day. `want`
  * is a fixed worker count (a lint asks for 1).
  */
 export const planJob = ({
   reading,
-  ownThreads,
-  ownJobs,
+  own,
   behind,
   now,
   backupWindow = BACKUP_WINDOW,
@@ -144,8 +158,12 @@ export const planJob = ({
     };
   }
   const s = reading.status;
-  if (s.unknown) return { wait: "the 4090's status is not known (Windows)" };
   if (s.wait) return { wait: `desktop-status says ${s.wait}` };
+  if (s.maxThreads === null) {
+    return {
+      wait: "the 4090's status is not known (desktop-status gives no thread limit)",
+    };
+  }
   if (s.wslFreeGb === null || s.wslFreeGb < BUDGET.minWslFreeGb) {
     return {
       wait: `the WSL has ${s.wslFreeGb ?? "?"} GB available, under ${BUDGET.minWslFreeGb} GB`,
@@ -156,29 +174,42 @@ export const planJob = ({
       wait: `the GPU has ${s.vramFreeMib ?? "?"} MiB free, under ${BUDGET.minVramFreeMib} MiB (the bots come first)`,
     };
   }
-  const total = Math.min(
-    s.locked ? BUDGET.lockedThreads : BUDGET.unlockedThreads,
-    s.maxThreads,
-  );
-  const used = ownThreads + reading.others + s.reserved;
+  const total = s.maxThreads;
+  const used = own.reduce((a, b) => a + b, 0) + reading.others + s.reserved;
+  const because = s.limitReason ? `. ${s.limitReason}` : "";
   const inUse = {
-    wait: `the 4090's budget is in use: ${used} of ${total} workers (${s.locked ? "screen locked" : "Nil may use the PC"})${s.reserved > 0 ? `, ${s.reserved} of them reserved: ${s.reservedFor}` : ""}`,
+    wait: `the 4090's budget is in use: ${used} of ${total} workers${s.reserved > 0 ? `, ${s.reserved} of them reserved: ${s.reservedFor}` : ""}${because}`,
   };
   const free = total - used;
+  // desktop-run refuses a job whose label does not fit in the memory total,
+  // also when the threads are free.
+  const usedGb =
+    s.totalGb === null || reading.othersGb === null
+      ? null
+      : own.reduce((sum, w) => sum + memoryGb(w), 0) +
+        reading.othersGb +
+        s.reservedGb;
+  const fits = (workers) =>
+    usedGb === null || usedGb + memoryGb(workers) <= s.totalGb;
+  const memoryInUse = (workers) => ({
+    wait: `the 4090's memory is in use: ${usedGb} of ${s.totalGb} GB, and the job asks for ${memoryGb(workers)} GB`,
+  });
   // A job that asks for a number (a lint: 1, it has no shoot) takes it
   // whenever that much is free.
   if (want !== undefined) {
-    return free >= want ? { workers: want } : inUse;
+    if (free < want) return inUse;
+    return fits(want) ? { workers: want } : memoryInUse(want);
   }
   // Alone, a job takes all it can; with company (running or waiting),
   // half, so that two run side by side.
   const share =
-    ownJobs === 0 && behind === 0 && reading.others === 0
-      ? Math.min(BUDGET.perJob, total)
+    own.length === 0 && behind === 0 && reading.others === 0
+      ? total
       : Math.floor(total / 2);
-  const workers = Math.min(share, free, BUDGET.perJob);
-  if (workers < BUDGET.minPerJob) return inUse;
-  return { workers };
+  const most = Math.min(share, free, BUDGET.perJob);
+  if (most < BUDGET.minPerJob) return inUse;
+  const workers = fits(most) ? most : Math.min(most, BUDGET.smallJob);
+  return fits(workers) ? { workers } : memoryInUse(workers);
 };
 
 /** Run a command; resolve {code, stdout, stderr}. */
@@ -204,21 +235,21 @@ const runCommand = (cmd, args, timeoutMs) =>
  * Reads desktop-status (`statusCommand`, [command, ...args]) every
  * READ_EVERY_MS while `wanted()` is true, and the threads of every other
  * running job from its desktop-run meta file (`threadsOf`, one ssh call).
- * The app's own are the units of the jobs it runs now (`ownNames`, their
- * desktopName); a hand run of render-4090.mjs or another app counts as
+ * The app's own are the units of the jobs it runs now (`own`: their
+ * desktopName and workers); a hand run of render-4090.mjs or another app counts as
  * another user's job. Calls `onReading` after each reading.
  */
 export const createBudgetReader = ({
   statusCommand,
   threadsOf,
-  ownNames,
+  own,
   wanted,
   onReading,
   everyMs = READ_EVERY_MS,
 }) => {
   /**
    * @type {{ at: number, status?: ReturnType<typeof parseStatus>,
-   *   others?: number, error?: string } | null}
+   *   others?: number, othersGb?: number | null, error?: string } | null}
    */
   let reading = null;
   let busy = null;
@@ -236,10 +267,17 @@ export const createBudgetReader = ({
       };
     }
     const status = parseStatus(out.stdout);
-    const own = ownNames();
+    const isUnit = (id, name) => id.endsWith(`-${name}`);
+    const ownNow = own();
     const foreign = status.jobs.filter(
-      (id) => !own.some((name) => id.endsWith(`-${name}`)),
+      (id) => !ownNow.some(({ name }) => isUnit(id, name)),
     );
+    // An own job that desktop-status did not see yet is not in its sum.
+    const ownGb = ownNow
+      .filter(({ name }) => status.jobs.some((id) => isUnit(id, name)))
+      .reduce((sum, { workers }) => sum + memoryGb(workers), 0);
+    const othersGb =
+      status.heldGb === null ? null : Math.max(0, status.heldGb - ownGb);
     let others = 0;
     if (foreign.length > 0) {
       const threads = await threadsOf(foreign);
@@ -248,7 +286,7 @@ export const createBudgetReader = ({
       }
       others = threads;
     }
-    return { at, status, others };
+    return { at, status, others, othersGb };
   };
   const tick = async () => {
     timer = null;

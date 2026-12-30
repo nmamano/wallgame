@@ -29,16 +29,21 @@ const plan = (
   text: string,
   {
     others = 0,
-    ownThreads = 0,
-    ownJobs = 0,
+    othersGb = null,
+    own = [],
     behind = 0,
     age = 0,
-  }: Partial<Record<string, number>> = {},
+  }: {
+    others?: number;
+    othersGb?: number | null;
+    own?: number[];
+    behind?: number;
+    age?: number;
+  } = {},
 ) =>
   planJob({
-    reading: { at: now - age, status: status(text), others },
-    ownThreads,
-    ownJobs,
+    reading: { at: now - age, status: status(text), others, othersGb },
+    own,
     behind,
     now,
   });
@@ -46,13 +51,15 @@ const plan = (
 describe("the 4090's budget (desktop-budget.mjs)", () => {
   test("desktop-status as facts", () => {
     expect(status(FREE)).toEqual({
-      locked: false,
       wait: null,
-      unknown: false,
       maxThreads: 12,
+      limitReason: "Nil may use the PC (screen unlocked)",
+      heldGb: null,
+      totalGb: null,
       wslFreeGb: 20,
       vramFreeMib: 24564 - 3270,
       reserved: 0,
+      reservedGb: 0,
       reservedFor: null,
       jobs: ["20261029T023345Z-cap1", "20261029T024001Z-wg-video-0123456789ab"],
     });
@@ -65,39 +72,86 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     );
     expect(
       status("budget=UNKNOWN (Windows did not answer). Do not start a job.")
-        .unknown,
-    ).toBe(true);
+        .maxThreads,
+    ).toBeNull();
   });
 
-  test("alone, a job takes the whole budget: 12 workers unlocked, 16 locked", () => {
+  test("alone, a job takes the whole budget: 12 workers of 12, 16 of 20", () => {
     expect(plan(FREE)).toEqual({ workers: 12 });
-    const locked = FREE.replace("win_locked=False", "win_locked=True").replace(
-      "max 12 threads",
-      "max 20 threads",
+    const locked = FREE.replace(
+      /^budget=.*$/m,
+      "budget=max 20 threads. Nil is away (screen locked).",
     );
     expect(plan(locked)).toEqual({ workers: 16 });
     // With company, half, so that two run side by side.
     expect(plan(locked, { behind: 1 })).toEqual({ workers: 10 });
-    expect(plan(locked, { ownThreads: 10, ownJobs: 1 })).toEqual({
+    expect(plan(locked, { own: [10] })).toEqual({
       workers: 10,
     });
-    expect(plan(locked, { ownThreads: 20, ownJobs: 2 })).toEqual({
-      wait: "the 4090's budget is in use: 20 of 20 workers (screen locked)",
+    expect(plan(locked, { own: [10, 10] })).toEqual({
+      wait: "the 4090's budget is in use: 20 of 20 workers. Nil is away (screen locked)",
     });
+  });
+
+  test("the limit is the one that desktop-status prints, not the screen's", () => {
+    // 2026-12-30, Nil's trip: the screen stays unlocked, the Warden gives 20.
+    const trip = FREE.replace(
+      /^budget=.*$/m,
+      "budget=max 20 threads. Nil is on a trip until 01-10.",
+    );
+    expect(plan(trip)).toEqual({ workers: 16 });
+    expect(plan(trip, { others: 9 })).toEqual({ workers: 10 });
+    expect(plan(trip, { others: 17 })).toEqual({
+      wait: "the 4090's budget is in use: 17 of 20 workers. Nil is on a trip until 01-10",
+    });
+    expect(plan(FREE.replace(/^budget=.*$/m, "budget=soon"))).toEqual({
+      wait: "the 4090's status is not known (desktop-status gives no thread limit)",
+    });
+  });
+
+  test("a job takes the workers whose memory fits, as desktop-run counts it", () => {
+    const at = (held: string, reserved = "0 threads, 0 GB") =>
+      `${FREE.replace("max 12 threads", "max 20 threads")}held=${held} GB memory\nreserved=${reserved}\n`;
+    // 2026-12-30: 9 of 16 GB held. 10 workers (8 GB) do not fit, 6 (6 GB) do.
+    const busy = at("9 of 20 threads, 9 of 16");
+    expect(plan(busy, { others: 9, othersGb: 9 })).toEqual({ workers: 6 });
+    expect(plan(busy, { others: 9, othersGb: 8 })).toEqual({ workers: 10 });
+    expect(plan(busy, { others: 9, othersGb: 11 })).toEqual({
+      wait: "the 4090's memory is in use: 11 of 16 GB, and the job asks for 6 GB",
+    });
+    // The app's own jobs count from their workers, a reservation too.
+    expect(plan(busy, { own: [6], others: 5, othersGb: 5 }).wait).toContain(
+      "11 of 16 GB",
+    );
+    expect(
+      plan(at("5 of 20 threads, 5 of 16", "2 threads, 6 GB (lab until 1Z)"), {
+        others: 5,
+        othersGb: 5,
+      }).wait,
+    ).toContain("11 of 16 GB");
+    expect(
+      planJob({
+        reading: { at: now, status: status(busy), others: 9, othersGb: 11 },
+        own: [],
+        behind: 0,
+        now,
+        want: 1,
+      }).wait,
+    ).toContain("asks for 6 GB");
   });
 
   test("two at a time unlocked, and the other users' jobs count", () => {
     expect(plan(FREE, { behind: 2 })).toEqual({ workers: 6 });
-    expect(plan(FREE, { ownThreads: 6, ownJobs: 1, behind: 1 })).toEqual({
+    expect(plan(FREE, { own: [6], behind: 1 })).toEqual({
       workers: 6,
     });
-    expect(plan(FREE, { ownThreads: 12, ownJobs: 2 })).toEqual({
-      wait: "the 4090's budget is in use: 12 of 12 workers (Nil may use the PC)",
+    expect(plan(FREE, { own: [6, 6] })).toEqual({
+      wait: "the 4090's budget is in use: 12 of 12 workers. Nil may use the PC (screen unlocked)",
     });
     // The renderer's 8-worker proof leaves 4.
     expect(plan(FREE, { others: 8 })).toEqual({ workers: 4 });
     expect(plan(FREE, { others: 10 })).toEqual({
-      wait: "the 4090's budget is in use: 10 of 12 workers (Nil may use the PC)",
+      wait: "the 4090's budget is in use: 10 of 12 workers. Nil may use the PC (screen unlocked)",
     });
   });
 
@@ -107,8 +161,8 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     const lab = line("reserved=6 threads, 4 GB (lab-games until 09:20Z)");
     // 2026-12-28 09:03Z: a preview asked for all 12 and stood in the line.
     expect(plan(lab)).toEqual({ workers: 6 });
-    expect(plan(lab, { ownThreads: 6, ownJobs: 1 })).toEqual({
-      wait: "the 4090's budget is in use: 12 of 12 workers (Nil may use the PC), 6 of them reserved: lab-games until 09:20Z",
+    expect(plan(lab, { own: [6] })).toEqual({
+      wait: "the 4090's budget is in use: 12 of 12 workers, 6 of them reserved: lab-games until 09:20Z. Nil may use the PC (screen unlocked)",
     });
     expect(plan(line("reserved=0 threads, 0 GB"))).toEqual({ workers: 12 });
     expect(
@@ -143,14 +197,13 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     expect(plan(FREE, { age: MAX_AGE_MS + 1000 })).toEqual({
       wait: "the 4090's last status is 61 s old",
     });
-    expect(
-      planJob({ reading: null, ownThreads: 0, ownJobs: 0, behind: 0, now }),
-    ).toEqual({ wait: "the 4090's status is not known (not read yet)" });
+    expect(planJob({ reading: null, own: [], behind: 0, now })).toEqual({
+      wait: "the 4090's status is not known (not read yet)",
+    });
     expect(
       planJob({
         reading: { at: now, error: "desktop-status gave no budget (exit 255)" },
-        ownThreads: 0,
-        ownJobs: 0,
+        own: [],
         behind: 0,
         now,
       }),
@@ -161,12 +214,16 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
 
   test("the 4090 is kept free for the backup mirror, 10:15-10:50 UTC", () => {
     const at = (hhmm: string) => Date.parse(`2026-10-29T${hhmm}:00Z`);
-    const reading = (t: number) => ({ at: t, status: status(FREE), others: 0 });
+    const reading = (t: number) => ({
+      at: t,
+      status: status(FREE),
+      others: 0,
+      othersGb: null,
+    });
     const planAt = (hhmm: string) =>
       planJob({
         reading: reading(at(hhmm)),
-        ownThreads: 0,
-        ownJobs: 0,
+        own: [],
         behind: 0,
         now: at(hhmm),
       });
@@ -184,7 +241,7 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     const text = FREE.replace(
       "  job-20261029T024001Z-wg-video-0123456789ab.service running",
       `  job-20261029T024001Z-${ours}.service running\n  job-20261029T024002Z-${desktopName("by hand")}.service running`,
-    );
+    ).concat("held=11 of 12 threads, 15 of 16 GB memory\n");
     const asked: string[][] = [];
     const everyMs = 300;
     const readings: number[] = [];
@@ -199,7 +256,11 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
         asked.push(ids);
         return Promise.resolve(ids.length * 8);
       },
-      ownNames: () => [ours],
+      own: () => [
+        { name: ours, workers: 6 },
+        // Started after desktop-status looked: not in its sum.
+        { name: desktopName("not seen yet"), workers: 6 },
+      ],
       wanted: () => true,
       everyMs,
       // As the app's pump does: it wakes the reader after each reading.
@@ -221,6 +282,8 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
       `20261029T024002Z-${desktopName("by hand")}`,
     ]);
     expect(reader.latest()?.others).toBe(16);
+    // 15 GB held, 6 of them by the app's own job.
+    expect(reader.latest()?.othersGb).toBe(9);
     reader.stop();
     const stoppedAt = readings.length;
     await Bun.sleep(700);
@@ -228,19 +291,18 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
   });
 
   test("a lint takes its one worker whenever one is free", () => {
-    const lint = (ownThreads: number) =>
+    const lint = (...own: number[]) =>
       planJob({
-        reading: { at: now, status: status(FREE), others: 0 },
-        ownThreads,
-        ownJobs: ownThreads ? 2 : 0,
+        reading: { at: now, status: status(FREE), others: 0, othersGb: null },
+        own,
         behind: 3,
         now,
         want: 1,
       });
-    expect(lint(0)).toEqual({ workers: 1 });
-    expect(lint(11)).toEqual({ workers: 1 });
-    expect(lint(12)).toEqual({
-      wait: "the 4090's budget is in use: 12 of 12 workers (Nil may use the PC)",
+    expect(lint()).toEqual({ workers: 1 });
+    expect(lint(6, 5)).toEqual({ workers: 1 });
+    expect(lint(6, 6)).toEqual({
+      wait: "the 4090's budget is in use: 12 of 12 workers. Nil may use the PC (screen unlocked)",
     });
   });
 

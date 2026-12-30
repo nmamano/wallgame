@@ -1238,7 +1238,11 @@ export const createDaily = ({
   const budget = createBudgetReader({
     statusCommand: desktopStatus,
     threadsOf,
-    ownNames: () => running.map((job) => desktopName(job.jobId)),
+    own: () =>
+      running.map((job) => ({
+        name: desktopName(job.jobId),
+        workers: job.workers,
+      })),
     wanted: () => {
       if (queue.length > 0 || running.length > 0) lastWork = Date.now();
       return Date.now() - lastWork < WARM_MS;
@@ -1268,8 +1272,7 @@ export const createDaily = ({
         ? { wait: liveClash(head) }
         : planJob({
             reading: budget.latest(),
-            ownThreads: running.reduce((sum, r) => sum + r.workers, 0),
-            ownJobs: running.length,
+            own: running.map((r) => r.workers),
             behind: queue.length - 1,
             now: Date.now(),
             backupWindow,
