@@ -11,48 +11,48 @@ final class SignUpTest: XCTestCase {
   // MARK: the live form. Only its address is opened: no visit in our statistics, no account.
 
   func test1LiveForm() {
-    // Safari's first start shows its own tip over the page, and that takes the first tap. So it must be gone before we judge the form.
-    open("http://localhost:5174/plain")
-    for n in 1...20 {
-      let close = safari.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR identifier ==[c] 'close'")).firstMatch
-      if close.exists && close.isHittable { shot("live-0-safari-tip"); close.tap(); say("Safari's own tip closed after \(n) s"); break }
-      Thread.sleep(forTimeInterval: 1)
-    }
     open("https://wallgame.io/api/register")
     let google = web(safari, "Continue with Google")
     say("live: the form is there: \(google.waitForExistence(timeout: 40))")
-    Thread.sleep(forTimeInterval: 2)
-    shot("live-1-form")
+    // Safari's first start shows its own tips over the page, and they take the taps. All must be gone before we judge the form.
+    for n in 1...25 {
+      let close = safari.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR identifier ==[c] 'close'")).firstMatch
+      if close.exists && close.isHittable {
+        shot("live-0-safari-tip-\(n)")
+        close.tap()
+        say("a tip of Safari closed after \(n) s")
+      }
+      Thread.sleep(forTimeInterval: 1)
+    }
     let field = safari.webViews.textFields.firstMatch
     let button = web(safari, "Create your account")
-    frames("live, before the tap", field, button)
-    let before = button.frame.width
-    press(field, "live, email field")
-    Thread.sleep(forTimeInterval: 1)
-    shot("live-2-keyboard")
+    // Three loads of the form: does the first tap bring the keyboard each time?
+    for round in 1...3 {
+      if round > 1 {
+        open("https://wallgame.io/api/register")
+        Thread.sleep(forTimeInterval: 3)
+        say("live, load \(round): the form is there: \(google.waitForExistence(timeout: 40))")
+        Thread.sleep(forTimeInterval: 2)
+      }
+      shot("live-\(round)-1-form")
+      press(field, "live, load \(round), email field")
+      shot("live-\(round)-2-keyboard")
+    }
     frames("live, keyboard open", field, button)
-    say("live: the page zooms at the tap: \(abs(button.frame.width - before) > 2)")
     field.typeText("somebody@example.com")
-    Thread.sleep(forTimeInterval: 1)
-    shot("live-3-typed")
     say("live: the field has the address: \(field.value as? String == "somebody@example.com")")
     // Google, up to its first page. Nothing is typed there.
-    if !google.isHittable { safari.webViews.firstMatch.swipeDown() }
-    Thread.sleep(forTimeInterval: 1)
-    say("live: Google's button can be tapped with the keyboard open: \(google.isHittable)")
-    google.tap()
-    Thread.sleep(forTimeInterval: 8)
-    shot("live-4-google")
-    texts("live, Google", safari)
-    back()
-    Thread.sleep(forTimeInterval: 4)
-    shot("live-5-back-from-google")
-    say("live: after back from Google the form is there: \(google.exists && google.isHittable)")
-    // The second try: does the button still work after that?
-    google.tap()
-    Thread.sleep(forTimeInterval: 6)
-    shot("live-6-google-again")
-    texts("live, Google again", safari)
+    for round in 1...2 {
+      if safari.keyboards.firstMatch.exists { closeKeyboard() }
+      google.tap()
+      googlePage("live, Google \(round)", safari)
+      shot("live-4-google-\(round)")
+      closeKeyboard()
+      back()
+      say("live: after back from Google \(round) the form is there: \(google.waitForExistence(timeout: 15) && google.isHittable)")
+      Thread.sleep(forTimeInterval: 2)
+      shot("live-5-back-from-google-\(round)")
+    }
   }
 
   // MARK: a won game, our button, back, and the email code (our server on this computer, Kinde's test area)
@@ -86,6 +86,7 @@ final class SignUpTest: XCTestCase {
       let field = fields.element(boundBy: index)
       press(field, "test form, field \(index + 1)")
       field.typeText(text)
+      say("test form, field \(index + 1) has what was typed: \(field.value as? String == text)")
     }
     frames("test form, keyboard open", fields.element(boundBy: 2), create)
     // The return key of the keyboard is the other way to send a form.
@@ -148,14 +149,33 @@ final class SignUpTest: XCTestCase {
       Thread.sleep(forTimeInterval: 1)
       shot("inapp-\(label)-1-form")
       google.tap()
-      Thread.sleep(forTimeInterval: 8)
+      googlePage("\(label), Google", inApp)
       shot("inapp-\(label)-2-google")
-      texts("\(label), Google", inApp)
       inApp.terminate()
     }
   }
 
   // MARK: helpers
+
+  private func googlePage(_ when: String, _ app: XCUIApplication) {
+    let start = Date()
+    let there = web(app, "to continue to").waitForExistence(timeout: 40)
+    say("\(when): its page is there: \(there), after \(Int(Date().timeIntervalSince(start))) s")
+    if !there { texts(when, app) }
+    Thread.sleep(forTimeInterval: 2)
+  }
+
+  /// With the keyboard open Safari hides its own buttons. The player taps the check mark first.
+  private func closeKeyboard() {
+    for name in ["Done", "done", "Selected"] where safari.buttons[name].firstMatch.exists && safari.buttons[name].firstMatch.isHittable {
+      safari.buttons[name].firstMatch.tap()
+      break
+    }
+    Thread.sleep(forTimeInterval: 1)
+    if safari.keyboards.firstMatch.exists {
+      say("the keyboard stays; Safari's buttons: \(safari.buttons.allElementsBoundByIndex.prefix(30).map { "\($0.label)/\($0.identifier)" }.joined(separator: ", "))")
+    }
+  }
 
   /// A tap must bring the keyboard. Says how many taps it took, with a picture of a tap that did nothing.
   private func press(_ field: XCUIElement, _ name: String) {

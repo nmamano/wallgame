@@ -74,6 +74,7 @@ jobs:
           xcrun simctl spawn "$phone" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true
           # The whole log has the typed code, so only our own lines are shown.
           xcodebuild test-without-building -project probe/ios/Probe.xcodeproj -scheme SignUp -derivedDataPath build \
+            -only-testing:SignUp/SignUpTest/test1LiveForm -only-testing:SignUp/SignUpTest/test3InApp \
             -destination "id=$phone" -resultBundlePath test.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || true
           grep -E "PROOF|Test Case .*(passed|failed)|: error:" test.log | sed -E 's/[0-9]{6}/<number>/g' | cut -c1-600
       - name: Take the screenshots out of the test result
