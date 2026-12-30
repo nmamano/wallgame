@@ -36,11 +36,14 @@ import {
   isMovablePawnType,
   requirePawnCell,
 } from "../../../shared/domain/pawns";
+import { type PlayerColor, resolvePlayerColor } from "@/lib/player-colors";
 import {
-  type PlayerColor,
-  resolvePlayerColor,
-  resolvePlayerColorPair,
-} from "@/lib/player-colors";
+  FIRST_SEAT_ORDER,
+  nextSeatOrder,
+  resolveSeatColors,
+  seatOfPerson,
+  type SeatOrder,
+} from "@/lib/seat-order";
 import type { GameConfiguration } from "../../../shared/domain/game-types";
 import {
   userQueryOptions,
@@ -223,7 +226,7 @@ const DEFAULT_PLAYER_COLORS: Record<PlayerId, PlayerColor> = {
 interface StoredLocalGameConfig {
   config?: Partial<GameConfiguration>;
   players?: PlayerType[];
-  nextSeatOrder?: [number, number];
+  nextSeatOrder?: SeatOrder;
   matchScore?: number[];
   matchDraws?: number;
 }
@@ -672,11 +675,15 @@ export function useGamePageController(gameId: string) {
     setMatchParticipants(playerTypes);
   }, [isMultiplayerMatch, playerTypes]);
 
-  const primaryLocalPlayerId = useMemo<PlayerId | null>(() => {
-    const idx = playerTypes.findIndex((type) => type === "you");
-    if (idx === -1) return null;
-    return (idx + 1) as PlayerId;
-  }, [playerTypes]);
+  const [seatOrder, setSeatOrder] = useState<SeatOrder>(FIRST_SEAT_ORDER);
+  // With two people on this device, both seats are "you"; the first person is You.
+  const primaryLocalPlayerId = useMemo<PlayerId | null>(
+    () =>
+      [0, 1]
+        .map((person) => seatOfPerson(seatOrder, person))
+        .find((playerId) => playerTypes[playerId - 1] === "you") ?? null,
+    [playerTypes, seatOrder],
+  );
 
   /** See buildSeatViewsFromSnapshot: a video's puzzle keeps the record's look. */
   const looksAsRecorded = viewModel.match?.puzzle?.kind === "game";
@@ -697,10 +704,12 @@ export function useGamePageController(gameId: string) {
   }, [viewModel.match, isMultiplayerMatch, isReadOnlySession, looksAsRecorded]);
 
   const playerColorsForBoard = useMemo(() => {
-    const colors: Record<PlayerId, PlayerColor> = {
-      1: DEFAULT_PLAYER_COLORS[1],
-      2: DEFAULT_PLAYER_COLORS[2],
-    };
+    const colors = { ...DEFAULT_PLAYER_COLORS };
+    if (seatOfPerson(seatOrder, 0) === 2) {
+      // The defaults belong to the people too, not to their seats.
+      colors[1] = DEFAULT_PLAYER_COLORS[2];
+      colors[2] = DEFAULT_PLAYER_COLORS[1];
+    }
     if (primaryLocalPlayerId && !looksAsRecorded) {
       colors[primaryLocalPlayerId] = localPreferences.pawnColor;
     }
@@ -712,11 +721,12 @@ export function useGamePageController(gameId: string) {
       colors[playerId] = value;
     });
 
-    return resolvePlayerColorPair(colors[1], colors[2]);
+    return resolveSeatColors(colors, seatOrder);
   }, [
     friendColorOverrides,
     localPreferences.pawnColor,
     primaryLocalPlayerId,
+    seatOrder,
     looksAsRecorded,
   ]);
 
@@ -744,18 +754,14 @@ export function useGamePageController(gameId: string) {
     (
       incomingConfig: GameConfiguration,
       incomingPlayers: PlayerType[],
-      options?: { forceYouFirst?: boolean },
+      nextOrder: SeatOrder = FIRST_SEAT_ORDER,
     ) => {
       const nextGameId = currentGameIdRef.current + 1;
       currentGameIdRef.current = nextGameId;
       setGameInstanceId(nextGameId);
       const sanitizedPlayers = sanitizePlayerList(incomingPlayers, {
-        forceYouFirst: options?.forceYouFirst ?? true,
+        forceYouFirst: false,
       });
-      const nextPrimaryLocalPlayerId = (() => {
-        const idx = sanitizedPlayers.findIndex((type) => type === "you");
-        return ((idx === -1 ? 0 : idx) + 1) as PlayerId;
-      })();
       const state = new GameState(incomingConfig, Date.now());
 
       // Update view model with new game state
@@ -767,6 +773,7 @@ export function useGamePageController(gameId: string) {
       });
 
       setPlayerTypes(sanitizedPlayers);
+      setSeatOrder(nextOrder);
       setSelectedPawnId(null);
       setDraggingPawnId(null);
       setActionError(null);
@@ -799,12 +806,14 @@ export function useGamePageController(gameId: string) {
         (type, index) => ({
           id: `p${index + 1}`,
           playerId: (index + 1) as PlayerId,
-          name: buildPlayerName(type, index, localPreferences.displayName),
+          name: buildPlayerName(
+            type,
+            nextOrder[index],
+            localPreferences.displayName,
+          ),
           rating: 1500,
-          color:
-            index + 1 === nextPrimaryLocalPlayerId
-              ? localPreferences.pawnColor
-              : DEFAULT_PLAYER_COLORS[(index + 1) as PlayerId],
+          // `players` gives each seat its real colour (playerColorsForBoard).
+          color: DEFAULT_PLAYER_COLORS[(index + 1) as PlayerId],
           type,
           isOnline: type === "you" || type.includes("bot"),
         }),
@@ -869,7 +878,7 @@ export function useGamePageController(gameId: string) {
         if (isInitial) {
           const playerTypes: PlayerType[] =
             seat.playerId === 1 ? ["you", "friend"] : ["friend", "you"];
-          initializeGame(config, playerTypes, { forceYouFirst: false });
+          initializeGame(config, playerTypes);
           setPlayerTypes(playerTypes);
           seatActionsRef.current[seat.playerId] = controller;
           gameInitializedRef.current = true;
@@ -1726,7 +1735,6 @@ export function useGamePageController(gameId: string) {
   ]);
 
   const pendingTurnRequestRef = useRef<PlayerId | null>(null);
-  const seatOrderIndicesRef = useRef<[number, number]>([0, 1]);
   const [gameInstanceId, setGameInstanceId] = useState(0);
   const currentGameIdRef = useRef(0);
   const lastScoredGameIdRef = useRef(0);
@@ -2834,10 +2842,7 @@ export function useGamePageController(gameId: string) {
     if (config) {
       payload.config = config;
     }
-    payload.nextSeatOrder = [
-      seatOrderIndicesRef.current[1] ?? 0,
-      seatOrderIndicesRef.current[0] ?? 1,
-    ];
+    payload.nextSeatOrder = nextSeatOrder(seatOrder);
     payload.matchScore = [...localMatchScore];
     payload.matchDraws = matchDraws;
     sessionStorage.setItem(
@@ -2860,6 +2865,7 @@ export function useGamePageController(gameId: string) {
     matchDraws,
     navigate,
     playerTypes,
+    seatOrder,
   ]);
 
   useEffect(() => {
@@ -2890,7 +2896,7 @@ export function useGamePageController(gameId: string) {
     let resolvedConfig = DEFAULT_CONFIG;
     let resolvedPlayers = DEFAULT_PLAYERS;
 
-    let storedSeatOrder: [number, number] | null = null;
+    let storedSeatOrder: SeatOrder | null = null;
     let storedMatchScore: number[] | null = null;
     let storedMatchDraws: number | null = null;
 
@@ -2952,13 +2958,9 @@ export function useGamePageController(gameId: string) {
     currentGameIdRef.current = 0;
     setGameInstanceId(0);
 
-    // Randomly determine which participant becomes Player 1 (who starts first).
-    // seatOrder[0] is the participant index for Player 1, seatOrder[1] for Player 2.
     // See game-types.ts for terminology: Player A/B (setup roles) vs Player 1/2 (game logic).
-    const seatOrder =
-      storedSeatOrder ?? (Math.random() < 0.5 ? [0, 1] : [1, 0]);
-    seatOrderIndicesRef.current = seatOrder;
-    const playersForGame = seatOrder.map(
+    const orderForGame = storedSeatOrder ?? FIRST_SEAT_ORDER;
+    const playersForGame = orderForGame.map(
       (participantIndex) => participants[participantIndex],
     );
 
@@ -2983,9 +2985,7 @@ export function useGamePageController(gameId: string) {
       variantConfig,
     };
 
-    initializeGame(configWithVariant, playersForGame, {
-      forceYouFirst: false,
-    });
+    initializeGame(configWithVariant, playersForGame, orderForGame);
     setIsLoadingConfig(false);
 
     return () => {
@@ -3074,7 +3074,7 @@ export function useGamePageController(gameId: string) {
 
     const winnerId = gameState.result.winner;
     if (winnerId) {
-      const participantIndex = seatOrderIndicesRef.current[winnerId - 1];
+      const participantIndex = seatOrder[winnerId - 1];
       if (participantIndex != null) {
         setLocalMatchScore((prev) => {
           const targetLength = prev.length || matchParticipants.length || 2;
@@ -3110,6 +3110,7 @@ export function useGamePageController(gameId: string) {
     isReadOnlySession,
     matchParticipants.length,
     openRematchWindow,
+    seatOrder,
   ]);
 
   useEffect(() => {
@@ -3677,13 +3678,11 @@ export function useGamePageController(gameId: string) {
           return claimSeat((seatPlayer) => seatPlayer.type === type);
       }
     };
-    const appendSuffix = (name: string, suffix: string | null) => {
-      if (!suffix) return name;
-      const normalized = suffix.toLowerCase();
-      return name.toLowerCase().includes(normalized)
+    // A guest on this device is already called "You" or "Also You".
+    const appendSuffix = (name: string, suffix: string) =>
+      name.includes(suffix) || `(${name})` === suffix
         ? name
         : `${name} ${suffix}`;
-    };
     let youSeen = 0;
     return matchParticipants.map((type, index) => {
       const seat = claimSeatForParticipant(type);
