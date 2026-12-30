@@ -1369,12 +1369,11 @@ export function useGamePageController(gameId: string) {
   }, [playerTypes]);
 
   const defaultLocalPlayerId = localPlayerIds[0] ?? null;
+  const isSharedDevice = localPlayerIds.length === 2;
+  // Nobody answers the person beside them on the screen.
   const autoAcceptingLocalIds = useMemo(
-    () =>
-      localPlayerIds.filter(
-        (playerId) => playerId !== primaryLocalPlayerId && playerId != null,
-      ),
-    [localPlayerIds, primaryLocalPlayerId],
+    () => (isSharedDevice ? localPlayerIds : []),
+    [isSharedDevice, localPlayerIds],
   );
 
   const unsupportedPlayers = useMemo(
@@ -1422,9 +1421,14 @@ export function useGamePageController(gameId: string) {
     [activeLocalPlayerId, defaultLocalPlayerId],
   );
 
-  const resolvePrimaryActionPlayerId = useCallback(
-    () => primaryLocalPlayerId ?? null,
-    [primaryLocalPlayerId],
+  // Who the action buttons act for: with two people on this device, the one
+  // whose turn it is.
+  const actingPlayerId = isSharedDevice
+    ? (gameState?.turn ?? null)
+    : primaryLocalPlayerId;
+  const resolveActingPlayerId = useCallback(
+    () => actingPlayerId,
+    [actingPlayerId],
   );
 
   const actionablePlayerId = resolveBoardControlPlayerId();
@@ -2001,7 +2005,8 @@ export function useGamePageController(gameId: string) {
     addSystemMessage,
     getPlayerName,
     setActionError,
-    resolvePrimaryActionPlayerId,
+    resolveActingPlayerId,
+    isSharedDevice,
     clearStaging: () => clearStagingRef.current(),
   });
   metaGameActionsRef.current = metaGameActions;
@@ -3492,28 +3497,24 @@ export function useGamePageController(gameId: string) {
 
   const boardActionablePlayerId = viewingHistory ? null : actionablePlayerId;
   const boardActiveLocalPlayerId = viewingHistory ? null : activeLocalPlayerId;
-  const actionPanelPlayerId = primaryLocalPlayerId ?? null;
   const pendingDrawOffer = metaGameActions.pendingDrawOffer;
   const pendingTakebackRequest = metaGameActions.pendingTakebackRequest;
   const actionPanelAvailable =
-    actionPanelPlayerId != null &&
+    actingPlayerId != null &&
     !interactionLocked &&
     gameState?.status === "playing";
   const pendingDrawForLocal =
     pendingDrawOffer?.status === "pending" &&
-    actionPanelPlayerId != null &&
-    pendingDrawOffer.actorSeatId === actionPanelPlayerId;
+    actingPlayerId != null &&
+    pendingDrawOffer.actorSeatId === actingPlayerId;
   const takebackPendingForLocal =
     pendingTakebackRequest?.status === "pending" &&
-    actionPanelPlayerId != null &&
-    pendingTakebackRequest.actorSeatId === actionPanelPlayerId;
+    actingPlayerId != null &&
+    pendingTakebackRequest.actorSeatId === actingPlayerId;
   const takebackHistoryLength = gameState?.history.length ?? 0;
   const hasTakebackHistory =
-    actionPanelPlayerId != null
-      ? actionPanelPlayerId === 1
-        ? takebackHistoryLength >= 1
-        : takebackHistoryLength >= 2
-      : false;
+    actingPlayerId != null &&
+    takebackHistoryLength >= (isSharedDevice || actingPlayerId === 1 ? 1 : 2);
   const actionPanelLocked =
     Boolean(metaGameActions.resignFlowPlayerId) ||
     Boolean(metaGameActions.drawDecisionPrompt) ||
@@ -3986,6 +3987,7 @@ export function useGamePageController(gameId: string) {
       respondToDrawPrompt: respondToDrawPromptAction,
       respondToTakebackPrompt: respondToTakebackPromptAction,
       resignFlowPlayerId: metaGameActions.resignFlowPlayerId,
+      isSharedDevice,
       pendingDrawForLocal,
       pendingDrawOffer: metaGameActions.pendingDrawOffer,
       takebackPendingForLocal,
