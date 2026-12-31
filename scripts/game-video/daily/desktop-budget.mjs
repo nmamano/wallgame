@@ -5,9 +5,9 @@
  * workers of all render jobs that run on the desktop at one time, and of
  * their memory labels. Both limits are the Warden's: desktop-status prints
  * them, with the reason, and this file holds no copy (2026-12-30: a copy
- * kept 12 threads when the Warden gave 20 with the screen unlocked). The
- * limits are not enforced on the desktop (cgroup v1), so the worker count
- * that the app gives each job is the real limit.
+ * kept 12 threads when the Warden gave 20 with the screen unlocked).
+ * desktop-run enforces both on each job (cgroup v2: CPUQuota, MemoryMax), so
+ * a memory label must be above what the job uses.
  *
  * desktop-status takes about 10 s, so the app reads it in the background
  * and a job start uses the last reading, at most MAX_AGE_MS old. A job
@@ -30,13 +30,17 @@ export const BUDGET = {
   minVramFreeMib: 4096,
 };
 export const MAX_AGE_MS = 60_000;
+/** desktop-run's own margin for a job in its reserved room (planOwnRoom). */
+const OWN_ROOM_SPARE_GB = 4;
 /**
- * desktop-run's memory label in GB for a job of `workers` (a label only, as
- * the desktop does not enforce it): two jobs of 6 stay inside the 12 GB
- * that all render jobs may use together. 2 jobs of 8 workers used about
- * 4.7 GB (Warden, 2026-10-29).
+ * desktop-run's memory label in GB for a job of `workers`. The desktop stops
+ * a job that needs more, and a label that is too large keeps the job waiting
+ * while the memory is in fact free. Measured peaks of 124 jobs, 2026-12-22
+ * to 12-31: a lint or a capture (1 worker) at most 1.8 GB, 4 or 6 workers at
+ * most 3.4 GB, 12 workers at most 5.7 GB.
  */
-const memoryGb = (workers) => (workers <= BUDGET.smallJob ? 6 : 8);
+const memoryGb = (workers) =>
+  workers === 1 ? 3 : workers <= BUDGET.smallJob ? 5 : 8;
 /** The label as desktop-run takes it. */
 export const memoryFor = (workers) => `${memoryGb(workers)}G`;
 export const READ_EVERY_MS = 20_000;
@@ -98,13 +102,14 @@ export const parseStatus = (text) => {
     value("reserved") ?? "",
   );
   const reservedFor = reserved?.[3] ?? null;
-  const ours = reservedFor?.split("; ").some((r) =>
+  const forUs = (reservedFor?.split("; ") ?? []).map((r) =>
     // As desktop-run matches a name: a shorter prefix is ours too.
     r
       .split(" ")[0]
       .split(",")
       .some((x) => x !== "" && NAME_PREFIX.startsWith(x)),
   );
+  const ours = forUs.includes(true);
   return {
     wait: budget.startsWith("WAIT") ? budget : null,
     /** The thread limit, or null when the budget line gives none. */
@@ -118,8 +123,36 @@ export const parseStatus = (text) => {
     reserved: reserved && !ours ? Number(reserved[1]) : 0,
     reservedGb: reserved && !ours ? Number(reserved[2]) : 0,
     reservedFor,
+    /**
+     * What a reservation keeps free for our jobs, or null. With another
+     * reservation beside it the line gives only their sum: null then.
+     */
+    ownRoom:
+      reserved && ours && !forUs.includes(false)
+        ? { threads: Number(reserved[1]), gb: Number(reserved[2]) }
+        : null,
     jobs,
   };
+};
+
+/**
+ * The start of a job in the room that is reserved for ours, or null:
+ * desktop-run starts it there beside jobs that hold more than their share
+ * (Warden, 2026-12-31), when the WSL has OWN_ROOM_SPARE_GB more available
+ * than the job asks for. Only with no job of ours running: the room is for
+ * all of them together.
+ * @returns {{ workers: number } | null}
+ */
+const planOwnRoom = ({ status, own, want }) => {
+  const room = status.ownRoom;
+  if (!room || own.length > 0) return null;
+  const workers = want ?? Math.min(room.threads, BUDGET.smallJob);
+  if (workers > room.threads) return null;
+  if (want === undefined && workers < BUDGET.minPerJob) return null;
+  const gb = memoryGb(workers);
+  return gb <= room.gb && gb + OWN_ROOM_SPARE_GB <= status.wslFreeGb
+    ? { workers }
+    : null;
 };
 
 /**
@@ -130,6 +163,8 @@ export const parseStatus = (text) => {
  * app, and `behind` how many jobs wait after this one.
  * `backupWindow` null is for a test that runs at any time of day. `want`
  * is a fixed worker count (a lint asks for 1).
+ * @typedef {{ workers: number, wait?: undefined } | { wait: string, workers?: undefined }} Plan
+ * @returns {Plan}
  */
 export const planJob = ({
   reading,
@@ -174,6 +209,16 @@ export const planJob = ({
       wait: `the GPU has ${s.vramFreeMib ?? "?"} MiB free, under ${BUDGET.minVramFreeMib} MiB (the bots come first)`,
     };
   }
+  const open = planSharedRoom({ reading, own, behind, want });
+  return open.wait ? (planOwnRoom({ status: s, own, want }) ?? open) : open;
+};
+
+/**
+ * What a job gets from the budget that all users share.
+ * @returns {Plan}
+ */
+const planSharedRoom = ({ reading, own, behind, want }) => {
+  const s = reading.status;
   const total = s.maxThreads;
   const used = own.reduce((a, b) => a + b, 0) + reading.others + s.reserved;
   const because = s.limitReason ? `. ${s.limitReason}` : "";

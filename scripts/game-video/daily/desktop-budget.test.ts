@@ -60,6 +60,7 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
       vramFreeMib: 24564 - 3270,
       reserved: 0,
       reservedGb: 0,
+      ownRoom: null,
       reservedFor: null,
       jobs: ["20261029T023345Z-cap1", "20261029T024001Z-wg-video-0123456789ab"],
     });
@@ -112,32 +113,34 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
   test("a job takes the workers whose memory fits, as desktop-run counts it", () => {
     const at = (held: string, reserved = "0 threads, 0 GB") =>
       `${FREE.replace("max 12 threads", "max 20 threads")}held=${held} GB memory\nreserved=${reserved}\n`;
-    // 2026-12-30: 9 of 16 GB held. 10 workers (8 GB) do not fit, 6 (6 GB) do.
+    // 2026-12-30: 9 of 16 GB held. 10 workers (8 GB) do not fit, 6 (5 GB) do.
     const busy = at("9 of 20 threads, 9 of 16");
     expect(plan(busy, { others: 9, othersGb: 9 })).toEqual({ workers: 6 });
     expect(plan(busy, { others: 9, othersGb: 8 })).toEqual({ workers: 10 });
-    expect(plan(busy, { others: 9, othersGb: 11 })).toEqual({
-      wait: "the 4090's memory is in use: 11 of 16 GB, and the job asks for 6 GB",
+    expect(plan(busy, { others: 9, othersGb: 12 })).toEqual({
+      wait: "the 4090's memory is in use: 12 of 16 GB, and the job asks for 5 GB",
     });
     // The app's own jobs count from their workers, a reservation too.
-    expect(plan(busy, { own: [6], others: 5, othersGb: 5 }).wait).toContain(
-      "11 of 16 GB",
+    expect(plan(busy, { own: [6], others: 5, othersGb: 7 }).wait).toContain(
+      "12 of 16 GB",
     );
     expect(
       plan(at("5 of 20 threads, 5 of 16", "2 threads, 6 GB (lab until 1Z)"), {
         others: 5,
-        othersGb: 5,
+        othersGb: 6,
       }).wait,
-    ).toContain("11 of 16 GB");
-    expect(
+    ).toContain("12 of 16 GB");
+    // A lint or a capture asks for 3 GB, so it starts beside big jobs.
+    const lint = (othersGb: number) =>
       planJob({
-        reading: { at: now, status: status(busy), others: 9, othersGb: 11 },
+        reading: { at: now, status: status(busy), others: 9, othersGb },
         own: [],
         behind: 0,
         now,
         want: 1,
-      }).wait,
-    ).toContain("asks for 6 GB");
+      });
+    expect(lint(13)).toEqual({ workers: 1 });
+    expect(lint(14).wait).toContain("asks for 3 GB");
   });
 
   test("two at a time unlocked, and the other users' jobs count", () => {
@@ -182,6 +185,50 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
         ),
       ),
     ).toEqual({ workers: 12 });
+  });
+
+  test("a job starts in the room reserved for ours when the budget is full", () => {
+    // 2026-12-31 14:14Z: 11 of 12 GB held, a capture and the render waited.
+    const full = (
+      reserved: string,
+      {
+        free = 12,
+        own = [] as number[],
+        want = undefined as number | undefined,
+      } = {},
+    ) =>
+      planJob({
+        reading: {
+          at: now,
+          status: status(
+            `${FREE.replace("20 of 24", `${free} of 24`)}held=6 of 12 threads, 11 of 12 GB memory\nreserved=${reserved}\n`,
+          ),
+          others: 6,
+          othersGb: 11,
+        },
+        own,
+        behind: 0,
+        now,
+        want,
+      });
+    const ours = "6 threads, 6 GB (wg-video- until 20:00Z)";
+    expect(full(ours)).toEqual({ workers: 6 });
+    expect(full(ours, { want: 1 })).toEqual({ workers: 1 });
+    // desktop-run wants 4 GB more available than the job asks for.
+    expect(full(ours, { free: 9 })).toEqual({ workers: 6 });
+    expect(full(ours, { free: 8 }).wait).toContain("12 GB");
+    // Another job of ours may hold the room already.
+    expect(full(ours, { own: [6] }).wait).toBeDefined();
+    // Room for less than the job, for others, or only a sum with others.
+    for (const reserved of [
+      "6 threads, 4 GB (wg-video- until 20:00Z)",
+      "3 threads, 6 GB (wg-video- until 20:00Z)",
+      "0 threads, 0 GB",
+      "6 threads, 6 GB (lab-games until 09:20Z)",
+      "12 threads, 12 GB (lab-games until 09:20Z; wg-video- until 20:00Z)",
+    ]) {
+      expect(full(reserved).wait).toBeDefined();
+    }
   });
 
   test("a job waits on WAIT, low WSL memory, low VRAM, and an old or missing reading", () => {
@@ -282,8 +329,8 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
       `20261029T024002Z-${desktopName("by hand")}`,
     ]);
     expect(reader.latest()?.others).toBe(16);
-    // 15 GB held, 6 of them by the app's own job.
-    expect(reader.latest()?.othersGb).toBe(9);
+    // 15 GB held, 5 of them by the app's own job.
+    expect(reader.latest()?.othersGb).toBe(10);
     reader.stop();
     const stoppedAt = readings.length;
     await Bun.sleep(700);
@@ -306,8 +353,9 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     });
   });
 
-  test("two jobs of 6 stay inside the 12 GB of all render jobs", () => {
-    expect(memoryFor(6)).toBe("6G");
+  test("a job's memory label is above its measured peak (1.8, 3.4 and 5.7 GB)", () => {
+    expect(memoryFor(1)).toBe("3G");
+    expect(memoryFor(6)).toBe("5G");
     expect(memoryFor(12)).toBe("8G");
   });
 });
