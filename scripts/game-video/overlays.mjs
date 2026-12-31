@@ -1373,7 +1373,8 @@ export const OVERLAYS = {
     pawn: true,
     tail: false,
     size: { w: 0.3, h: 0.31 },
-    small: { w: 0.24, h: 0.25 },
+    // Under two rows of the board: a pawn in the third row stands above it.
+    small: { w: 0.21, h: 0.22 },
     places: ["board"],
     sequence: {
       dir: "gs-crying-man",
