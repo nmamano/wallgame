@@ -193,7 +193,10 @@
  *                                  until the latest vet of its current
  *                                  video passes. Prints the record with the
  *                                  video's length and its effect and
- *                                  overlay counts. Sends no message
+ *                                  overlay counts. Sends no message.
+ *                                  After a pass, deletes the reviewer's
+ *                                  scratch folder (vet-prompt's) that holds
+ *                                  F; after a fail it stays (scratch.mjs)
  *   script --item ID [--edl F] [--out F]
  *                                  phase 1 (SCRIPT.md): the draft of the
  *                                  item's script, from the list (F or the
@@ -375,13 +378,7 @@
 import { isMain } from "../is-main.mjs";
 import { gitEnv } from "../git-env.mjs";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -399,6 +396,7 @@ import { ship } from "./ship.mjs";
 import { stripPlan, writeStrips } from "./strips.mjs";
 import { copyLines } from "./copy.mjs";
 import { quoteLines } from "./quote.mjs";
+import { dropVetScratch, scratchDir } from "./scratch.mjs";
 import { noStoryLine } from "./post-instagram.mjs";
 import { lintReport, lintStops } from "./lint.mjs";
 import { errorText } from "./transport.mjs";
@@ -1022,7 +1020,7 @@ const seatsLine = (c) => {
 /** The storyboard PNG of item `c` (marked by the list at `edl`, if any). */
 const storyboardOf = (c, edl) => {
   // A new folder per run: nothing that exists is written over.
-  const dir = mkdtempSync(join(tmpdir(), `wallgame-storyboard-${c.id}-`));
+  const dir = scratchDir("wallgame-storyboard", c.id);
   const candidate = join(dir, "candidate.json");
   writeFileSync(candidate, JSON.stringify(c.candidate));
   const run = spawnSync(
@@ -1281,6 +1279,10 @@ const commands = {
     const notes =
       (file ? readFileSync(file, "utf8") : flag("notes")) ??
       die('vet needs --notes "<text>" or --notes-file <file>');
+    // Once, a vet was stored with only its notes' path (v-2026-12-24-1).
+    if (!file && notes.startsWith("/") && existsSync(notes.trim())) {
+      die(`vet: --notes is a file's path; give it as --notes-file ${notes}`);
+    }
     const item = await app("POST", "/api/daily/vet", {
       item: id,
       videoSha256,
@@ -1289,6 +1291,10 @@ const commands = {
       notes,
     });
     console.log(vetLines(item).join("\n"));
+    if (file && item.vets.at(-1).verdict === "pass") {
+      const gone = dropVetScratch(id, file);
+      if (gone) console.log(`  deleted ${gone}: its notes are stored`);
+    }
   },
 
   /**
@@ -1872,7 +1878,7 @@ const commands = {
       flag("script") ?? die("script-review-prompt needs --script <file>"),
     );
     if (!existsSync(script)) die(`no file ${script}`);
-    const scratch = mkdtempSync(join(tmpdir(), `daily-script-review-${c.id}-`));
+    const scratch = scratchDir("daily-script-review", c.id);
     let edl = null;
     if (flag("edl")) edl = resolve(flag("edl"));
     else if (c.edl) {
@@ -2006,7 +2012,7 @@ const commands = {
     if (isSpecial(c)) return specialVetCommand(c);
     const video = c.render?.video ?? die(`${c.id} has no video yet: render it`);
     const sheet = c.render.sheet ?? die(`${c.id} has no contact sheet yet`);
-    const scratch = mkdtempSync(join(tmpdir(), `daily-vet-${c.id}-`));
+    const scratch = scratchDir("daily-vet", c.id);
     const edl = join(scratch, "edl.json");
     writeFileSync(edl, c.edl.text);
     const strips = await stripsOf(c);
@@ -2144,7 +2150,7 @@ const specialVetCommand = (c) => {
     die(
       `${c.id}'s script has no VET CHECKS section: the Director adds one (a line "VET CHECKS" (or a markdown heading "## VET CHECKS"), then one check a line) with crew.mjs script-fix, then runs vet-prompt again`,
     );
-  const scratch = mkdtempSync(join(tmpdir(), `daily-vet-${c.id}-`));
+  const scratch = scratchDir("daily-vet", c.id);
   const scriptFile = join(scratch, "script.txt");
   const scriptNotesFile = join(scratch, "script-review.txt");
   const sourcesFile = join(scratch, "sources.txt");

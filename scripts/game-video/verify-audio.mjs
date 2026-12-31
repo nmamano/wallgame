@@ -16,7 +16,7 @@
  * Reads only.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, existsSync, mkdtempSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -84,6 +84,7 @@ const FFMPEG = (() => {
 })();
 
 const work = mkdtempSync(join(tmpdir(), "verify-audio-"));
+process.on("exit", () => rmSync(work, { recursive: true, force: true }));
 let counter = 0;
 
 /** Decode anything ffmpeg can read into mono samples at a fixed rate. */

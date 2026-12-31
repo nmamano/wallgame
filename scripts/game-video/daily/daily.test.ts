@@ -4108,20 +4108,35 @@ test("a carry-over: a new item with the game of one that was dropped", async () 
   expect(crew(base, "status").out).toContain(
     "independent review: none for this video (copy refuses)",
   );
-  const vetted = crew(
-    base,
-    "vet",
-    "--item",
-    first,
-    "--video",
-    it.render!.video!.sha256,
-    "--reviewer",
-    "a fresh subagent",
-    "--verdict",
-    "pass",
-    "--notes",
-    "zoom clear\n\nno pawn hidden",
+  // The reviewer's scratch folder, as vet-prompt makes it (scratch.mjs).
+  const scratch = join(TEST_TMP.root, `daily-vet-${first}-abc123`);
+  const notesFile = join(scratch, "notes.txt");
+  mkdirSync(scratch);
+  writeFileSync(notesFile, "zoom clear\n\nno pawn hidden");
+  const vet = (verdict: string, ...notes: string[]) =>
+    crew(
+      base,
+      "vet",
+      "--item",
+      first,
+      "--video",
+      it.render!.video!.sha256,
+      "--reviewer",
+      "a fresh subagent",
+      "--verdict",
+      verdict,
+      ...notes,
+    );
+  // The path in place of the notes: nothing is stored, nothing goes.
+  expect(vet("pass", "--notes", notesFile).err).toContain(
+    `give it as --notes-file ${notesFile}`,
   );
+  // A fail keeps the folder; the pass deletes it once its notes are stored.
+  expect(vet("fail", "--notes-file", notesFile).out).toContain("vet FAIL");
+  expect(existsSync(notesFile)).toBe(true);
+  const vetted = vet("pass", "--notes-file", notesFile);
+  expect(vetted.out).toContain(`deleted ${scratch}: its notes are stored`);
+  expect(existsSync(scratch)).toBe(false);
   expect(vetted.err).toBe("");
   const counts = Object.entries(
     EDL.events.reduce<Record<string, number>>(
