@@ -231,6 +231,32 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     }
   });
 
+  test("beside another reservation, a job takes what is left of ours", () => {
+    // 2026-12-31 17:12Z, others hold 8 of 12 GB: the render waited.
+    const line = (rest: string) =>
+      `${FREE.replace("max 12 threads", "max 20 threads").replace("20 of 24", "16 of 24")}held=8 of 20 threads, 8 of 12 GB memory\nreserved=${rest}\n`;
+    const both = line(
+      "14 threads, 10 GB (wg-video- until 20:00Z 6/6G; t-16627d00,t-5b6c710b until 20:00Z 8/4G)",
+    );
+    expect(status(both)).toMatchObject({
+      reserved: 8,
+      reservedGb: 4,
+      ownRoom: { threads: 6, gb: 6 },
+    });
+    expect(plan(both, { others: 8, othersGb: 8 })).toEqual({ workers: 6 });
+    // The rest of ours is used up: theirs still counts.
+    const used = line(
+      "9 threads, 4 GB (wg-video- until 20:00Z 1/0G; t-16627d00 until 20:00Z 8/4G)",
+    );
+    expect(plan(used, { others: 8, othersGb: 8 }).wait).toContain(
+      "12 of 12 GB",
+    );
+    // Only theirs.
+    expect(
+      status(line("8 threads, 4 GB (t-16627d00 until 20:00Z 8/4G)")),
+    ).toMatchObject({ reserved: 8, reservedGb: 4, ownRoom: null });
+  });
+
   test("a job waits on WAIT, low WSL memory, low VRAM, and an old or missing reading", () => {
     expect(
       plan(FREE.replace(/^budget=.*$/m, "budget=WAIT: Windows CPU 75%.")),

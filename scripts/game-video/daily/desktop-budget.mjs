@@ -105,14 +105,42 @@ export const parseStatus = (text) => {
     value("reserved") ?? "",
   );
   const reservedFor = reserved?.[3] ?? null;
-  const forUs = (reservedFor?.split("; ") ?? []).map((r) =>
-    // As desktop-run matches a name: a shorter prefix is ours too.
-    r
-      .split(" ")[0]
-      .split(",")
-      .some((x) => x !== "" && NAME_PREFIX.startsWith(x)),
-  );
-  const ours = forUs.includes(true);
+  // Each reservation, with what is left of it at its end (Warden,
+  // 2026-12-31): "wg-video- until 20:00Z 6/6G" is 6 threads and 6 GB.
+  const each = (reservedFor?.split("; ") ?? []).map((r) => {
+    const left = / (\d+)\/(\d+)G$/.exec(r);
+    return {
+      // As desktop-run matches a name: a shorter prefix is ours too.
+      ours: r
+        .split(" ")[0]
+        .split(",")
+        .some((x) => x !== "" && NAME_PREFIX.startsWith(x)),
+      threads: left ? Number(left[1]) : null,
+      gb: left ? Number(left[2]) : null,
+    };
+  });
+  const sumOf = (list) =>
+    list.every((r) => r.threads !== null)
+      ? {
+          threads: list.reduce((sum, r) => sum + r.threads, 0),
+          gb: list.reduce((sum, r) => sum + r.gb, 0),
+        }
+      : null;
+  const sum = reserved && {
+    threads: Number(reserved[1]),
+    gb: Number(reserved[2]),
+  };
+  const ours = each.filter((r) => r.ours);
+  const theirs = each.filter((r) => !r.ours);
+  const none = { threads: 0, gb: 0 };
+  // Without the numbers of each one, only the sum is known: it is theirs
+  // when no reservation is ours, and ours when all are.
+  const forOthers =
+    (sum && (sumOf(theirs) ?? (ours.length === 0 ? sum : none))) || none;
+  const ownRoom =
+    sum && ours.length > 0
+      ? (sumOf(ours) ?? (theirs.length === 0 ? sum : null))
+      : null;
   return {
     wait: budget.startsWith("WAIT") ? budget : null,
     /** The thread limit, or null when the budget line gives none. */
@@ -123,17 +151,11 @@ export const parseStatus = (text) => {
     totalGb: held ? Number(held[2]) : null,
     wslFreeGb: free ? Number(free[1]) : null,
     vramFreeMib: gpu ? Number(gpu[3]) - Number(gpu[2]) : null,
-    reserved: reserved && !ours ? Number(reserved[1]) : 0,
-    reservedGb: reserved && !ours ? Number(reserved[2]) : 0,
+    reserved: forOthers.threads,
+    reservedGb: forOthers.gb,
     reservedFor,
-    /**
-     * What a reservation keeps free for our jobs, or null. With another
-     * reservation beside it the line gives only their sum: null then.
-     */
-    ownRoom:
-      reserved && ours && !forUs.includes(false)
-        ? { threads: Number(reserved[1]), gb: Number(reserved[2]) }
-        : null,
+    /** What the reservations keep free for our jobs, or null: not known. */
+    ownRoom,
     jobs,
   };
 };
