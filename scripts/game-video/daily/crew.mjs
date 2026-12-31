@@ -813,7 +813,6 @@ export const timingLines = (t) => {
   ];
 };
 
-/** One item, in lines: its game, list, render, check, block and reviews. */
 /**
  * The line of a held item (store.hold): how long it has been held, so it
  * is re-rendered or discarded, not held for ever (VR1 review 117 N1), or
@@ -829,6 +828,7 @@ export const holdLine = (item, now = Date.now()) => {
   return `HELD ${age} (since ${item.hold.at.slice(0, 16).replace("T", " ")} UTC, by ${item.hold.by}): ${item.hold.why.replace(/[.\s]+$/, "")}. It does not post: re-render it, release it or discard it.`;
 };
 
+/** One item, in lines: its game, list, render, check, block and reviews. */
 const itemLines = (k, progress = null) => {
   const g = k.candidate;
   const lines = [
@@ -911,6 +911,8 @@ const itemLines = (k, progress = null) => {
         ]
       : ["no copy block from Wall Game Growth yet"]),
   );
+  // What his ask does not say; an item that is over has none.
+  lines.push(...(k.reviewNotes ?? []).map((l) => `  in review: ${l}`));
   for (const [p, r] of Object.entries(k.posts)) {
     lines.push(
       `${p}: ${r.ok ? `${r.mode} ${r.postId} ${r.url}` : `FAILED ${r.error ?? "pending"}`}`,

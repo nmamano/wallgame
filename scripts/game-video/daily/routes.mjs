@@ -122,6 +122,7 @@ import {
   REVIEWER_MEMBER_ID,
   ReviewRefused,
   reviewAction,
+  reviewNotes,
   reviewView,
 } from "./review.mjs";
 import { appAsks, appMessenger } from "./office.mjs";
@@ -1966,6 +1967,12 @@ export const createDaily = ({
     const all = store.items();
     const active = all.filter((it) => !OVER.includes(it.state));
     const reasons = reasonsNow();
+    const cards = new Map(
+      reviewView(store, scheduler.status().nextSlot).items.map((c) => [
+        c.id,
+        c,
+      ]),
+    );
     return {
       today: new Date().toISOString().slice(0, 10),
       modes: modesOf(reasons),
@@ -1985,6 +1992,8 @@ export const createDaily = ({
         staleCopy: it.render?.video ? store.staleCopy(it) : null,
         // The latest independent review of its current video, or null.
         vet: currentVet(it),
+        // What Nil's ask does not say, for the crew.
+        reviewNotes: reviewNotes(it, cards.get(it.id)),
         renderProgress: it.render
           ? (progress.get(it.render.jobId) ?? null)
           : null,

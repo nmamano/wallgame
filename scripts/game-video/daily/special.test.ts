@@ -587,7 +587,7 @@ describe("then it goes the way of every item: vet, copy, review, post", () => {
     });
   });
 
-  test("the posted video's claim-risk sounds go with it: the review card and Nil's ask name them; none gives none", () => {
+  test("the posted video's claim-risk sounds go with it: the review card names them, and Nil's ask does not (C120); none gives none", () => {
     const { store, id } = inReview();
     const view = () => {
       const card = reviewView(store, NEXT_SLOT).items.find((x) => x.id === id);
@@ -615,30 +615,7 @@ describe("then it goes the way of every item: vet, copy, review, post", () => {
     );
     const card = view();
     expect(card.claimRiskSounds).toEqual(["horn-1", "reveal-1", "alert-1"]);
-    const ask = askPrompt(store.item(id), card);
-    for (const key of ["reveal-1", "horn-1", "alert-1"]) {
-      expect(ask).toContain(`**Uses ${key}: a claim is possible.**`);
-    }
-    expect(ask).not.toContain("fuahhh-1");
-  });
-
-  test("Nil's ask has no 'On the video' line for a special item, which has no caption; a game item's ask keeps it", () => {
-    const { store, id } = inReview();
-    const card = reviewView(store, NEXT_SLOT).items.find((x) => x.id === id);
-    if (!card) throw new Error(`${id} is not in review`);
-    const ask = askPrompt(store.item(id), card);
-    expect(ask).not.toContain("On the video");
-    expect(ask).not.toContain("null");
-    expect(ask).not.toContain('""');
-    const game = {
-      ...(store.item(id) as Item),
-      kind: "game",
-      caption: "bro thought he was safe",
-      payoff: { text: "he was not" },
-    };
-    expect(askPrompt(game, card)).toContain(
-      'On the video: "bro thought he was safe" then "he was not"',
-    );
+    expect(askPrompt(store.item(id), card)).toBe("Post this video?");
   });
 
   test("the posted video's music goes with it: a track that may not play stops its approval", () => {

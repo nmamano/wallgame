@@ -217,6 +217,31 @@ export const reviewView = (store, nextSlot) => ({
   })),
 });
 
+/**
+ * What the crew must know of an item in review and Nil's ask does not say
+ * (Nil, 2026-12-30: he only watches the video, review-asks.mjs askPrompt),
+ * for crew.mjs status: the sounds with a claim risk of a special item (a
+ * game's edit list names its own there), another video of the same game, a
+ * script carried over his revise. A missing Instagram Story has its own
+ * line there (crew.mjs storyWarning).
+ * @param {any} item the store item
+ * @param {ReturnType<typeof reviewView>["items"][number] | undefined} card
+ *   its card; none when it is not in review
+ * @returns {string[]}
+ */
+export const reviewNotes = (item, card) =>
+  card
+    ? [
+        ...(isSpecial(item)
+          ? card.claimRiskSounds.map(
+              (key) => `WARNING uses ${key}: a claim is possible`,
+            )
+          : []),
+        ...(card.version ? [card.version] : []),
+        ...(card.scriptCarried ? [card.scriptCarried] : []),
+      ]
+    : [];
+
 /** The director's message about one review action: everything to act on. */
 export const directorText = (item, action, notes) =>
   [

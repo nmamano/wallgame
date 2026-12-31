@@ -34,6 +34,7 @@ import {
   REVIEWER_MEMBER_ID,
   postCaption,
   directorText,
+  reviewNotes,
   reviewView,
   versionLine,
   approvedLine,
@@ -1578,6 +1579,11 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       ["Approve- great work!! only comment", "great work!! only comment"],
       ["Approve, good, some of the best", "good, some of the best"],
       ["Approve. but aim for at least 1 meme", "but aim for at least 1 meme"],
+      // Ask 7ec4444e, 2026-12-30.
+      [
+        "Approve. also for those asks, i don't need to see caption or title or explanation of options. i just watch the video",
+        "also for those asks, i don't need to see caption or title or explanation of options. i just watch the video",
+      ],
       ["Approve Note for future productions", "Note for future productions"],
       ["Approve!", ""],
       ["Approve\nbut louder next time", "but louder next time"],
@@ -1723,13 +1729,42 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
       recommended: "Approve",
       readFiles: [path],
     });
-    const text = String(office.bodies[0].text);
-    expect(text).toContain(
-      'On the video: "bro thought he was safe" then "he was not"',
-    );
-    expect(text).toContain(`Post: ${postCaption(COPY)}`);
+    // He only watches the video (Nil, 2026-12-30, C120).
+    expect(office.bodies[0].text).toBe("Post this video?");
     expect((await sync()).opened).toEqual([]);
     expect(office.bodies).toHaveLength(1);
+  });
+
+  test("an open ask stays when the app would now word it in another way", async () => {
+    const { office, sync, records } = withAsks();
+    await sync();
+    const [askId] = office.openIds();
+    // As an ask that an older version of the app opened.
+    office.bodies[0].text = "Post this video?\nPost: the text of before";
+    expect(await sync()).toMatchObject({ opened: [], withdrawn: [] });
+    expect(office.openIds()).toEqual([askId]);
+    expect(records.get(ID)).toMatchObject({ askId, status: "open" });
+  });
+
+  test("crew.mjs status says what the ask leaves out", () => {
+    const { store } = withAsks();
+    const card = {
+      ...reviewView(store, NEXT_SLOT).items[0],
+      claimRiskSounds: ["horn-1"],
+      version: "one of 2 videos of game G1; the other is v-1 (posted)",
+    };
+    expect(reviewNotes({ kind: "special" }, card)).toEqual([
+      "WARNING uses horn-1: a claim is possible",
+      "one of 2 videos of game G1; the other is v-1 (posted)",
+    ]);
+    // A game's edit list names its claim risks in status already.
+    expect(
+      reviewNotes(
+        { kind: "game" },
+        { ...card, version: null, scriptCarried: "Script unchanged." },
+      ),
+    ).toEqual(["Script unchanged."]);
+    expect(reviewNotes({ kind: "game" }, undefined)).toEqual([]);
   });
 
   test("Nil's Approve is applied once, bound to the video and block of his ask", async () => {
@@ -2081,7 +2116,7 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
     rerender(store, dir, "the revised render", "finished");
     expect((await sync()).opened).toEqual([ID]);
     const lines = String(office.bodies.at(-1)!.text).split("\n");
-    expect(lines.slice(0, 4)).toEqual([
+    expect(lines).toEqual([
       `Revision after your Revise of ${revisedAt.slice(0, 16).replace("T", " ")} UTC:`,
       "> the sound at 00:31 sucks.",
       "> and the wave",
@@ -2598,9 +2633,11 @@ describe("a held copy on an approved item (store.recordCopy, Wall Game PM, 2026-
     const before = w.office.bodies.length;
     expect((await w.sync()).opened).toEqual([ID]);
     expect(w.office.bodies).toHaveLength(before + 1);
-    expect(String(w.office.bodies.at(-1)!.text)).toContain(
-      postCaption(NEW_COPY),
-    );
+    // Bound to the new block, though the ask does not show it (C120).
+    expect(w.records.get(ID)).toMatchObject({
+      status: "open",
+      copySha256: copySha256(NEW_COPY),
+    });
   });
 
   test("an approved item whose block passes the check refuses a new block", async () => {

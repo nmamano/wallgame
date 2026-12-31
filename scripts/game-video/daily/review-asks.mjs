@@ -2,10 +2,9 @@
  * Nil's review in his Isomux Inbox (Nil, 2026-10-31, via Isomux PM: "tell
  * wall game director to move the approval feed to asks"; the Director's
  * spec and Wall Game PM's calls, 2026-10-31). Each item in review gets ONE
- * ask from the app: member Nil, P3, the video played from its path, the
- * texts and the red lines the review page shows, and the options Approve,
- * Revise and re-open:, Revise and post: and Discard: (his notes after the
- * colon). Revise and post (Nil, 2026-12-15) is a revise that also arms the
+ * ask from the app: member Nil, P3, the video played from its path, one
+ * line of text (askPrompt), and the options Approve, Revise and re-open:,
+ * Revise and post: and Discard: (his notes after the colon). Revise and post (Nil, 2026-12-15) is a revise that also arms the
  * approval of the fixed render (store.armFixedApproval), so it posts with
  * no second ask; a bare "Revise:" (an older ask) is a re-open.
  *
@@ -161,8 +160,12 @@ export const revisionWhat = (item) =>
 export const asSentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 /**
- * The ask's text: what Nil must decide, then what the review page shows
- * him. `card` is one item of reviewView; `previous` is the item's last ask
+ * The ask's text: what Nil must decide, and nothing to read about the video
+ * (Nil, 2026-12-30, ask 7ec4444e: "for those asks, i don't need to see
+ * caption or title or explanation of options. i just watch the video",
+ * CASES.md C120). A line more only when he needs it: what his Revise or an
+ * older ask has to do with this video, and why Approve cannot work now. The
+ * crew sees the rest in crew.mjs status (reviewNotes). `card` is one item of reviewView; `previous` is the item's last ask
  * record, if any (revisionLines).
  * @param {any} item the store item
  * @param {ReturnType<typeof reviewView>["items"][number]} card
@@ -174,25 +177,9 @@ export const askPrompt = (item, card, previous) => {
     ...revisionLines(item, previous),
     ...(what ? [`Changed: ${asSentence(what)}`] : []),
     "Post this video?",
-    // A special item has no on-video caption of ours (store.mjs
-    // ITEM_KINDS): no line, never "null".
-    ...(item.caption === null
-      ? []
-      : [
-          `On the video: "${item.caption}"${item.payoff?.text ? ` then "${item.payoff.text}"` : ""}${item.edl?.doc?.payoff2?.text ? ` then "${item.edl.doc.payoff2.text}"` : ""}`,
-        ]),
-    `Post: ${card.caption}`,
-    ...(card.youtubeTitle ? [`YouTube title: ${card.youtubeTitle}`] : []),
-    ...card.claimRiskSounds.map(
-      (key) => `**Uses ${key}: a claim is possible.**`,
-    ),
-    ...(card.noStory ? [`**${card.noStory}**`] : []),
-    ...(card.version ? [card.version] : []),
-    ...(card.scriptCarried ? [card.scriptCarried] : []),
     ...(card.approveProblem
       ? [`**Approve cannot work now: ${card.approveProblem}**`]
       : []),
-    "Answer Approve, or Revise and re-open: / Revise and post: / Discard: with your notes. Revise and post: the fixed video posts with no second ask.",
   ].join("\n");
 };
 
