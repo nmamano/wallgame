@@ -615,7 +615,11 @@ describe("then it goes the way of every item: vet, copy, review, post", () => {
     );
     const card = view();
     expect(card.claimRiskSounds).toEqual(["horn-1", "reveal-1", "alert-1"]);
-    expect(askPrompt(store.item(id), card)).toBe("Post this video?");
+    // A special item shows a game that posted: he is told (C15).
+    expect(card.version).toContain(POSTED);
+    expect(askPrompt(store.item(id), card)).toBe(
+      `Post this video?\n${card.version}`,
+    );
   });
 
   test("the posted video's music goes with it: a track that may not play stops its approval", () => {

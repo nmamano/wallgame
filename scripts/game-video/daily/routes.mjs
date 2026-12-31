@@ -1992,7 +1992,7 @@ export const createDaily = ({
         staleCopy: it.render?.video ? store.staleCopy(it) : null,
         // The latest independent review of its current video, or null.
         vet: currentVet(it),
-        // What Nil's ask does not say, for the crew.
+        // What the crew must know of it, for crew.mjs status.
         reviewNotes: reviewNotes(it, cards.get(it.id)),
         renderProgress: it.render
           ? (progress.get(it.render.jobId) ?? null)

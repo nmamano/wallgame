@@ -1746,7 +1746,7 @@ describe("Nil's review asks (review-asks.mjs; Nil, 2026-10-31)", () => {
     expect(records.get(ID)).toMatchObject({ askId, status: "open" });
   });
 
-  test("crew.mjs status says what the ask leaves out", () => {
+  test("crew.mjs status says what the crew must know of an item in review", () => {
     const { store } = withAsks();
     const card = {
       ...reviewView(store, NEXT_SLOT).items[0],

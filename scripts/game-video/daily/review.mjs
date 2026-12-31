@@ -218,9 +218,9 @@ export const reviewView = (store, nextSlot) => ({
 });
 
 /**
- * What the crew must know of an item in review and Nil's ask does not say
- * (Nil, 2026-12-30: he only watches the video, review-asks.mjs askPrompt),
- * for crew.mjs status: the sounds with a claim risk of a special item (a
+ * What the crew must know of an item in review, for crew.mjs status; Nil's
+ * ask says little of it (he only watches the video, review-asks.mjs
+ * askPrompt): the sounds with a claim risk of a special item (a
  * game's edit list names its own there), another video of the same game, a
  * script carried over his revise. A missing Instagram Story has its own
  * line there (crew.mjs storyWarning).

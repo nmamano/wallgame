@@ -4,9 +4,10 @@
  * spec and Wall Game PM's calls, 2026-10-31). Each item in review gets ONE
  * ask from the app: member Nil, P3, the video played from its path, one
  * line of text (askPrompt), and the options Approve, Revise and re-open:,
- * Revise and post: and Discard: (his notes after the colon). Revise and post (Nil, 2026-12-15) is a revise that also arms the
- * approval of the fixed render (store.armFixedApproval), so it posts with
- * no second ask; a bare "Revise:" (an older ask) is a re-open.
+ * Revise and post: and Discard: (his notes after the colon). Revise and
+ * post (Nil, 2026-12-15) is a revise that also arms the approval of the
+ * fixed render (store.armFixedApproval), so it posts with no second ask; a
+ * bare "Revise:" (an older ask) is a re-open.
  *
  * The ask is in the name of the app's message target, the Wall Game
  * Director, so his answer arrives as a message to the Director. The app
@@ -173,9 +174,11 @@ export const asSentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
  * (Nil, 2026-12-30, ask 7ec4444e: "for those asks, i don't need to see
  * caption or title or explanation of options. i just watch the video",
  * CASES.md C120). A line more only when he needs it: what his Revise or an
- * older ask has to do with this video, and why Approve cannot work now. The
- * crew sees the rest in crew.mjs status (reviewNotes). `card` is one item of reviewView; `previous` is the item's last ask
- * record, if any (revisionLines).
+ * older ask has to do with this video, that it is one of several videos of
+ * one game (C15: "if you show me 2 versions of the same game, let me
+ * know"), and why Approve cannot work now. The crew sees the rest in
+ * crew.mjs status (reviewNotes). `card` is one item of reviewView;
+ * `previous` is the item's last ask record, if any (revisionLines).
  * @param {any} item the store item
  * @param {ReturnType<typeof reviewView>["items"][number]} card
  * @param {any} [previous]
@@ -186,6 +189,7 @@ export const askPrompt = (item, card, previous) => {
     ...revisionLines(item, previous),
     ...(what ? [`Changed: ${asSentence(what)}`] : []),
     "Post this video?",
+    ...(card.version ? [card.version] : []),
     ...(card.approveProblem
       ? [`**Approve cannot work now: ${card.approveProblem}**`]
       : []),

@@ -911,7 +911,7 @@ const itemLines = (k, progress = null) => {
         ]
       : ["no copy block from Wall Game Growth yet"]),
   );
-  // What his ask does not say; an item that is over has none.
+  // The app gives these for an item in review; one that is over has none.
   lines.push(...(k.reviewNotes ?? []).map((l) => `  in review: ${l}`));
   for (const [p, r] of Object.entries(k.posts)) {
     lines.push(
