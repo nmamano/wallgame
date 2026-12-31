@@ -77,13 +77,13 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
     ).toBeNull();
   });
 
-  test("alone, a job takes the whole budget: 12 workers of 12, 16 of 20", () => {
+  test("alone, a job takes 12 workers, the most with a measured memory, also of 20", () => {
     expect(plan(FREE)).toEqual({ workers: 12 });
     const locked = FREE.replace(
       /^budget=.*$/m,
       "budget=max 20 threads. Nil is away (screen locked).",
     );
-    expect(plan(locked)).toEqual({ workers: 16 });
+    expect(plan(locked)).toEqual({ workers: 12 });
     // With company, half, so that two run side by side.
     expect(plan(locked, { behind: 1 })).toEqual({ workers: 10 });
     expect(plan(locked, { own: [10] })).toEqual({
@@ -100,7 +100,7 @@ describe("the 4090's budget (desktop-budget.mjs)", () => {
       /^budget=.*$/m,
       "budget=max 20 threads. Nil is on a trip until 01-10.",
     );
-    expect(plan(trip)).toEqual({ workers: 16 });
+    expect(plan(trip)).toEqual({ workers: 12 });
     expect(plan(trip, { others: 9 })).toEqual({ workers: 10 });
     expect(plan(trip, { others: 17 })).toEqual({
       wait: "the 4090's budget is in use: 17 of 20 workers. Nil is on a trip until 01-10",

@@ -20,8 +20,11 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 
 export const BUDGET = {
-  /** The renderer takes 1 to 16 workers (render-game-video.mjs). */
-  perJob: 16,
+  /**
+   * The most workers of a job. The renderer takes up to 16, but no job above
+   * 12 has had its memory measured (memoryGb).
+   */
+  perJob: 12,
   /** Fewer workers than this is not worth a start: wait for more. */
   minPerJob: 4,
   /** The most workers of a job with the small memory label (memoryGb). */
