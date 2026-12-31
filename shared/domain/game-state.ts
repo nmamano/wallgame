@@ -371,6 +371,15 @@ export class GameState {
               reason: "draw-agreement",
             };
         break;
+      case "abort":
+        // A game with a move in it belongs to its players: only they, their
+        // clocks or the resignation of an absent one may end it.
+        if (this.moveCount !== 0) {
+          throw new Error("Only a game without moves can be aborted");
+        }
+        this.status = "finished";
+        this.result = { reason: "aborted", notJoined: action.notJoined };
+        break;
       case "takeback":
         this.undoTakebackForPlayer(action.playerId);
         break;

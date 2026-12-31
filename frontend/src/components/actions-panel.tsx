@@ -72,6 +72,9 @@ interface EndgameProps {
   resultHeadline: string;
   /** e.g. "Capture", "No rating or record change". May be empty. */
   resultDetail: string;
+  /** A whole sentence that takes the place of the two above, which are cut to
+   *  one line. */
+  resultNotice?: string;
   scoreboardEntries: ScoreboardEntry[];
   rematchState: RematchState;
   rematchStatusText: string;
@@ -145,6 +148,7 @@ export function ActionsPanel({ live, endgame }: ActionsPanelProps) {
     gameStatus,
     resultHeadline,
     resultDetail,
+    resultNotice,
     scoreboardEntries,
     rematchState,
     rematchStatusText,
@@ -222,14 +226,20 @@ export function ActionsPanel({ live, endgame }: ActionsPanelProps) {
           ) : (
             <>
               <Trophy className="w-8 h-8 lg:w-10 lg:h-10 text-yellow-500 shrink-0" />
-              <div className="min-w-0">
-                <h3 className="text-sm lg:text-base font-bold truncate">
-                  {resultHeadline}
-                </h3>
-                <p className="text-[10px] lg:text-xs text-muted-foreground truncate">
-                  {resultDetail}
+              {resultNotice ? (
+                <p className="min-w-0 text-xs lg:text-sm leading-tight font-medium">
+                  {resultNotice}
                 </p>
-              </div>
+              ) : (
+                <div className="min-w-0">
+                  <h3 className="text-sm lg:text-base font-bold truncate">
+                    {resultHeadline}
+                  </h3>
+                  <p className="text-[10px] lg:text-xs text-muted-foreground truncate">
+                    {resultDetail}
+                  </p>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -275,11 +285,17 @@ export function ActionsPanel({ live, endgame }: ActionsPanelProps) {
         <div className="h-[64px] lg:h-[84px] rounded-lg border border-dashed border-border/60 p-2 lg:p-2.5 overflow-hidden flex flex-col justify-center">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] lg:text-xs text-muted-foreground truncate">
-                {isReadOnlyView
-                  ? spectatorStatusText
-                  : rematchStatusText || "Match concluded"}
-              </span>
+              {rematchState.refusal ? (
+                <span className="text-[10px] lg:text-xs leading-tight lg:leading-tight text-red-500">
+                  {rematchState.refusal}
+                </span>
+              ) : (
+                <span className="text-[10px] lg:text-xs text-muted-foreground truncate">
+                  {isReadOnlyView
+                    ? spectatorStatusText
+                    : rematchStatusText || "Match concluded"}
+                </span>
+              )}
               <Button
                 size="sm"
                 variant="ghost"

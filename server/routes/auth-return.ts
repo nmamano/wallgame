@@ -48,6 +48,8 @@ export const safeReturnPath = (
     return null;
   }
   if (url.origin !== PROBE_ORIGIN) return null;
+  // Not the raw text: "/.//evil.example" becomes "//evil.example" only here.
+  if (url.pathname.startsWith("//")) return null;
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return null;
   return `${url.pathname}${url.search}`;
 };

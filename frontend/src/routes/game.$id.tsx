@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
+import { GameGone } from "@/components/game-gone";
 import { MatchingStagePanel } from "@/components/matching-stage-panel";
 import { PlayerTimerCard } from "@/components/player-timer-card";
 import { ActionsPanel } from "@/components/actions-panel";
@@ -295,31 +296,46 @@ function GamePageContent() {
   // Mobile Layout: measure-then-size board via ResizeObserver
   // ============================================================================
 
-  // Ref + ResizeObserver for the flex-1 board area container.
-  // All external chrome (timers, toolbar, drawer tab bar) is shrink-0,
-  // so the browser handles the height subtraction — no magic pixel constants.
-  const boardAreaRef = useRef<HTMLDivElement>(null);
-  const [boardAreaSize, setBoardAreaSize] = useState({ w: 0, h: 0 });
+  // The board's slot asks for the height of a board at full width, and flex
+  // gives it what the bars and the cards leave. So nothing here knows how high
+  // they are, and no bar can cover a clock.
+  const boardSlotRef = useRef<HTMLDivElement>(null);
+  const [boardSlot, setBoardSlot] = useState<{
+    width: number;
+    height: number;
+    /** Pixels in one rem: a person can change it in the browser. */
+    rem: number;
+  } | null>(null);
 
   useLayoutEffect(() => {
-    const el = boardAreaRef.current;
+    const el = boardSlotRef.current;
     if (!el) return;
     // Synchronous initial measurement (avoids layout flash)
-    const rect = el.getBoundingClientRect();
-    setBoardAreaSize({ w: rect.width, h: rect.height });
-    // Track subsequent changes (orientation, resize, keyboard)
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) {
-        setBoardAreaSize({
-          w: entry.contentRect.width,
-          h: entry.contentRect.height,
-        });
-      }
-    });
+    const measure = () => {
+      // The size in the layout: a rect would include the turn of the capture
+      // shake.
+      const slot = getComputedStyle(el);
+      const page = getComputedStyle(document.documentElement);
+      setBoardSlot({
+        width: parseFloat(slot.width),
+        height: parseFloat(slot.height),
+        rem: parseFloat(page.fontSize),
+      });
+    };
+    measure();
+    // Track subsequent changes (orientation, resize, keyboard, bars)
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [board.shouldRender, isLargeScreen]);
+
+  // The desktop's chat tab can be open when a tablet is turned upright. The
+  // phone layout then starts with its chat closed, and the next message needs
+  // its sign.
+  const { onTabChange } = chat;
+  useEffect(() => {
+    if (!isLargeScreen) onTabChange("history");
+  }, [isLargeScreen, onTabChange]);
 
   // Banner stack shared by the mobile and desktop trees — defined once so the
   // two layouts cannot drift (the desktop tree used to be missing the puzzle
@@ -375,35 +391,48 @@ function GamePageContent() {
     </>
   );
 
+  if (controller.isGameGone) return <GameGone />;
+
+  // Why a rematch was refused goes before how the game ended: it answers the
+  // player's last press.
+  const endgameNotice =
+    actions.endgame.rematchState.refusal ?? actions.endgame.resultNotice;
+
   if (!isLargeScreen) {
-    // Board renders flush (no padding) — the measured container IS the grid space.
+    // Board renders flush (no padding) — the measured slot IS the grid space.
     // For < 8 columns, use 8 as reference so cells don't grow oversized.
-    const mobileGapSizePx = 12;
-    const referenceColsForWidth = Math.max(cols, 8);
-    // Chrome within the main content area that reduces available board space:
-    // 2 compact timers (~30px each) + eval bar (~28px) + 3 flex gaps (12px)
-    // + bottom timer mt-2 margin (8px) + container py-1 padding (8px)
-    const mobileChromePx = 116;
-    const mobileCellSizePx =
-      boardAreaSize.w > 0
+    const gapPx = 12;
+    const columnsAcross = Math.max(cols, 8);
+    // This page can play no more moves here: the game is over, or the seat is
+    // lost.
+    const isOnlyLookedAt =
+      actions.endgame.gameStatus !== "playing" || board.isSeatLost;
+    // The minimum tappable size, while there is something to tap. A board that
+    // is only looked at may shrink to make room for the end strips (task B).
+    const minCellPx = isOnlyLookedAt ? 12 : 20;
+    const widthCellPx =
+      boardSlot &&
+      (boardSlot.width - (columnsAcross - 1) * gapPx) / columnsAcross;
+    const cellPx =
+      boardSlot && widthCellPx !== null
         ? Math.max(
-            // The minimum tappable size, while there is something to tap. A
-            // finished game's board is only looked at, so it may shrink to
-            // make room for the end strips (task B).
-            actions.endgame.gameStatus === "finished" ? 16 : 28,
+            minCellPx,
             Math.min(
-              (boardAreaSize.h -
-                mobileChromePx -
-                (rows - 1) * mobileGapSizePx) /
-                rows,
-              (boardAreaSize.w -
-                (referenceColsForWidth - 1) * mobileGapSizePx) /
-                referenceColsForWidth,
+              widthCellPx,
+              (boardSlot.height - (rows - 1) * gapPx) / rows,
             ),
           )
-        : 2 * 16; // 2rem fallback before first measurement
-    const mobileGapSizeRem = mobileGapSizePx / 16;
-    const mobileCellSizeRem = mobileCellSizePx / 16;
+        : 32; // Before the first measurement
+    const remPx = boardSlot?.rem ?? 16;
+    const isShortScreen = viewportHeight < 600;
+    // During a game the connection line and the reason of a refused move cover
+    // the moves: a strip of its own would move the board under the player's
+    // finger. Afterwards the moves stay free, because nothing on the board
+    // would clear the text, and the connection line gets its strip.
+    const topBarMessage = isOnlyLookedAt
+      ? null
+      : (board.connectionStatusText ?? board.actionError);
+    const connectionStrip = isOnlyLookedAt ? board.connectionStatusText : null;
 
     return (
       <>
@@ -430,19 +459,34 @@ function GamePageContent() {
           style={{ height: `${viewportHeight}px` }}
         >
           {/* Slim top nav */}
-          <div className="flex items-center justify-between px-2 py-1 border-b border-border shrink-0">
+          <div className="flex items-center border-b border-border pr-1 shrink-0">
             {/* From a puzzle, "back" means back to the candidate list you came from,
                 not out to the site root - otherwise trying the next one costs two
                 navigations and a scroll. */}
             <Link
               to={info.puzzleKind === "saved" ? "/puzzles" : "/"}
-              className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
+              aria-label={
+                info.puzzleKind === "saved" ? "Back to puzzles" : "Wall Game"
+              }
+              // The tap area reaches over the edge of the bar.
+              className="relative z-10 flex h-8 w-9 shrink-0 items-center justify-center text-muted-foreground transition-colors before:absolute before:left-0 before:top-0 before:h-11 before:w-11 hover:text-foreground"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span className="text-xs font-medium">
-                {info.puzzleKind === "saved" ? "Back to puzzles" : "Wall Game"}
-              </span>
             </Link>
+            <div className="relative min-w-0 flex-1">
+              <MobileMoveBar
+                formattedHistory={chat.formattedHistory}
+                historyNav={chat.historyNav}
+              />
+              {topBarMessage && (
+                <div
+                  role="status"
+                  className={`absolute inset-0 z-10 flex items-center justify-center bg-background px-1 text-center text-[11px] font-medium leading-[10.5px] ${board.connectionStatusText ? "" : "text-red-500"}`}
+                >
+                  {topBarMessage}
+                </div>
+              )}
+            </div>
             <GameHelp
               variant={info.config?.variant ?? info.defaultVariant}
               playerColors={board.playerColorsForBoard}
@@ -455,10 +499,9 @@ function GamePageContent() {
 
           {/* Main content: timers + eval bar + board — centered as a group */}
           <div
-            ref={boardAreaRef}
             data-capture-shake-stage
             onAnimationEnd={() => setCaptureFeedbackActive(false)}
-            className={`${captureFeedbackActive ? "game-capture-shake" : ""} flex flex-col flex-1 items-center justify-center min-h-0 gap-1 py-1`}
+            className={`${captureFeedbackActive ? "game-capture-shake" : ""} flex flex-col flex-1 items-center justify-center min-h-0 gap-1 py-0.5`}
           >
             {board.shouldRender ? (
               <>
@@ -488,8 +531,9 @@ function GamePageContent() {
                   </div>
                 )}
 
-                {/* Eval bar — outside the board, as a sibling */}
-                {evalBarProps && (
+                {/* Eval bar — outside the board, as a sibling. No empty place for
+                    it: the board needs the room. */}
+                {evalBarProps?.isVisible && (
                   <div className="w-full shrink-0">
                     <EvaluationBar
                       evaluation={evalBarProps.evaluation}
@@ -501,21 +545,31 @@ function GamePageContent() {
                   </div>
                 )}
 
-                {/* Board — flush, edge-to-edge, naturally sized */}
-                <div className="flex items-center justify-center w-full shrink-0">
+                {/* Board — flush, edge-to-edge */}
+                <div
+                  ref={boardSlotRef}
+                  className="flex min-h-0 w-full items-center justify-center"
+                  style={{
+                    height:
+                      widthCellPx === null
+                        ? "100%"
+                        : `${rows * widthCellPx + (rows - 1) * gapPx}px`,
+                  }}
+                >
                   <Board
                     {...gameBoardProps}
                     className="p-0"
                     maxWidth="max-w-full"
-                    gapSizeRem={mobileGapSizeRem}
-                    maxCellSizeRem={mobileCellSizeRem}
+                    gapSizeRem={gapPx / remPx}
+                    maxCellSizeRem={cellPx / remPx}
+                    pawnMarginRem={Math.min(4, cellPx / 10) / remPx}
                     flush
                   />
                 </div>
 
-                {/* Bottom compact timer — mt-2 balances the eval bar gap above the board */}
+                {/* Bottom compact timer */}
                 {timers.bottomPlayer && (
-                  <div className="w-full px-1 shrink-0 mt-2">
+                  <div className="w-full px-1 shrink-0">
                     <PlayerTimerCard
                       player={timers.bottomPlayer}
                       avatarPawn={avatarPawns[timers.bottomPlayer.playerId]}
@@ -550,31 +604,33 @@ function GamePageContent() {
             )}
           </div>
 
-          {/* The connection line. The desktop shows it under the board; the
-              phone layout had no place for it, so an outage (or a game the
-              server no longer holds) left a frozen board with no word. */}
-          {board.connectionStatusText && (
-            <div className="shrink-0 border-t border-border bg-card/90 px-3 py-1.5 text-center text-xs text-muted-foreground">
-              {board.connectionStatusText}
+          {connectionStrip && (
+            <div
+              role="status"
+              className="relative z-20 shrink-0 border-t border-border bg-card px-3 py-1.5 text-center text-xs text-muted-foreground"
+            >
+              {connectionStrip}
             </div>
           )}
-
-          {/* Horizontal move bar */}
-          <div className="shrink-0 border-t border-border">
-            <MobileMoveBar
-              formattedHistory={chat.formattedHistory}
-              historyNav={chat.historyNav}
-            />
-          </div>
-
           {/* The account offer after a guest's win (task B): a strip of its
               own above the next steps, so no button moves. */}
           {actions.endgame.winOffer && (
             <div className="shrink-0 border-t border-border bg-card/90 px-3 py-2">
               <WinOfferBlock
                 offer={actions.endgame.winOffer}
-                buttonClassName="h-8 px-3 text-sm"
+                buttonClassName={
+                  isShortScreen ? "h-8 px-2.5 text-[13px]" : "h-8 px-3 text-sm"
+                }
+                short={isShortScreen}
               />
+            </div>
+          )}
+          {/* A whole sentence about how the game ended: the toolbar below cuts
+              its text at two lines beside the buttons. Above the board, which
+              paints over its own box on a phone held sideways. */}
+          {endgameNotice && (
+            <div className="relative z-20 shrink-0 border-t border-border bg-card px-3 py-2 text-center text-sm">
+              {endgameNotice}
             </div>
           )}
           {/* The end of a daily video's puzzle: its next step gets a strip of
@@ -613,18 +669,17 @@ function GamePageContent() {
             </div>
           )}
 
-          {/* Floating action toolbar */}
-          <div className="shrink-0">
+          {/* Bottom bar: the actions, then Chat and Settings */}
+          <div className="flex shrink-0 items-stretch border-t border-border bg-card/90 backdrop-blur">
             <MobileActionToolbar
               live={actions.live}
               endgame={actions.endgame}
             />
-          </div>
-
-          {/* Bottom drawer tab bar + drawer */}
-          <div className="shrink-0">
             <MobileGameDrawer
               chatTabHighlighted={chat.chatTabHighlighted}
+              onChatOpenChange={(isOpen) =>
+                chat.onTabChange(isOpen ? "chat" : "history")
+              }
               chatChannel={chat.chatChannel}
               messages={chat.messages}
               chatInput={chat.chatInput}

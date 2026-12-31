@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MessageSquare, Settings2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { GameChatPanel, type ChatMessage } from "@/components/game-chat-panel";
 import { GameInfoPanel } from "@/components/game-info-panel";
@@ -13,7 +14,10 @@ import type { PlayerType } from "@/lib/gameViewModel";
 type DrawerTab = "chat" | "settings";
 
 interface MobileGameDrawerProps {
+  /** A message that the player has not seen. */
   chatTabHighlighted: boolean;
+  /** The page counts a message as seen while the chat is open. */
+  onChatOpenChange: (isOpen: boolean) => void;
 
   // Chat props
   chatChannel: "game" | "team" | "audience";
@@ -50,8 +54,7 @@ interface MobileGameDrawerProps {
 }
 
 /**
- * Bottom-sheet drawer for mobile game page.
- * Contains two tabs: Chat and Settings.
+ * Two icons, Chat and Settings, and the bottom sheet that they open.
  * Move history navigation is handled by MobileMoveBar instead.
  */
 export function MobileGameDrawer(props: MobileGameDrawerProps) {
@@ -61,39 +64,48 @@ export function MobileGameDrawer(props: MobileGameDrawerProps) {
   const openTab = (tab: DrawerTab) => {
     setActiveTab(tab);
     setIsOpen(true);
+    props.onChatOpenChange(tab === "chat");
   };
 
-  const tabButtonClass = (tab: DrawerTab, highlighted: boolean) => {
-    const isActive = isOpen && activeTab === tab;
-    const base =
-      "flex items-center gap-1 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer rounded-md";
-    if (isActive) return `${base} text-primary bg-primary/10`;
-    if (highlighted) return `${base} text-primary animate-pulse`;
-    return `${base} text-muted-foreground hover:text-foreground`;
-  };
+  const hasNews = props.chatTabHighlighted;
+  const iconClass = "relative h-11 w-11 -my-0.5 text-muted-foreground";
 
   return (
     <>
-      {/* Tab bar — always visible at the bottom of the mobile layout */}
-      <div className="flex items-center justify-center gap-2 w-full py-1 bg-card/90 backdrop-blur border-t border-border">
-        <button
-          className={tabButtonClass("chat", props.chatTabHighlighted)}
+      <div className="flex shrink-0 items-center border-l border-border">
+        <Button
+          variant="ghost"
+          size="icon"
+          className={hasNews ? `${iconClass} text-primary` : iconClass}
+          aria-label={hasNews ? "Chat, new message" : "Chat"}
+          aria-haspopup="dialog"
           onClick={() => openTab("chat")}
         >
-          <MessageSquare className="w-3.5 h-3.5" />
-          Chat
-        </button>
-        <button
-          className={tabButtonClass("settings", false)}
+          <MessageSquare className="w-4 h-4" />
+          {hasNews && (
+            <span className="absolute right-2 top-2 h-2.5 w-2.5 animate-pulse rounded-full border border-background bg-primary" />
+          )}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={iconClass}
+          aria-label="Settings"
+          aria-haspopup="dialog"
           onClick={() => openTab("settings")}
         >
-          <Settings2 className="w-3.5 h-3.5" />
-          Settings
-        </button>
+          <Settings2 className="w-4 h-4" />
+        </Button>
       </div>
 
       {/* Vaul drawer */}
-      <Drawer open={isOpen} onOpenChange={setIsOpen}>
+      <Drawer
+        open={isOpen}
+        onOpenChange={(open) => {
+          setIsOpen(open);
+          if (!open) props.onChatOpenChange(false);
+        }}
+      >
         <DrawerContent className="max-h-[70dvh]">
           <DrawerTitle className="sr-only">
             {activeTab === "chat" ? "Chat" : "Settings"}

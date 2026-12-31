@@ -63,9 +63,9 @@ async function pickDisplayName(): Promise<{
  * with default settings. Returns the user_id.
  *
  * Safe when several requests run it at the same time for one identity (board
- * task f48aa0ba): the sign-in callback and a signed-in request do that at
- * every sign-up. The user row, its sign-in row and its settings row are
- * written in ONE transaction, and the sign-in row is inserted with ON
+ * task f48aa0ba): the first signed-in requests of the page do that at every
+ * sign-up. The user row, its sign-in row and its settings row are written in
+ * ONE transaction, and the sign-in row is inserted with ON
  * CONFLICT DO NOTHING on its unique auth_user_id. Postgres makes a second
  * insert of the same auth_user_id wait until the first transaction ends; if
  * the first committed, the second inserts nothing, rolls its whole
@@ -182,7 +182,7 @@ export async function getUserFromKinde(kindeUser: User): Promise<UserInfo> {
     .where(eq(userAuthTable.authUserId, authUserId))
     .limit(1);
 
-  // If user doesn't exist, create them (fallback for callback failures)
+  // If user doesn't exist, create them: this is their first request
   if (userData.length === 0) {
     const userId = await ensureUserExists(kindeUser);
     // After creating, fetch user info

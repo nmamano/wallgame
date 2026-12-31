@@ -10,7 +10,10 @@ import { loadDeletedLogins, startDeletionSweep } from "./account-deletion";
 import { createApp } from "./app";
 import { loadAppBundle } from "./app-build";
 import { loadHtmlShell } from "./routes/html-shell";
-import { startSessionMaintenance } from "./games/session-maintenance";
+import {
+  startSessionMaintenance,
+  startUnjoinedRematchCheck,
+} from "./games/session-maintenance";
 import {
   endGameEngineSessions,
   hasGameConnections,
@@ -53,12 +56,19 @@ for (let attempt = 1; ; attempt++) {
 // machine. Without it Bun listens on every network, and production needs that:
 // its proxy reaches the container from outside. So a setting that someone
 // forgets can never take the live site offline.
+//
+// Without idleTimeout, Bun drops a request that has no answer after 10 seconds.
+// The handler goes on, but nobody hears it, and the proxy then sends a GET a
+// second time. The longest wait of our own is 30 seconds, for the database. A
+// websocket does not use this limit: it has its own.
 Bun.serve({
   hostname: process.env.LISTEN_ADDRESS,
+  idleTimeout: 60,
   fetch: app.fetch,
   websocket,
 });
 startSessionMaintenance(hasGameConnections, endGameEngineSessions);
+startUnjoinedRematchCheck();
 startBgsJanitor();
 startDeletionSweep();
 

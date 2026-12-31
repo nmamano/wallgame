@@ -2,13 +2,14 @@
  * One sign-in makes exactly one account, also when two requests create it at
  * the same time (board task f48aa0ba).
  *
- * A sign-in reaches ensureUserExists from two places: the sign-in callback,
- * and any signed-in request that finds no account yet (getUserFromKinde). On
- * 2026-12-04 both ran for one new sign-up within 11 ms. Each saw no account,
- * each inserted a users row, and the second sign-in row failed on its unique
- * key: production kept a users row with no sign-in identity, and the sign-up
- * counted twice. These tests start the calls together, on separate pool
- * connections, so they reach the insert at the same time.
+ * Any signed-in request that finds no account yet makes it (getUserFromKinde),
+ * and a page sends several at once. On 2026-12-04 two ran for one new sign-up
+ * within 11 ms (one was the sign-in callback, which made accounts until
+ * 2026-12-30). Each saw no account, each inserted a users row, and the second
+ * sign-in row failed on its unique key: production kept a users row with no
+ * sign-in identity, and the sign-up counted twice. These tests start the calls
+ * together, on separate pool connections, so they reach the insert at the same
+ * time.
  */
 import { describe, it, beforeAll, afterAll, expect } from "bun:test";
 import type { StartedTestContainer } from "testcontainers";
@@ -104,19 +105,21 @@ describe("sign-in find-or-create", () => {
     expect(await orphanUserCount()).toBe(orphansBefore);
   });
 
-  it("the callback and a signed-in request at the same time make one account", async () => {
-    // The production shape: the callback's ensureUserExists and a request's
-    // getUserFromKinde for the same new identity.
-    const id = "race-callback-and-request";
+  it("the first requests of the page at the same time make one account", async () => {
+    // The production shape: each of them finds no account yet.
+    const id = "race-first-requests";
     const orphansBefore = await orphanUserCount();
-    const [created, info] = await Promise.all([
-      helpers.ensureUserExists(kindeUser(id)),
-      helpers.getUserFromKinde(kindeUser(id)),
-    ]);
+    const infos = await Promise.all(
+      Array.from({ length: PARALLEL }, () =>
+        helpers.getUserFromKinde(kindeUser(id)),
+      ),
+    );
 
-    expect(info.userId).toBe(created);
     const rows = await rowsFor(id);
     expect(rows.auth).toHaveLength(1);
+    expect(infos.map((info) => info.userId)).toEqual(
+      times(rows.auth[0].userId),
+    );
     expect(rows.settings).toHaveLength(1);
     expect(await orphanUserCount()).toBe(orphansBefore);
   });

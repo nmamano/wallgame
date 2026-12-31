@@ -36,18 +36,16 @@ import {
   isMovablePawnType,
   requirePawnCell,
 } from "../../../shared/domain/pawns";
+import { type PlayerColor, resolvePlayerColor } from "@/lib/player-colors";
 import {
-  type PlayerColor,
-  resolvePlayerColor,
-  resolvePlayerColorPair,
-} from "@/lib/player-colors";
+  FIRST_SEAT_ORDER,
+  nextSeatOrder,
+  resolveSeatColors,
+  seatOfPerson,
+  type SeatOrder,
+} from "@/lib/seat-order";
 import type { GameConfiguration } from "../../../shared/domain/game-types";
-import {
-  userQueryOptions,
-  fetchGameSession,
-  abortGameSession,
-  launchPuzzle,
-} from "@/lib/api";
+import { userQueryOptions, abortGameSession, launchPuzzle } from "@/lib/api";
 import { useLaunchWhenOpen } from "@/components/launch-when-open";
 import { findPuzzleBot } from "@/lib/puzzle-launch";
 import { useSettings } from "@/hooks/use-settings";
@@ -103,6 +101,7 @@ import {
   computeLastWalls,
   buildPlayerName,
   formatWinReason,
+  neverJoinedWords,
   resignCauseWords,
   sanitizePlayerList,
 } from "@/lib/gameViewModel";
@@ -123,7 +122,7 @@ import { ONE_ACTION_USED } from "@/components/end-turn-button";
 import { isEmbedded } from "@/lib/embedded-mode";
 import { ratedSeatPrompt } from "@/lib/rated-seat-prompt";
 import { currentSitePath } from "@/lib/auth-links";
-import { siteOrigin } from "@/lib/site-origin";
+import { appBuild, siteOrigin } from "@/lib/site-origin";
 
 export interface LocalPreferences {
   pawnColor: PlayerColor;
@@ -170,6 +169,8 @@ export interface RematchState {
   requestId: number;
   decliner?: PlayerId;
   offerer?: PlayerId;
+  /** Why the player's last press was refused. The next rematch event ends it. */
+  refusal?: string;
 }
 
 type ReadOnlyAccess = Extract<
@@ -217,10 +218,13 @@ const DEFAULT_PLAYER_COLORS: Record<PlayerId, PlayerColor> = {
   2: "blue",
 };
 
+/** A seat as the start of a game knows it: see `localSeatViews`. */
+type LocalSeat = Omit<GamePlayer, "name" | "color">;
+
 interface StoredLocalGameConfig {
   config?: Partial<GameConfiguration>;
   players?: PlayerType[];
-  nextSeatOrder?: [number, number];
+  nextSeatOrder?: SeatOrder;
   matchScore?: number[];
   matchDraws?: number;
 }
@@ -314,8 +318,16 @@ export function useGamePageController(gameId: string) {
   useEffect(() => {
     const controller = new MusicController(musicEnabledRef);
     musicControllerRef.current = controller;
+    // In the app, no song goes on after "Home" or with the screen off.
+    const followScreen = () =>
+      controller.setHidden(document.visibilityState === "hidden");
+    if (appBuild()) {
+      followScreen();
+      document.addEventListener("visibilitychange", followScreen);
+    }
 
     return () => {
+      document.removeEventListener("visibilitychange", followScreen);
       controller.teardown();
       musicControllerRef.current = null;
     };
@@ -430,19 +442,11 @@ export function useGamePageController(gameId: string) {
     [],
   );
 
-  const applyMatchSnapshotIfCurrent = useCallback(
-    (snapshot: GameSnapshot): boolean => {
+  const applyMatchSnapshot = useCallback(
+    (snapshot: GameSnapshot) => {
       applyServerUpdate({ type: "match", snapshot });
-      return true;
     },
     [applyServerUpdate],
-  );
-
-  const handleMatchSnapshotUpdate = useCallback(
-    (snapshot: GameSnapshot) => {
-      void applyMatchSnapshotIfCurrent(snapshot);
-    },
-    [applyMatchSnapshotIfCurrent],
   );
 
   const maskToken = useCallback((value?: string | null) => {
@@ -480,7 +484,7 @@ export function useGamePageController(gameId: string) {
   } = useOnlineGameSession({
     gameId,
     localPreferences,
-    onMatchSnapshotUpdate: handleMatchSnapshotUpdate,
+    onMatchSnapshotUpdate: applyMatchSnapshot,
     debugMatch,
     enabled: shouldUseOnlineSession,
   });
@@ -489,6 +493,8 @@ export function useGamePageController(gameId: string) {
   const isCreator = localRole === "host";
 
   const accessKind = access?.kind ?? null;
+  /** The server does not know this game: a wrong link, or one that is not kept. */
+  const isGameGone = accessKind === "not-found";
   const readOnlyAccess = useMemo<ReadOnlyAccess | null>(() => {
     if (!access) {
       return null;
@@ -567,7 +573,6 @@ export function useGamePageController(gameId: string) {
 
   const spectatorSessionRef = useRef<SpectatorSession | null>(null);
   const spectatorInitializedRef = useRef(false);
-  const isMultiplayerMatchRef = useRef(isMultiplayerMatch);
   const chatHandlerRef = useRef<{
     onMessage: (msg: {
       channel: "game" | "team" | "audience";
@@ -579,9 +584,6 @@ export function useGamePageController(gameId: string) {
     onError: (err: { code: string; message: string }) => void;
   } | null>(null);
   const mySocketIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    isMultiplayerMatchRef.current = isMultiplayerMatch;
-  }, [isMultiplayerMatch]);
   const [spectatorStatus, setSpectatorStatus] = useState<{
     isLoading: boolean;
     error: string | null;
@@ -659,11 +661,15 @@ export function useGamePageController(gameId: string) {
     setMatchParticipants(playerTypes);
   }, [isMultiplayerMatch, playerTypes]);
 
-  const primaryLocalPlayerId = useMemo<PlayerId | null>(() => {
-    const idx = playerTypes.findIndex((type) => type === "you");
-    if (idx === -1) return null;
-    return (idx + 1) as PlayerId;
-  }, [playerTypes]);
+  const [seatOrder, setSeatOrder] = useState<SeatOrder>(FIRST_SEAT_ORDER);
+  // With two people on this device, both seats are "you"; the first person is You.
+  const primaryLocalPlayerId = useMemo<PlayerId | null>(
+    () =>
+      [0, 1]
+        .map((person) => seatOfPerson(seatOrder, person))
+        .find((playerId) => playerTypes[playerId - 1] === "you") ?? null,
+    [playerTypes, seatOrder],
+  );
 
   /** See buildSeatViewsFromSnapshot: a video's puzzle keeps the record's look. */
   const looksAsRecorded = viewModel.match?.puzzle?.kind === "game";
@@ -684,10 +690,12 @@ export function useGamePageController(gameId: string) {
   }, [viewModel.match, isMultiplayerMatch, isReadOnlySession, looksAsRecorded]);
 
   const playerColorsForBoard = useMemo(() => {
-    const colors: Record<PlayerId, PlayerColor> = {
-      1: DEFAULT_PLAYER_COLORS[1],
-      2: DEFAULT_PLAYER_COLORS[2],
-    };
+    const colors = { ...DEFAULT_PLAYER_COLORS };
+    if (seatOfPerson(seatOrder, 0) === 2) {
+      // The defaults belong to the people too, not to their seats.
+      colors[1] = DEFAULT_PLAYER_COLORS[2];
+      colors[2] = DEFAULT_PLAYER_COLORS[1];
+    }
     if (primaryLocalPlayerId && !looksAsRecorded) {
       colors[primaryLocalPlayerId] = localPreferences.pawnColor;
     }
@@ -699,11 +707,12 @@ export function useGamePageController(gameId: string) {
       colors[playerId] = value;
     });
 
-    return resolvePlayerColorPair(colors[1], colors[2]);
+    return resolveSeatColors(colors, seatOrder);
   }, [
     friendColorOverrides,
     localPreferences.pawnColor,
     primaryLocalPlayerId,
+    seatOrder,
     looksAsRecorded,
   ]);
 
@@ -731,18 +740,14 @@ export function useGamePageController(gameId: string) {
     (
       incomingConfig: GameConfiguration,
       incomingPlayers: PlayerType[],
-      options?: { forceYouFirst?: boolean },
+      nextOrder: SeatOrder = FIRST_SEAT_ORDER,
     ) => {
       const nextGameId = currentGameIdRef.current + 1;
       currentGameIdRef.current = nextGameId;
       setGameInstanceId(nextGameId);
       const sanitizedPlayers = sanitizePlayerList(incomingPlayers, {
-        forceYouFirst: options?.forceYouFirst ?? true,
+        forceYouFirst: false,
       });
-      const nextPrimaryLocalPlayerId = (() => {
-        const idx = sanitizedPlayers.findIndex((type) => type === "you");
-        return ((idx === -1 ? 0 : idx) + 1) as PlayerId;
-      })();
       const state = new GameState(incomingConfig, Date.now());
 
       // Update view model with new game state
@@ -754,6 +759,7 @@ export function useGamePageController(gameId: string) {
       });
 
       setPlayerTypes(sanitizedPlayers);
+      setSeatOrder(nextOrder);
       setSelectedPawnId(null);
       setDraggingPawnId(null);
       setActionError(null);
@@ -782,31 +788,15 @@ export function useGamePageController(gameId: string) {
       });
       seatActionsRef.current = controllers;
 
-      const initialPlayers: GamePlayer[] = sanitizedPlayers.map(
-        (type, index) => ({
+      setLocalSeats(
+        sanitizedPlayers.map((type, index) => ({
           id: `p${index + 1}`,
           playerId: (index + 1) as PlayerId,
-          name: buildPlayerName(type, index, localPreferences.displayName),
           rating: 1500,
-          color:
-            index + 1 === nextPrimaryLocalPlayerId
-              ? localPreferences.pawnColor
-              : DEFAULT_PLAYER_COLORS[(index + 1) as PlayerId],
           type,
           isOnline: type === "you" || type.includes("bot"),
-        }),
+        })),
       );
-      seatViewsRef.current = initialPlayers;
-      setFallbackSeatViews(initialPlayers);
-
-      const matchingList: MatchingPlayer[] = initialPlayers.map((player) => ({
-        id: player.id,
-        type: player.type,
-        name: player.name,
-        isReady: player.type === "you",
-        isYou: player.type === "you",
-      }));
-      setMatchingPlayers(matchingList);
 
       setRematchState((prev) => ({
         status: "idle",
@@ -820,7 +810,7 @@ export function useGamePageController(gameId: string) {
     // stable setters from useBoardInteractions, so they don't need to be in the dependency array.
     // They're accessed via closure and are guaranteed stable by React's useState.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [applyServerUpdate, localPreferences, seatActionsRef],
+    [applyServerUpdate, seatActionsRef],
   );
 
   useEffect(() => {
@@ -856,32 +846,12 @@ export function useGamePageController(gameId: string) {
         if (isInitial) {
           const playerTypes: PlayerType[] =
             seat.playerId === 1 ? ["you", "friend"] : ["friend", "you"];
-          initializeGame(config, playerTypes, { forceYouFirst: false });
+          initializeGame(config, playerTypes);
           setPlayerTypes(playerTypes);
           seatActionsRef.current[seat.playerId] = controller;
           gameInitializedRef.current = true;
         }
 
-        if (
-          state.moveCount === 0 &&
-          isMultiplayerMatchRef.current &&
-          seat &&
-          gameInitializedRef.current
-        ) {
-          fetchGameSession({
-            gameId,
-            token: seat.token,
-          })
-            .then((details) => {
-              applyMatchSnapshotIfCurrent(details.snapshot);
-            })
-            .catch((err) => {
-              console.error(
-                "[game-page] Failed to refresh match snapshot on new game",
-                err,
-              );
-            });
-        }
         const resolvedState = hydrateGameStateFromSerialized(state, config);
         if (resolvedState.status === "playing") {
           setRematchState((prev) => {
@@ -920,9 +890,7 @@ export function useGamePageController(gameId: string) {
         // message could restore it, and that message needs the opponent to
         // move - impossible while the turn is yours.
       },
-      onMatchStatus: (snapshot) => {
-        applyMatchSnapshotIfCurrent(snapshot);
-      },
+      onMatchStatus: applyMatchSnapshot,
       onRematchOffer: (playerId) => {
         const offerer = playerId as PlayerId;
         rematchRequestIdRef.current += 1;
@@ -944,6 +912,7 @@ export function useGamePageController(gameId: string) {
           ...prev,
           status: "declined",
           decliner,
+          refusal: undefined,
           responses: {
             ...prev.responses,
             [decliner]: "declined",
@@ -990,7 +959,7 @@ export function useGamePageController(gameId: string) {
   }, [
     remoteConnection,
     addSystemMessage,
-    applyMatchSnapshotIfCurrent,
+    applyMatchSnapshot,
     applyServerUpdate,
     debugMatch,
     gameId,
@@ -1053,7 +1022,24 @@ export function useGamePageController(gameId: string) {
     gameStateRef.current = gameState;
   }, [gameState]);
 
-  const [fallbackSeatViews, setFallbackSeatViews] = useState<GamePlayer[]>([]);
+  const [localSeats, setLocalSeats] = useState<LocalSeat[]>([]);
+  // The name and the colour come from the settings, which can arrive or change
+  // during the game: they are added here, so that they never start a new one.
+  const localSeatViews = useMemo(
+    () =>
+      localSeats.map(
+        (seat): GamePlayer => ({
+          ...seat,
+          name: buildPlayerName(
+            seat.type,
+            seatOrder[seat.playerId - 1],
+            localPreferences.displayName,
+          ),
+          color: playerColorsForBoard[seat.playerId],
+        }),
+      ),
+    [localSeats, seatOrder, localPreferences.displayName, playerColorsForBoard],
+  );
 
   const players = useMemo((): GamePlayer[] => {
     if (matchSnapshot) {
@@ -1064,33 +1050,11 @@ export function useGamePageController(gameId: string) {
       });
     }
 
-    if (fallbackSeatViews.length === 0) {
-      return fallbackSeatViews;
-    }
-
-    // No snapshot yet; reuse the fallback list but reapply local overrides.
-    const normalizedFallback = fallbackSeatViews.map((player) => {
-      const isLocal = player.playerId === primaryLocalPlayerId;
-      const resolvedColor =
-        playerColorsForBoard[player.playerId] ?? player.color;
-
-      if (isLocal) {
-        return {
-          ...player,
-          color: resolvedColor,
-        };
-      }
-
-      return {
-        ...player,
-        color: resolvedColor,
-      };
-    });
-
-    return normalizedFallback;
+    // No snapshot (yet).
+    return localSeatViews;
   }, [
     matchSnapshot,
-    fallbackSeatViews,
+    localSeatViews,
     primaryLocalPlayerId,
     localPreferences,
     playerColorsForBoard,
@@ -1121,10 +1085,7 @@ export function useGamePageController(gameId: string) {
 
   const applySpectatorSnapshotUpdate = useCallback(
     (snapshot: GameSnapshot) => {
-      const applied = applyMatchSnapshotIfCurrent(snapshot);
-      if (!applied) {
-        return;
-      }
+      applyMatchSnapshot(snapshot);
       setPlayerTypes((prev) => {
         const matches =
           prev.length === SPECTATOR_PLAYER_TYPES.length &&
@@ -1138,7 +1099,7 @@ export function useGamePageController(gameId: string) {
         return matches ? prev : SPECTATOR_PLAYER_TYPES;
       });
     },
-    [applyMatchSnapshotIfCurrent],
+    [applyMatchSnapshot],
   );
 
   const applySpectatorStateUpdate = useCallback(
@@ -1264,7 +1225,6 @@ export function useGamePageController(gameId: string) {
     seatActionsRef,
     spectatorBootstrap,
   ]);
-  const [matchingPlayers, setMatchingPlayers] = useState<MatchingPlayer[]>([]);
   const [activeTab, setActiveTab] = useState<"chat" | "history">("history");
   const [chatChannel, setChatChannel] = useState<"game" | "team" | "audience">(
     "game",
@@ -1528,6 +1488,7 @@ export function useGamePageController(gameId: string) {
       setRematchState((prev) => ({
         ...prev,
         status: "idle",
+        refusal: undefined,
         responses: { 1: "pending", 2: "pending" },
       }));
       addSystemMessage(
@@ -1624,6 +1585,20 @@ export function useGamePageController(gameId: string) {
   }, [isRemoteFlow, localPreferences.displayName, resolvedMatchType]);
   const hostAbortedLatch = waitingAccessReason === "host-aborted";
 
+  const matchingPlayers = useMemo(
+    () =>
+      localSeatViews.map(
+        ({ id, type, name }): MatchingPlayer => ({
+          id,
+          type,
+          name,
+          isReady: type === "you",
+          isYou: type === "you",
+        }),
+      ),
+    [localSeatViews],
+  );
+
   const matchingPanelPlayers: MatchingPlayer[] = useMemo(() => {
     if (isRemoteFlow && authoritativeMatchStatus) {
       const resolvedOpponentType: PlayerType =
@@ -1666,8 +1641,9 @@ export function useGamePageController(gameId: string) {
   // matching panel for that transient null state causes a Dialog open→close
   // flash (and on fresh page loads the Radix Dialog overlay can get stuck).
   const lifecycleIsWaiting =
-    authoritativeLifecycle === "waiting" ||
-    (authoritativeLifecycle == null && access != null);
+    !isGameGone &&
+    (authoritativeLifecycle === "waiting" ||
+      (authoritativeLifecycle == null && access != null));
   const isAuthoritativeWaiting =
     isRemoteFlow && !isReadOnlySession && lifecycleIsWaiting;
   const matchingPanelOpen = isRemoteFlow
@@ -1709,8 +1685,9 @@ export function useGamePageController(gameId: string) {
     waitingAccessReason,
   ]);
 
-  const pendingTurnRequestRef = useRef<PlayerId | null>(null);
-  const seatOrderIndicesRef = useRef<[number, number]>([0, 1]);
+  /** The open request for a move. A new game has the same player ids, so a
+   * request that ends knows itself by this object, not by its player. */
+  const pendingTurnRequestRef = useRef<{ playerId: PlayerId } | null>(null);
   const [gameInstanceId, setGameInstanceId] = useState(0);
   const currentGameIdRef = useRef(0);
   const lastScoredGameIdRef = useRef(0);
@@ -2484,6 +2461,10 @@ export function useGamePageController(gameId: string) {
     [addSystemMessage, getPlayerName],
   );
 
+  const setRematchRefusal = useCallback((refusal: string | undefined) => {
+    setRematchState((prev) => ({ ...prev, refusal }));
+  }, []);
+
   const handleAcceptRematch = useCallback(() => {
     if (!primaryLocalPlayerId) return;
     if (!canOfferRematch) return;
@@ -2494,7 +2475,7 @@ export function useGamePageController(gameId: string) {
         !seatController ||
         typeof seatController.respondToRematch !== "function"
       ) {
-        setActionError(
+        setRematchRefusal(
           describeControllerError(actionKind, {
             kind: "ControllerUnavailable",
             action: actionKind,
@@ -2502,12 +2483,14 @@ export function useGamePageController(gameId: string) {
         );
         return;
       }
-      setActionError(null);
+      setRematchRefusal(undefined);
       void seatController
         .respondToRematch("accepted")
         .then((result) => {
           if (!result.ok) {
-            setActionError(describeControllerError(actionKind, result.error));
+            setRematchRefusal(
+              describeControllerError(actionKind, result.error),
+            );
             return;
           }
           setRematchState((prev) => {
@@ -2527,7 +2510,7 @@ export function useGamePageController(gameId: string) {
         })
         .catch((error) => {
           console.error(error);
-          setActionError(
+          setRematchRefusal(
             buildUnexpectedControllerErrorMessage(actionKind, error),
           );
         });
@@ -2541,7 +2524,7 @@ export function useGamePageController(gameId: string) {
     isMultiplayerMatch,
     primaryLocalPlayerId,
     respondToRematch,
-    setActionError,
+    setRematchRefusal,
     getSeatController,
   ]);
 
@@ -2555,7 +2538,7 @@ export function useGamePageController(gameId: string) {
         !seatController ||
         typeof seatController.respondToRematch !== "function"
       ) {
-        setActionError(
+        setRematchRefusal(
           describeControllerError(actionKind, {
             kind: "ControllerUnavailable",
             action: actionKind,
@@ -2563,12 +2546,14 @@ export function useGamePageController(gameId: string) {
         );
         return;
       }
-      setActionError(null);
+      setRematchRefusal(undefined);
       void seatController
         .respondToRematch("declined")
         .then((result) => {
           if (!result.ok) {
-            setActionError(describeControllerError(actionKind, result.error));
+            setRematchRefusal(
+              describeControllerError(actionKind, result.error),
+            );
             return;
           }
           setRematchState((prev) => ({
@@ -2586,7 +2571,7 @@ export function useGamePageController(gameId: string) {
         })
         .catch((error) => {
           console.error(error);
-          setActionError(
+          setRematchRefusal(
             buildUnexpectedControllerErrorMessage(actionKind, error),
           );
         });
@@ -2600,7 +2585,7 @@ export function useGamePageController(gameId: string) {
     isMultiplayerMatch,
     primaryLocalPlayerId,
     respondToRematch,
-    setActionError,
+    setRematchRefusal,
     getSeatController,
   ]);
 
@@ -2613,7 +2598,7 @@ export function useGamePageController(gameId: string) {
     const actionKind: ControllerActionKind = "offerRematch";
     const seatController = getSeatController(primaryLocalPlayerId);
     if (!seatController || typeof seatController.offerRematch !== "function") {
-      setActionError(
+      setRematchRefusal(
         describeControllerError(actionKind, {
           kind: "ControllerUnavailable",
           action: actionKind,
@@ -2622,12 +2607,12 @@ export function useGamePageController(gameId: string) {
       return;
     }
     if (!primaryLocalPlayerId) return;
-    setActionError(null);
+    setRematchRefusal(undefined);
     void seatController
       .offerRematch()
       .then((result) => {
         if (!result.ok) {
-          setActionError(describeControllerError(actionKind, result.error));
+          setRematchRefusal(describeControllerError(actionKind, result.error));
           return;
         }
         rematchRequestIdRef.current += 1;
@@ -2645,7 +2630,7 @@ export function useGamePageController(gameId: string) {
       })
       .catch((error) => {
         console.error(error);
-        setActionError(
+        setRematchRefusal(
           buildUnexpectedControllerErrorMessage(actionKind, error),
         );
       });
@@ -2655,7 +2640,7 @@ export function useGamePageController(gameId: string) {
     isMultiplayerMatch,
     openRematchWindow,
     primaryLocalPlayerId,
-    setActionError,
+    setRematchRefusal,
     getSeatController,
   ]);
 
@@ -2810,10 +2795,7 @@ export function useGamePageController(gameId: string) {
     if (config) {
       payload.config = config;
     }
-    payload.nextSeatOrder = [
-      seatOrderIndicesRef.current[1] ?? 0,
-      seatOrderIndicesRef.current[0] ?? 1,
-    ];
+    payload.nextSeatOrder = nextSeatOrder(seatOrder);
     payload.matchScore = [...localMatchScore];
     payload.matchDraws = matchDraws;
     sessionStorage.setItem(
@@ -2836,6 +2818,7 @@ export function useGamePageController(gameId: string) {
     matchDraws,
     navigate,
     playerTypes,
+    seatOrder,
   ]);
 
   useEffect(() => {
@@ -2852,8 +2835,9 @@ export function useGamePageController(gameId: string) {
       return;
     }
     // With isUpdateNeeded, the phone app loads its new version and comes back to
-    // this page. A local game would be in the way, and nobody asked for it.
-    if (isMultiplayerMatch || isUpdateNeeded) {
+    // this page. A local game would be in the way, and nobody asked for it. The
+    // same for the link of a game that is gone.
+    if (isMultiplayerMatch || isUpdateNeeded || isGameGone) {
       setHasLocalConfig(false);
       setLoadError(null);
       setIsLoadingConfig(false);
@@ -2865,7 +2849,7 @@ export function useGamePageController(gameId: string) {
     let resolvedConfig = DEFAULT_CONFIG;
     let resolvedPlayers = DEFAULT_PLAYERS;
 
-    let storedSeatOrder: [number, number] | null = null;
+    let storedSeatOrder: SeatOrder | null = null;
     let storedMatchScore: number[] | null = null;
     let storedMatchDraws: number | null = null;
 
@@ -2927,13 +2911,9 @@ export function useGamePageController(gameId: string) {
     currentGameIdRef.current = 0;
     setGameInstanceId(0);
 
-    // Randomly determine which participant becomes Player 1 (who starts first).
-    // seatOrder[0] is the participant index for Player 1, seatOrder[1] for Player 2.
     // See game-types.ts for terminology: Player A/B (setup roles) vs Player 1/2 (game logic).
-    const seatOrder =
-      storedSeatOrder ?? (Math.random() < 0.5 ? [0, 1] : [1, 0]);
-    seatOrderIndicesRef.current = seatOrder;
-    const playersForGame = seatOrder.map(
+    const orderForGame = storedSeatOrder ?? FIRST_SEAT_ORDER;
+    const playersForGame = orderForGame.map(
       (participantIndex) => participants[participantIndex],
     );
 
@@ -2958,9 +2938,7 @@ export function useGamePageController(gameId: string) {
       variantConfig,
     };
 
-    initializeGame(configWithVariant, playersForGame, {
-      forceYouFirst: false,
-    });
+    initializeGame(configWithVariant, playersForGame, orderForGame);
     setIsLoadingConfig(false);
 
     return () => {
@@ -2980,6 +2958,7 @@ export function useGamePageController(gameId: string) {
     isResolvingAccess,
     isMultiplayerMatch,
     isUpdateNeeded,
+    isGameGone,
     isReadOnlySession,
     resetViewModel,
   ]);
@@ -3048,7 +3027,7 @@ export function useGamePageController(gameId: string) {
 
     const winnerId = gameState.result.winner;
     if (winnerId) {
-      const participantIndex = seatOrderIndicesRef.current[winnerId - 1];
+      const participantIndex = seatOrder[winnerId - 1];
       if (participantIndex != null) {
         setLocalMatchScore((prev) => {
           const targetLength = prev.length || matchParticipants.length || 2;
@@ -3084,6 +3063,7 @@ export function useGamePageController(gameId: string) {
     isReadOnlySession,
     matchParticipants.length,
     openRematchWindow,
+    seatOrder,
   ]);
 
   useEffect(() => {
@@ -3132,7 +3112,7 @@ export function useGamePageController(gameId: string) {
   const requestMoveForPlayer = useCallback(
     (playerId: PlayerId) => {
       if (interactionLocked) return;
-      if (pendingTurnRequestRef.current === playerId) return;
+      if (pendingTurnRequestRef.current?.playerId === playerId) return;
 
       const currentState = gameStateRef.current;
       if (currentState?.status !== "playing") return;
@@ -3140,7 +3120,8 @@ export function useGamePageController(gameId: string) {
       const controller = seatActionsRef.current[playerId];
       if (!controller || !isSupportedController(controller)) return;
 
-      pendingTurnRequestRef.current = playerId;
+      const request = { playerId };
+      pendingTurnRequestRef.current = request;
 
       if (isLocalController(controller)) {
         setLocalActivePlayerId(playerId);
@@ -3167,7 +3148,7 @@ export function useGamePageController(gameId: string) {
           setActionError(null);
         })
         .catch((error) => {
-          if (error) {
+          if (error && pendingTurnRequestRef.current === request) {
             console.error(error);
             setActionError(
               error instanceof Error
@@ -3177,12 +3158,9 @@ export function useGamePageController(gameId: string) {
           }
         })
         .finally(() => {
-          if (pendingTurnRequestRef.current === playerId) {
-            pendingTurnRequestRef.current = null;
-          }
-          if (isLocalController(controller)) {
-            setLocalActivePlayerId((prev) => (prev === playerId ? null : prev));
-          }
+          if (pendingTurnRequestRef.current !== request) return;
+          pendingTurnRequestRef.current = null;
+          if (isLocalController(controller)) setLocalActivePlayerId(null);
         });
     },
     [applyMove, interactionLocked, isMultiplayerMatch],
@@ -3193,7 +3171,7 @@ export function useGamePageController(gameId: string) {
     if (gameState.status !== "playing") return;
     if (interactionLocked) return;
     if (isMultiplayerMatch && gameAwaitingServerRef.current) return;
-    if (pendingTurnRequestRef.current === gameState.turn) return;
+    if (pendingTurnRequestRef.current?.playerId === gameState.turn) return;
     requestMoveForPlayer(gameState.turn);
   }, [gameState, interactionLocked, isMultiplayerMatch, requestMoveForPlayer]);
 
@@ -3502,6 +3480,11 @@ export function useGamePageController(gameId: string) {
     : winReason
       ? winReason.charAt(0).toUpperCase() + winReason.slice(1)
       : "";
+  const resultNotice =
+    neverJoinedWords(
+      gameResult,
+      isReadOnlySession ? null : primaryLocalPlayerId,
+    ) ?? undefined;
 
   const selectedPawn = selectedPawnId
     ? boardPawns.find((pawn) => pawn.id === selectedPawnId)
@@ -3646,13 +3629,11 @@ export function useGamePageController(gameId: string) {
           return claimSeat((seatPlayer) => seatPlayer.type === type);
       }
     };
-    const appendSuffix = (name: string, suffix: string | null) => {
-      if (!suffix) return name;
-      const normalized = suffix.toLowerCase();
-      return name.toLowerCase().includes(normalized)
+    // A guest on this device is already called "You" or "Also You".
+    const appendSuffix = (name: string, suffix: string) =>
+      name.includes(suffix) || `(${name})` === suffix
         ? name
         : `${name} ${suffix}`;
-    };
     let youSeen = 0;
     return matchParticipants.map((type, index) => {
       const seat = claimSeatForParticipant(type);
@@ -3972,6 +3953,7 @@ export function useGamePageController(gameId: string) {
     actionStatusText,
     connectionStatusText,
     takesNoAction,
+    isSeatLost,
     clearStagedActions,
     commitStagedActions,
     // Annotation handlers and state (for board right-click interactions)
@@ -4031,6 +4013,7 @@ export function useGamePageController(gameId: string) {
       gameStatus,
       resultHeadline,
       resultDetail,
+      resultNotice,
       scoreboardEntries,
       rematchState,
       rematchStatusText,
@@ -4100,6 +4083,7 @@ export function useGamePageController(gameId: string) {
   };
   const controller = {
     accessKind,
+    isGameGone,
     /** While "Retry puzzle" waits for a pause of new games to end. */
     pauseDialog,
     // What a restart of the phone app's page would lose: a local game, or the

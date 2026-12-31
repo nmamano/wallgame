@@ -15,6 +15,7 @@
 import { describe, it, expect } from "bun:test";
 import {
   decideWinOffer,
+  rememberWinOfferTap,
   winOfferTrigger,
   type GameFinish,
 } from "../frontend/src/lib/account-nudge";
@@ -112,6 +113,7 @@ describe("the offer after a win (task B)", () => {
     overrides: Partial<Parameters<typeof decideWinOffer>[0]> = {},
   ) =>
     decideWinOffer({
+      gameId: "won",
       trigger: "win",
       embedded: false,
       authSettled: true,
@@ -127,6 +129,28 @@ describe("the offer after a win (task B)", () => {
       show: false,
       because: "already-shown-this-session",
     });
+  });
+
+  it("shows again on the game whose offer was tapped, and on no other", () => {
+    const session = workingStorage();
+    const again = { show: true, trigger: "win" } as const;
+    expect(guest({ session })).toEqual(again);
+    // Seen but not tapped: a reload of the same game offers nothing.
+    expect(guest({ session }).show).toBe(false);
+
+    rememberWinOfferTap("won", session);
+    expect(guest({ session })).toEqual(again);
+    expect(guest({ session })).toEqual(again);
+    expect(guest({ session, gameId: "the next win" }).show).toBe(false);
+    expect(guest({ session, isLoggedIn: true })).toEqual({
+      show: false,
+      because: "signed-in",
+    });
+  });
+
+  it("a tap is no error when the session cannot keep it", () => {
+    for (const session of [undefined, throwingStorage(), lyingStorage()])
+      expect(() => rememberWinOfferTap("won", session)).not.toThrow();
   });
 
   it("names the rule that stopped it", () => {

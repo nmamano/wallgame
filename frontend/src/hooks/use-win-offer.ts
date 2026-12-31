@@ -3,6 +3,7 @@ import {
   decideWinOffer,
   NUDGE_SHOWN_EVENT,
   NUDGE_SIGNUP_CLICK_EVENT,
+  rememberWinOfferTap,
   type WinOfferTrigger,
 } from "@/lib/account-nudge";
 import { browserSendEvent } from "@/lib/analytics";
@@ -47,6 +48,7 @@ export function useWinOffer({
   useEffect(() => {
     if (shown?.gameId === gameId) return;
     const decision = decideWinOffer({
+      gameId,
       trigger,
       embedded: isEmbedded(),
       authSettled,
@@ -67,6 +69,7 @@ export function useWinOffer({
     handleSignUp: () => {
       setIsLeaving(true);
       whenStillHere(() => setIsLeaving(false));
+      rememberWinOfferTap(gameId, browserStorage("session"));
       // Before the navigation: the assignment below can tear the page
       // down before a queued request leaves.
       browserSendEvent(NUDGE_SIGNUP_CLICK_EVENT, { trigger: offerTrigger });

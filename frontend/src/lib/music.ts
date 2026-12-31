@@ -5,57 +5,21 @@
  * - Sequential playlist with automatic track advancement
  * - Preloads next track for seamless transitions
  * - Reacts to musicEnabled policy changes
+ * - Silent while the phone app is not on the screen
  * - Isolated error handling (failed tracks are skipped)
  * - Proper cleanup on teardown
  */
 
 import { assetUrl } from "@/lib/asset-url";
+import { appBuild } from "@/lib/site-origin";
+import { TRACKS } from "@/lib/tracks";
 
-interface Track {
-  url: string;
-  title: string;
-  artist: string;
-  link: string;
-  /** Uppbeat gives one for each track; it is part of the credit. */
-  uppbeatCode?: string;
-}
+/** The tracks that this player can hear: the phone app has not all of them. */
+export const HEARD_TRACKS = appBuild()
+  ? TRACKS.filter((track) => track.inApp)
+  : TRACKS;
 
-/**
- * The music of a game, in playing order. The licenses demand a credit for each
- * track, so the About page makes its credits from this list. Where the files
- * come from: credits.txt.
- */
-export const TRACKS: Track[] = [
-  {
-    url: assetUrl("/audio/songs/song1.mp3"),
-    title: "Déjà Vus",
-    artist: "YannZ",
-    link: "https://yannz41.itch.io/contemplative-fantasy-music-pack",
-  },
-  {
-    url: assetUrl("/audio/songs/song2.mp3"),
-    title: "Tea For Two",
-    artist: "Aaron Paul Low",
-    link: "https://uppbeat.io/t/aaron-paul-low/tea-for-two",
-    uppbeatCode: "X0N7LOSHFEN7ASRE",
-  },
-  {
-    url: assetUrl("/audio/songs/song3.mp3"),
-    title: "A Legend",
-    artist: "Ian Aisling",
-    link: "https://uppbeat.io/t/ian-aisling/a-legend",
-    uppbeatCode: "W9XP9L3NUPBCYFBS",
-  },
-  {
-    url: assetUrl("/audio/songs/song4.mp3"),
-    title: "Skippy Mr. Sunshine",
-    artist: "Fernweh Goldfish",
-    link: "https://uppbeat.io/t/fernweh-goldfish/skippy-mr-sunshine",
-    uppbeatCode: "I49DJYJFOJILPLCJ",
-  },
-];
-
-const PLAYLIST = TRACKS.map((track) => track.url);
+const PLAYLIST = HEARD_TRACKS.map((track) => assetUrl(`/${track.file}`));
 
 const MUSIC_VOLUME = 0.3;
 
@@ -63,7 +27,9 @@ export class MusicController {
   private currentAudio: HTMLAudioElement | null = null;
   private nextAudio: HTMLAudioElement | null = null;
   private currentIndex: number;
+  /** The music is wanted. While the page is hidden, nothing sounds all the same. */
   private isPlaying = false;
+  private isHidden = false;
   private isTornDown = false;
 
   /**
@@ -124,12 +90,29 @@ export class MusicController {
 
     this.isPlaying = true;
     if (this.currentAudio?.paused) {
-      void this.currentAudio.play().catch(() => {
+      this.playAudio(this.currentAudio, () => {
         // Audio play failed (likely autoplay policy), skip to next
         this.advanceTrack();
       });
     } else if (!this.currentAudio) {
       this.playCurrentTrack();
+    }
+  }
+
+  /**
+   * Silent while hidden. When shown again, music that is wanted goes on at the
+   * same place.
+   */
+  setHidden(hidden: boolean): void {
+    this.isHidden = hidden;
+    if (!this.currentAudio) return;
+    if (hidden) {
+      this.currentAudio.pause();
+    } else if (this.isPlaying) {
+      this.playAudio(this.currentAudio, () => {
+        // Blocked: the music switch can start it again.
+        this.pause();
+      });
     }
   }
 
@@ -174,7 +157,7 @@ export class MusicController {
       this.advanceTrack();
     };
 
-    void this.currentAudio.play().catch(() => {
+    this.playAudio(this.currentAudio, () => {
       // Autoplay blocked - this is expected before user interaction
       // The track will start when user interacts with the page
       // We keep isPlaying=true so we can retry later
@@ -230,7 +213,7 @@ export class MusicController {
         this.advanceTrack();
       };
 
-      void this.currentAudio.play().catch(() => {
+      this.playAudio(this.currentAudio, () => {
         // Autoplay blocked — do NOT call advanceTrack() here, as it would
         // create an infinite microtask loop (every track will also be blocked).
         // Instead, pause and let onPolicyChange/resume retry later.
@@ -243,6 +226,16 @@ export class MusicController {
       // No preloaded audio, create new
       this.playCurrentTrack();
     }
+  }
+
+  /** Each start of a sound goes through here. */
+  private playAudio(audio: HTMLAudioElement, onBlocked: () => void): void {
+    if (this.isHidden) return;
+    audio.play().catch((error: unknown) => {
+      // pause() came before the sound began. That is no block.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      onBlocked();
+    });
   }
 
   private createAudioElement(src: string): HTMLAudioElement {
