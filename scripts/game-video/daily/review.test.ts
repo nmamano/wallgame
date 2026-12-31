@@ -2633,6 +2633,9 @@ describe("a held copy on an approved item (store.recordCopy, Wall Game PM, 2026-
     const before = w.office.bodies.length;
     expect((await w.sync()).opened).toEqual([ID]);
     expect(w.office.bodies).toHaveLength(before + 1);
+    expect(w.office.bodies.at(-1)!.text).toBe(
+      "Same video as before, only the post text is new.\nPost this video?",
+    );
     // Bound to the new block, though the ask does not show it (C120).
     expect(w.records.get(ID)).toMatchObject({
       status: "open",

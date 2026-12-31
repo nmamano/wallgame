@@ -112,7 +112,9 @@ const utcMinute = (iso) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
  * videos). After his Revise: the time of it and his notes word for word,
  * so he can check each note against the video. After an ask of an older
  * video that he did not answer with a Revise (withdrawn, dismissed): the
- * time it was sent.
+ * time it was sent. After an ask of the SAME video (its post text was
+ * replaced): that only the text is new, or he reads the ask as a mistake
+ * (Wall Game Director, 2026-12-31).
  * @param {any} item the store item
  * @param {any} previous the item's last ask record (openAskRecords), if any
  * @returns {string[]}
@@ -136,6 +138,13 @@ export const revisionLines = (item, previous) => {
     lines.push(
       `This video replaces the one sent to you at ${utcMinute(sentAt)}${previous.status === "withdrawn" ? " (that ask was withdrawn before your answer)" : ""}.`,
     );
+  }
+  if (
+    previous?.askId &&
+    previous.videoSha256 === item.render.video.sha256 &&
+    previous.copySha256 !== copySha256(item.copy.block)
+  ) {
+    lines.push("Same video as before, only the post text is new.");
   }
   return lines;
 };
