@@ -183,17 +183,25 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* In the phone apps the page reaches under the clock and the home bar. These are
+   the sizes of those parts, and everything that touches an edge of the screen adds
+   the one of its side. Only the apps' page sets them (mobile/build-app.ts). Do not
+   read env(safe-area-inset-*) in the site's styles: in Chrome on Android it changes
+   while the page scrolls, and the page would move. */
+:root {
+  --edge-top: 0px;
+  --edge-right: 0px;
+  --edge-bottom: 0px;
+  --edge-left: 0px;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  /* In the phone apps the page reaches under the clock and the home bar, and
-     env(safe-area-inset-*) is the size of those parts. Everything that touches
-     an edge of the screen adds the inset of its side. In a browser each of them
-     is 0: only the apps' page asks for the whole screen (mobile/build-app.ts). */
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-inline: var(--edge-left) var(--edge-right);
   }
   /* Portal frames only (lib/embedded-mode.ts, EMBEDDED_BODY_ATTRIBUTE).
      Fields stay selectable: iOS Safari can refuse typing in an input under a

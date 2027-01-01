@@ -19,9 +19,12 @@ if (!folder) throw new Error("usage: node mobile/test/android.ts <folder>");
 const app = await startApp(folder);
 const { page, touch, screenshot } = app;
 try {
-  await checkEdges(app);
+  const { mustStayClear } = await checkEdges(app);
   await noteSong(page);
-  await playLocalGame(page, touch, screenshot);
+  await playLocalGame(page, touch, async (name) => {
+    await screenshot(name);
+    await mustStayClear(name);
+  });
   console.log(`the game was played to its end at ${page.url()}`);
 
   const samePage = await leaveAndComeBack(AWAY_MS);

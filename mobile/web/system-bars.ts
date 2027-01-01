@@ -1,6 +1,6 @@
 /**
- * The phone draws its clock and its icons over our page (env(safe-area-inset-*)
- * in frontend/src/index.css), so they need the colour that the page's theme needs:
+ * The phone draws its clock and its icons over our page (--edge-top in
+ * frontend/src/index.css), so they need the colour that the page's theme needs:
  * light ones on the dark theme, dark ones on the light theme. The app starts with
  * light ones (capacitor.config.ts).
  */

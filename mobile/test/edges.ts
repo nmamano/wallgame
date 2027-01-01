@@ -16,8 +16,9 @@ export const checkEdges = async ({
   touch,
   screenshot,
   turnSideways,
+  setNightMode,
   hasDarkClock,
-}: Awaited<ReturnType<typeof startApp>>): Promise<void> => {
+}: Awaited<ReturnType<typeof startApp>>) => {
   const { version, top, bottom } = await page.evaluate(() => {
     const probe = document.createElement("div");
     probe.style.cssText =
@@ -67,6 +68,12 @@ export const checkEdges = async ({
   await page.waitForTimeout(500);
   await screenshot("0-light");
   await clockMustBe("dark");
+  // The phone's own dark mode changes: Android colours the clock again.
+  for (const isNight of [true, false]) {
+    await setNightMode(isNight);
+    await page.waitForTimeout(1500);
+    await clockMustBe("dark");
+  }
   await tap(page.getByRole("button", { name: "Switch to dark theme" }));
 
   await turnSideways(true);
@@ -76,4 +83,5 @@ export const checkEdges = async ({
   await page.waitForTimeout(1000);
   if (!isUpright) throw new Error("the page turned with the phone");
   await clockMustBe("light");
+  return { mustStayClear };
 };

@@ -53,6 +53,7 @@ interface Sources {
   scripts: string[];
   connections: string[];
   images: string[];
+  forms: string[];
 }
 
 const policy = (from: Sources): string[] => [
@@ -64,7 +65,7 @@ const policy = (from: Sources): string[] => [
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",
-  `form-action 'self' ${KINDE_ORIGIN}`,
+  ["form-action 'self'", ...from.forms, KINDE_ORIGIN].join(" "),
 ];
 
 /**
@@ -85,6 +86,7 @@ export const contentSecurityPolicy = (inlineScriptHashes: string[]): string =>
         "https://*.google-analytics.com",
         "https://*.googletagmanager.com",
       ],
+      forms: [],
     }),
     `frame-ancestors 'self' ${FRAME_ANCESTORS.join(" ")}`,
   ].join("; ");
@@ -107,4 +109,5 @@ export const appContentSecurityPolicy = (
     scripts: inlineScriptHashes,
     connections: [server, server.replace(/^http/, "ws")],
     images: [],
+    forms: [server],
   }).join("; ");

@@ -75,6 +75,14 @@ export const startApp = async (folder: string) => {
         throw new Error("the phone shows no window of ours");
       return look.some((one) => one.includes("LIGHT_STATUS_BARS"));
     },
+    /** The phone's own dark mode, not our page's theme. */
+    setNightMode: async (isNight: boolean) => {
+      const mode = isNight ? "yes" : "no";
+      await device.shell(`cmd uimode night ${mode}`);
+      const answer = String(await device.shell("cmd uimode night"));
+      if (!answer.includes(`Night mode: ${mode}`))
+        throw new Error(`the phone did not change its dark mode: ${answer}`);
+    },
     /** As when the person turns the phone by 90 degrees; false turns it back. */
     turnSideways: async (isSideways: boolean) => {
       await device.shell("settings put system accelerometer_rotation 0");

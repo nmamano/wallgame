@@ -459,7 +459,7 @@ function GamePageContent() {
           style={{ height: `${viewportHeight}px` }}
         >
           {/* Slim top nav */}
-          <div className="flex items-center border-b border-border pr-1 pt-[env(safe-area-inset-top)] shrink-0">
+          <div className="flex items-center border-b border-border pr-1 pt-(--edge-top) shrink-0">
             {/* From a puzzle, "back" means back to the candidate list you came from,
                 not out to the site root - otherwise trying the next one costs two
                 navigations and a scroll. */}
@@ -670,7 +670,7 @@ function GamePageContent() {
           )}
 
           {/* Bottom bar: the actions, then Chat and Settings */}
-          <div className="flex shrink-0 items-stretch border-t border-border bg-card/90 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+          <div className="flex shrink-0 items-stretch border-t border-border bg-card/90 pb-(--edge-bottom) backdrop-blur">
             <MobileActionToolbar
               live={actions.live}
               endgame={actions.endgame}

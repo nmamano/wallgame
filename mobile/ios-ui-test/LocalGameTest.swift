@@ -62,6 +62,8 @@ class AppTest: XCTestCase {
   }
 
   let app = XCUIApplication(bundleIdentifier: "io.wallgame.app")
+  /// The same on each iPhone without a round button. A test cannot ask for it.
+  private let homeBar: CGFloat = 34
   private let player1Cat = ["a8", "b7", "c6", "d5", "e4", "f3", "g2", "h1"]
   private let player2Cat = ["h8", "h6", "h8", "h6", "h8", "h6", "h8"]
 
@@ -87,6 +89,11 @@ class AppTest: XCTestCase {
     if isOn != "0" { randomStart.tap() }
     tap(text("Start game"), untilExists: label("h"))
     screenshot("2-start")
+    let lowest = app.webViews.buttons["Settings"].firstMatch.frame
+    print("PROOF the game's lowest button is \(lowest)")
+    XCTAssertGreaterThan(lowest.height, 0)
+    XCTAssertLessThanOrEqual(
+      lowest.maxY, app.frame.maxY - homeBar + 3, "a button lies under the home bar")
     for turn in 1..<player1Cat.count {
       for cat in [player1Cat, player2Cat] where turn < cat.count {
         tapCell(cat[turn - 1])

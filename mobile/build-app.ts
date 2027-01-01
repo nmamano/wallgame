@@ -35,6 +35,10 @@ const MOBILE = import.meta.dirname;
 const SITE_CODE = '<script type="module"';
 const SITE_CHARSET = '<meta charset="UTF-8" />';
 const SITE_VIEWPORT = 'content="width=device-width, initial-scale=1.0"';
+/** The sizes of the clock and the home bar, which are 0 on the site (index.css). */
+const EDGES = `<style>html:root{${["top", "right", "bottom", "left"]
+  .map((side) => `--edge-${side}:env(safe-area-inset-${side})`)
+  .join(";")}}</style>`;
 const SERVER = process.env.APP_TEST_SERVER ?? "https://wallgame.io";
 
 /**
@@ -98,6 +102,11 @@ const buildApp = async () => {
     withFileTypes: true,
   })) {
     const name = join(entry.parentPath, entry.name).slice(site.length + 1);
+    if (
+      name.endsWith(".css") &&
+      readFileSync(join(site, name), "utf8").includes("safe-area-inset")
+    )
+      throw new Error(`${name} must use --edge-* (frontend/src/index.css)`);
     if (entry.isFile() && goesIntoApp(name))
       cpSync(join(site, name), join(dist, name));
   }
@@ -125,6 +134,7 @@ const buildApp = async () => {
     html
       .replace(SITE_CHARSET, `${SITE_CHARSET}\n    ${policy}`)
       .replace(SITE_VIEWPORT, wholeScreen)
+      .replace("</head>", `${EDGES}\n  </head>`)
       .replace(
         SITE_CODE,
         // The site's code reads both tags in frontend/src/lib/site-origin.ts.

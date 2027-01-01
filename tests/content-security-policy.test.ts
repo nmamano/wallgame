@@ -126,6 +126,12 @@ describe("the page policy", () => {
       "script-src": ["'self'", "'sha256-x'"],
       "connect-src": ["'self'", "https://wallgame.io", "wss://wallgame.io"],
       "img-src": ["'self'", "data:"],
+      // The app's page is not on our server, so "'self'" is not the log-out's.
+      "form-action": [
+        "'self'",
+        "https://wallgame.io",
+        "https://wallgame.kinde.com",
+      ],
     });
   });
 

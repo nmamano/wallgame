@@ -54,6 +54,8 @@ const phone = (running: { id: string }) => {
   };
   Object.assign(window, {
     updaterCalls: calls,
+    // The browser's own: Playwright's stand-in does not ask the page's policy.
+    BrowserSocket: WebSocket,
     Capacitor: {
       getPlatform: () => "android",
       nativePromise: (_: string, method: string) => {
@@ -292,26 +294,32 @@ const CASES: Record<
     },
   },
   "a local game": holds(startLocalGame),
-  "a script from another address does not run": {
+  "the page's policy refuses a foreign script and no socket of ours": {
     server: { isNew: false, hasPuzzles: false, answers: Promise.resolve() },
     run: async (app) => {
       await app.page.goto(`${APP}/`);
       await app.called("notifyAppReady");
       const refused = await app.page.evaluate(
-        () =>
+        (socket) =>
           new Promise<string>((done) => {
+            const addresses: string[] = [];
             document.addEventListener("securitypolicyviolation", (event) =>
-              done(event.blockedURI),
+              addresses.push(event.blockedURI),
             );
+            const { BrowserSocket } = window as unknown as {
+              BrowserSocket: typeof WebSocket;
+            };
+            new BrowserSocket(socket);
             const script = document.createElement("script");
             script.src = "https://example.com/bad.js";
             script.onload = script.onerror = () =>
-              setTimeout(() => done("nothing"), 500);
+              setTimeout(() => done(addresses.join()), 500);
             document.head.append(script);
           }),
+        `${SERVER.replace(/^http/, "ws")}/ws/lobby`,
       );
       if (refused !== "https://example.com/bad.js")
-        throw new BadBuild(`the page's policy refused ${refused}`);
+        throw new BadBuild(`the page's policy refused ${refused || "nothing"}`);
       app.forgive("example.com/bad.js");
     },
   },
@@ -399,7 +407,11 @@ const runCase = async (browser: Browser, name: string) => {
 
 const main = async () => {
   const browser = await chromium
-    .launch({ channel: "chrome" })
+    .launch({
+      channel: "chrome",
+      // The test gives each answer itself: nothing may reach a real server.
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND"],
+    })
     .catch((error: unknown) => {
       console.log(`NO VERDICT: Chrome did not start: ${String(error)}`);
       process.exit(3);

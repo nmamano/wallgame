@@ -45,7 +45,7 @@ export function Navigation() {
     theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
 
   return (
-    <nav className="sticky top-0 z-50 pt-[env(safe-area-inset-top)] border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <nav className="sticky top-0 z-50 pt-(--edge-top) border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container mx-auto px-4">
         <div className="flex h-10 lg:h-16 items-center justify-between">
           <Link to="/" className="flex items-center space-x-2">
