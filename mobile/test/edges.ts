@@ -6,10 +6,8 @@
  */
 import type { Locator } from "playwright";
 import type { startApp } from "./android-app.ts";
+import { isUnderClock } from "../web/system-bars.ts";
 import { coveredAt } from "./covered.ts";
-
-/** From this web view on, the page reaches under the phone's bars. */
-const WHOLE_SCREEN_SINCE = 140;
 
 export const checkEdges = async ({
   page,
@@ -19,7 +17,7 @@ export const checkEdges = async ({
   setNightMode,
   hasDarkClock,
 }: Awaited<ReturnType<typeof startApp>>) => {
-  const { version, top, bottom } = await page.evaluate(() => {
+  const { userAgent, top, bottom } = await page.evaluate(() => {
     const probe = document.createElement("div");
     probe.style.cssText =
       "position:fixed;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";
@@ -27,13 +25,14 @@ export const checkEdges = async ({
     const { paddingTop, paddingBottom } = getComputedStyle(probe);
     probe.remove();
     return {
-      version: Number(/Chrome\/(\d+)/.exec(navigator.userAgent)?.[1]),
+      userAgent: navigator.userAgent,
       top: parseFloat(paddingTop),
       bottom: parseFloat(paddingBottom),
     };
   });
-  console.log(`web view ${version}: the clock has ${top}, the bar ${bottom}`);
-  if (version >= WHOLE_SCREEN_SINCE ? top === 0 : top > 0)
+  const isUnder = isUnderClock(userAgent);
+  console.log(`${userAgent}: the clock has ${top}, the bar ${bottom}`);
+  if (isUnder ? top === 0 : top > 0)
     throw new Error("the page does not know the edges of the screen");
   const mustStayClear = async (name: string) => {
     const covered = await coveredAt(page, { top, bottom });
@@ -65,14 +64,16 @@ export const checkEdges = async ({
 
   await tap(page.getByRole("button", { name: "Switch to light theme" }));
   await page.getByRole("button", { name: "Switch to dark theme" }).waitFor();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1500); // The colours change slowly.
   await screenshot("0-light");
-  await clockMustBe("dark");
+  // What is behind the clock: our light page, or else the app's dark window.
+  const onLight = isUnder ? "dark" : "light";
+  await clockMustBe(onLight);
   // The phone's own dark mode changes: Android colours the clock again.
   for (const isNight of [true, false]) {
     await setNightMode(isNight);
     await page.waitForTimeout(1500);
-    await clockMustBe("dark");
+    await clockMustBe(onLight);
   }
   await tap(page.getByRole("button", { name: "Switch to dark theme" }));
 

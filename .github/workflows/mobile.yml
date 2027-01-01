@@ -85,6 +85,9 @@ jobs:
           exit 1
       - name: Play a local game
         run: |
+          # Kept on the phone: while it went over the cable, the connection broke in
+          # some runs (2027-01-01; that this is the cause is not proven).
+          "$ANDROID_HOME/platform-tools/adb" shell logcat -v time -f /data/local/tmp/phone.log &
           "$ANDROID_HOME/platform-tools/adb" install mobile/android/app/build/outputs/apk/debug/app-debug.apk
           mkdir -p screenshots
           node mobile/test/android.ts screenshots
@@ -94,9 +97,10 @@ jobs:
           bun mobile/test/make-builds.ts
           bun mobile/test/update-server.ts 4174 > update-server.log &
           "$ANDROID_HOME/platform-tools/adb" reverse tcp:4174 tcp:4174
-          "$ANDROID_HOME/platform-tools/adb" logcat -v time > phone.log &
           sleep 2
           node mobile/test/updates.ts screenshots
+      - if: always()
+        run: $ANDROID_HOME/platform-tools/adb pull /data/local/tmp/phone.log
       - name: The app asks neither the maker of the updater nor the analytics
         run: |
           "$ANDROID_HOME/platform-tools/adb" emu kill
