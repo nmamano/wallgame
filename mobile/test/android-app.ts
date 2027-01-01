@@ -42,7 +42,12 @@ const showApp = () => device.shell(`am start -W -n ${APP_ID}/.MainActivity`);
  * has our process number anywhere, and that can be the line of another process.
  */
 export const appPage = async () => {
-  const pid = String(await device.shell(`pidof ${APP_ID}`)).trim();
+  let pid = "";
+  // "am start -W" can answer before the process is there.
+  for (const end = Date.now() + 30_000; !pid; ) {
+    if (Date.now() > end) throw new Error("the app did not start");
+    pid = String(await device.shell(`pidof ${APP_ID}`)).trim();
+  }
   const socketName = `webview_devtools_remote_${pid}`;
   const view = await device.webView({ socketName }, { timeout: 60_000 });
   const page = await view.page();
