@@ -37,7 +37,7 @@ jobs:
             image: system-images;android-36;google_apis;x86_64
             updates: true
           - phone: android-new
-            image: system-images;android-37.2;google_apis_ps16k;x86_64
+            image: system-images;android-37.2;google_apis;x86_64
             updates: false
     name: ${{ matrix.phone }}
     runs-on: ubuntu-24.04
@@ -67,14 +67,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          # Older tools write "android-0" for an image above 36. Such a phone starts
+          # again and again: its screen service crashes (2027-01-01).
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0" > /dev/null
+          tools="$ANDROID_HOME/cmdline-tools/22.0/bin"
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
-          # The default is too small for 37.2: no space for our app (2027-01-01).
-          config="$ANDROID_AVD_HOME/phone.avd/config.ini"
-          grep dataPartition "$config" || true
-          sed -i '/^disk.dataPartition.size/d' "$config"
-          echo 'disk.dataPartition.size=8G' >> "$config"
+          grep -x "target=$(echo "$image" | cut -d';' -f2)" "$ANDROID_AVD_HOME/phone.ini"
           "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -tcpdump "$PWD/net.pcap" > emulator.log 2>&1 &
           emulator=$!
           for _ in $(seq 1 120); do
@@ -86,7 +85,6 @@ jobs:
           exit 1
       - name: Play a local game
         run: |
-          "$ANDROID_HOME/platform-tools/adb" shell df -h /data
           "$ANDROID_HOME/platform-tools/adb" install mobile/android/app/build/outputs/apk/debug/app-debug.apk
           mkdir -p screenshots
           node mobile/test/android.ts screenshots

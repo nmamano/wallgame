@@ -34,8 +34,5 @@ export const coveredAt = (page: Page, edges: { top: number; bottom: number }) =>
       window.scrollTo(0, 0);
       return { atTop, atBottom };
     },
-    {
-      top: Math.max(0, edges.top - OVERLAP_PX),
-      bottom: Math.max(0, edges.bottom - OVERLAP_PX),
-    },
+    { top: edges.top - OVERLAP_PX, bottom: edges.bottom - OVERLAP_PX },
   );

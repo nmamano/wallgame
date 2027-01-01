@@ -20,19 +20,20 @@ final class LocalGameTest: AppTest {
     print("PROOF the clock ends at \(clockEnd), the screen is \(app.frame)")
     XCTAssertGreaterThan(clockEnd, 0)
     func isClear(_ name: String) {
-      let top = app.webViews.buttons[name].firstMatch.frame.minY
+      let top = text(name).frame.minY
       print("PROOF \(name) begins at \(top)")
       XCTAssertGreaterThanOrEqual(top, clockEnd - 3, "\(name) lies under the clock")
     }
 
-    let menu = app.webViews.buttons["Open menu"].firstMatch
+    // Not `buttons`: one that opens a window is a pop-up button for iOS.
+    let menu = text("Open menu")
     isClear("Open menu")
     isClear("Switch to light theme")
     tap(menu, untilExists: text("Ranking"))
     Thread.sleep(forTimeInterval: 1)
     isClear("Close")
     screenshot("0-menu")
-    tap(app.webViews.buttons["Close"].firstMatch, untilExists: menu)
+    tap(text("Close"), untilExists: menu)
 
     let toDark = app.webViews.buttons["Switch to dark theme"].firstMatch
     tap(app.webViews.buttons["Switch to light theme"].firstMatch, untilExists: toDark)
@@ -89,7 +90,7 @@ class AppTest: XCTestCase {
     if isOn != "0" { randomStart.tap() }
     tap(text("Start game"), untilExists: label("h"))
     screenshot("2-start")
-    let lowest = app.webViews.buttons["Settings"].firstMatch.frame
+    let lowest = text("Settings").frame
     print("PROOF the game's lowest button is \(lowest)")
     XCTAssertGreaterThan(lowest.height, 0)
     XCTAssertLessThanOrEqual(
