@@ -85,6 +85,10 @@ const openApp = async (browser: Browser, server: Server) => {
   const songs = { count: 0 };
   const sockets: string[] = [];
   page.on("pageerror", (error) => faults.push(String(error)));
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy"))
+      faults.push(message.text());
+  });
   await page.addInitScript(phone, { id: own.id });
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
@@ -173,6 +177,14 @@ const openApp = async (browser: Browser, server: Server) => {
     picture: async (name: string) => {
       if (pictures)
         await page.screenshot({ path: join(pictures, `${name}.png`) });
+    },
+    /** The test caused this fault itself. */
+    forgive: (part: string) => {
+      faults.splice(
+        0,
+        Infinity,
+        ...faults.filter((fault) => !fault.includes(part)),
+      );
     },
     check: () => {
       if (faults.length > 0) throw new BadBuild(faults.join("; "));
@@ -280,6 +292,29 @@ const CASES: Record<
     },
   },
   "a local game": holds(startLocalGame),
+  "a script from another address does not run": {
+    server: { isNew: false, hasPuzzles: false, answers: Promise.resolve() },
+    run: async (app) => {
+      await app.page.goto(`${APP}/`);
+      await app.called("notifyAppReady");
+      const refused = await app.page.evaluate(
+        () =>
+          new Promise<string>((done) => {
+            document.addEventListener("securitypolicyviolation", (event) =>
+              done(event.blockedURI),
+            );
+            const script = document.createElement("script");
+            script.src = "https://example.com/bad.js";
+            script.onload = script.onerror = () =>
+              setTimeout(() => done("nothing"), 500);
+            document.head.append(script);
+          }),
+      );
+      if (refused !== "https://example.com/bad.js")
+        throw new BadBuild(`the page's policy refused ${refused}`);
+      app.forgive("example.com/bad.js");
+    },
+  },
   "nothing lies under the clock or the home bar": {
     server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
     run: async (app) => {

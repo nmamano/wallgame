@@ -14,9 +14,9 @@
  * second one.
  */
 
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { Hono } from "hono";
+import { inlineScriptHashes } from "../content-security-policy";
 import { SITE_ORIGIN } from "./seo";
 import { pageHeadForPath, type PageHead } from "./structured-data";
 import {
@@ -89,16 +89,6 @@ export interface HtmlShell {
    * `<div id="root">`, the one place a page's heading goes.
    */
   rootOpenOffset: number;
-}
-
-/** The CSP hash source of each <script> with no src attribute. */
-function inlineScriptHashes(template: string): string[] {
-  return [
-    ...template.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g),
-  ].map(
-    ([, body]) =>
-      `'sha256-${createHash("sha256").update(body).digest("base64")}'`,
-  );
 }
 
 /**

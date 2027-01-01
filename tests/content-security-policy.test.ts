@@ -15,7 +15,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseHtmlShell } from "../server/routes/html-shell";
-import { CSP_HEADER } from "../server/content-security-policy";
+import {
+  appContentSecurityPolicy,
+  CSP_HEADER,
+} from "../server/content-security-policy";
 
 let createApp: typeof import("../server/app").createApp;
 
@@ -109,6 +112,21 @@ describe("the page policy", () => {
       expect(sources).not.toContain("'unsafe-eval'");
     }
     expect(policy["script-src"]).not.toContain("'unsafe-inline'");
+  });
+
+  it("the phone app's page gets the same policy, for our server and without Google", async () => {
+    const site = directives((await get("/")).headers.get(CSP_HEADER)!);
+    const app = directives(
+      appContentSecurityPolicy("https://wallgame.io", ["'sha256-x'"]),
+    );
+    // A tag cannot say who may frame the page.
+    delete site["frame-ancestors"];
+    expect(app).toEqual({
+      ...site,
+      "script-src": ["'self'", "'sha256-x'"],
+      "connect-src": ["'self'", "https://wallgame.io", "wss://wallgame.io"],
+      "img-src": ["'self'", "data:"],
+    });
   });
 
   it("the app turns off Zod's eval probe before any other module loads", () => {
