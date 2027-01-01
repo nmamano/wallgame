@@ -15,7 +15,7 @@ final class UpdatesTest: AppTest {
     app.launch()
     tap(text("Puzzles"), untilExists: text("Solve"))
     let link = app.descendants(matching: .any).matching(
-      NSPredicate(format: "label CONTAINS 'wallgame.io'")
+      NSPredicate(format: "label CONTAINS 'localhost'")
     ).firstMatch
     XCTAssertFalse(link.exists, "our own page says it too")
     app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share '"))

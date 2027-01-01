@@ -1,7 +1,7 @@
 import type { Page } from "playwright";
 
 /** The tap areas of a game's bars reach a little over the bars. */
-const OVERLAP_PX = 3;
+export const OVERLAP_PX = 3;
 
 /**
  * What a player reads or taps and what lies under the clock (the first `top`

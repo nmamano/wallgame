@@ -89,6 +89,12 @@ reviewer still objects, the app shows "please update" instead.
 phone, and the solo campaign, whose bots run in the page), haptics, the system
 share sheet, and links that open the app.
 
+What only the app does is in `frontend/src/lib/phone.ts`, called through `onPhone`, so
+the site never loads it. A page that touches an edge of the screen adds `--edge-top`
+or `--edge-bottom` (`frontend/src/index.css`): the size of the phone's clock or home
+bar, and 0 on the site. The phone tests are `edges.ts` and `feel.ts` in
+`mobile/test`, and `mobile/ios-ui-test`.
+
 **Can wait:** notifications ("opponent found", "your move"), which come next if
 Apple refuses the first version, and a stronger offline bot.
 
