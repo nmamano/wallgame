@@ -62,6 +62,17 @@ const phone = (running: { id: string }) => {
         if (plugin === "CapacitorUpdater") calls.push(method);
         return Promise.resolve(answers[method]);
       },
+      nativeCallback: (
+        plugin: string,
+        _: string,
+        { eventName }: { eventName: string },
+        listener: (event: { canGoBack: boolean }) => void,
+      ) => {
+        if (plugin === "App" && eventName === "backButton")
+          Object.assign(window, {
+            pressBack: () => listener({ canGoBack: true }),
+          });
+      },
     },
   });
 };
@@ -198,6 +209,14 @@ const openApp = async (browser: Browser, server: Server) => {
      * Not Playwright's own setOffline: a page that opens after it says "online"
      * (Chrome, 2027-01-01).
      */
+    /** Android's back button. */
+    pressBack: async () => {
+      await page.waitForFunction(() => "pressBack" in window);
+      await page.evaluate(() =>
+        (window as unknown as { pressBack: () => void }).pressBack(),
+      );
+    },
+    calls,
     setOffline: async (isOffline: boolean) => {
       server.isOffline = isOffline;
       const tell = (isOnline: boolean) => {
@@ -347,6 +366,52 @@ const CASES: Record<
     },
   },
   "a local game": holds(startLocalGame),
+  "the back button, the share sheet and the screen": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      const must = (isTrue: boolean, what: string) => {
+        if (!isTrue) throw new BadBuild(what);
+      };
+      const used = () =>
+        page.evaluate(() => document.documentElement.dataset.appUse);
+
+      await page.goto(`${APP}/`);
+      await page.getByRole("button", { name: "Open menu" }).click();
+      const menu = page.getByRole("dialog");
+      await menu.waitFor();
+      await app.pressBack();
+      await menu.waitFor({ state: "detached" });
+      must(!(await app.calls()).includes("minimizeApp"), "back left the menu");
+      await app.pressBack();
+      await app.called("minimizeApp");
+
+      await startLocalGame(page);
+      await app.called("keepAwake");
+      await app.pressBack();
+      await page.getByText("Press back again to leave").first().waitFor();
+      await app.picture("press back again");
+      must((await used()) === "board", "one press left the game");
+      await app.pressBack();
+      await page.getByText("Play vs AI").first().waitFor();
+      await app.called("allowSleep");
+
+      await startLocalGame(page);
+      await page.getByRole("button", { name: "Resign" }).click();
+      await page.getByRole("button", { name: "Resign" }).last().click();
+      await page.getByText("Game aborted").first().waitFor();
+      must((await used()) === undefined, "a finished game is still in use");
+      await app.pressBack();
+      await page.getByText("Play vs AI").first().waitFor();
+
+      await page.goto(`${APP}/puzzles`);
+      await page
+        .getByRole("button", { name: /^Share 1/ })
+        .first()
+        .click();
+      await app.called("share");
+    },
+  },
   "the campaign, when the network goes away": inPlane(true, async (app) => {
     await app.page.goto(`${APP}/`);
     await app.page.getByText("Play vs AI").first().waitFor();
