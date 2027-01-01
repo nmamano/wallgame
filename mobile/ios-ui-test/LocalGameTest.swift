@@ -8,6 +8,29 @@ final class LocalGameTest: AppTest {
     playLocalGame(screenshots: true)
   }
 
+  /// PROBE (2af295d3), never for main: the first tap after a fresh installation,
+  /// then a restart and a whole game.
+  func testRound() {
+    app.launch()
+    guard app.webViews.staticTexts["Play vs AI"].waitForExistence(timeout: 90) else {
+      return XCTFail("PROBE the page did not come")
+    }
+    waitUntilStill(text("Find Others"))
+    text("Find Others").tap()
+    if text("Play Locally").waitForExistence(timeout: 15) {
+      print("PROBE fresh: first tap ok")
+    } else {
+      text("Find Others").tap()
+      let second = text("Play Locally").waitForExistence(timeout: 15)
+      print("PROBE fresh: first tap LOST, second tap \(second ? "ok" : "LOST")")
+      screenshot("fresh-lost")
+    }
+    app.terminate()
+    app.launch()
+    playLocalGame(screenshots: false)
+    print("PROBE game: to its end")
+  }
+
   /// Nothing of ours lies under the clock, the clock can be read on both themes
   /// (look at the pictures), and a phone that is turned keeps the page upright:
   /// test/edges.ts on Android.
