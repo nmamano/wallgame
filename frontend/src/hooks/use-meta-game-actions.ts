@@ -108,7 +108,10 @@ interface UseMetaGameActionsParams {
   addSystemMessage: (text: string) => void;
   getPlayerName: (playerId: PlayerId) => string;
   setActionError: (error: string | null) => void;
-  resolvePrimaryActionPlayerId: () => PlayerId | null;
+  /** Who the buttons act for. */
+  resolveActingPlayerId: () => PlayerId | null;
+  /** Two people play on this device, so nobody has to answer a request. */
+  isSharedDevice: boolean;
 
   // Staging cleanup (for takeback)
   clearStaging?: () => void;
@@ -328,7 +331,8 @@ export function useMetaGameActions({
   addSystemMessage,
   getPlayerName,
   setActionError,
-  resolvePrimaryActionPlayerId,
+  resolveActingPlayerId,
+  isSharedDevice,
   clearStaging,
 }: UseMetaGameActionsParams) {
   // State
@@ -359,11 +363,14 @@ export function useMetaGameActions({
     (giverId: PlayerId) => {
       const recipientId: PlayerId = giverId === 1 ? 2 : 1;
       const isLocalGiver =
-        primaryLocalPlayerId === null || giverId === primaryLocalPlayerId;
+        isSharedDevice ||
+        primaryLocalPlayerId === null ||
+        giverId === primaryLocalPlayerId;
+      const giver = isSharedDevice ? getPlayerName(giverId) : "You";
       if (isLocalGiver) {
         setOutgoingTimeInfo({
           id: ++noticeCounterRef.current,
-          message: `You gave ${getPlayerName(recipientId)} 1:00.`,
+          message: `${giver} gave ${getPlayerName(recipientId)} 1:00.`,
           createdAt: Date.now(),
         });
       } else if (recipientId === primaryLocalPlayerId) {
@@ -374,7 +381,7 @@ export function useMetaGameActions({
         });
       }
     },
-    [getPlayerName, primaryLocalPlayerId],
+    [getPlayerName, isSharedDevice, primaryLocalPlayerId],
   );
 
   const recordRejectionNotice = useCallback(
@@ -397,15 +404,15 @@ export function useMetaGameActions({
     [getPlayerName],
   );
 
-  const metaActionExecutorRef = useRef<MetaActionExecutor | null>(null);
-  const getMetaActionExecutor = useCallback(() => {
-    metaActionExecutorRef.current ??= createMetaActionExecutor({
-      getSeatController,
-      performGameAction,
-      recordGiveTimeNotice,
-    });
-    return metaActionExecutorRef.current;
-  }, [getSeatController, performGameAction, recordGiveTimeNotice]);
+  const getMetaActionExecutor = useCallback(
+    () =>
+      createMetaActionExecutor({
+        getSeatController,
+        performGameAction,
+        recordGiveTimeNotice,
+      }),
+    [getSeatController, performGameAction, recordGiveTimeNotice],
+  );
 
   const resolveSeatChannel = useCallback(
     (playerId: PlayerId | null): ActionChannel | null => {
@@ -459,21 +466,21 @@ export function useMetaGameActions({
 
   // Resign handlers
   const handleStartResign = useCallback(() => {
-    const actorId = resolvePrimaryActionPlayerId();
+    const actorId = resolveActingPlayerId();
     if (!actorId) {
       setActionError("You need to control a player to resign.");
       return;
     }
     setResignFlowPlayerId(actorId);
     setActionError(null);
-  }, [resolvePrimaryActionPlayerId, setActionError]);
+  }, [resolveActingPlayerId, setActionError]);
 
   const handleCancelResign = useCallback(() => {
     setResignFlowPlayerId(null);
   }, []);
 
   const handleConfirmResign = useCallback(() => {
-    const actorId = resignFlowPlayerId ?? resolvePrimaryActionPlayerId();
+    const actorId = resignFlowPlayerId ?? resolveActingPlayerId();
     if (!actorId) {
       setActionError("You need to control a player to resign.");
       setResignFlowPlayerId(null);
@@ -521,7 +528,7 @@ export function useMetaGameActions({
       });
   }, [
     resignFlowPlayerId,
-    resolvePrimaryActionPlayerId,
+    resolveActingPlayerId,
     getSeatController,
     getMetaActionExecutor,
     addSystemMessage,
@@ -531,7 +538,7 @@ export function useMetaGameActions({
 
   // Draw offer handlers
   const handleOfferDraw = useCallback(() => {
-    const actorId = resolvePrimaryActionPlayerId();
+    const actorId = resolveActingPlayerId();
     if (!actorId) {
       setActionError("You need to control a player to offer a draw.");
       return;
@@ -687,7 +694,7 @@ export function useMetaGameActions({
         }
       });
   }, [
-    resolvePrimaryActionPlayerId,
+    resolveActingPlayerId,
     pendingDrawOffer,
     performGameAction,
     addSystemMessage,
@@ -769,7 +776,7 @@ export function useMetaGameActions({
 
   // Takeback handlers
   const handleRequestTakeback = useCallback(() => {
-    const requesterId = resolvePrimaryActionPlayerId();
+    const requesterId = resolveActingPlayerId();
     if (!requesterId) {
       setActionError("You need to control a player to request a takeback.");
       return;
@@ -782,6 +789,13 @@ export function useMetaGameActions({
     const historyLength = currentState.history.length;
     if (historyLength === 0) {
       setActionError("There are no moves to take back yet.");
+      return;
+    }
+    if (isSharedDevice) {
+      // The last move goes back at once, whoever made it.
+      const lastMover: PlayerId = currentState.turn === 1 ? 2 : 1;
+      setActionError(null);
+      executeTakeback(currentState.turn, lastMover);
       return;
     }
     const hasRequesterMove =
@@ -923,7 +937,8 @@ export function useMetaGameActions({
         }
       });
   }, [
-    resolvePrimaryActionPlayerId,
+    resolveActingPlayerId,
+    isSharedDevice,
     pendingTakebackRequest,
     executeTakeback,
     addSystemMessage,
@@ -1007,7 +1022,7 @@ export function useMetaGameActions({
 
   // Give time handler
   const handleGiveTime = useCallback(() => {
-    const giverId = resolvePrimaryActionPlayerId();
+    const giverId = resolveActingPlayerId();
     if (!giverId) {
       setActionError("You need to control a player to give time.");
       return;
@@ -1069,7 +1084,7 @@ export function useMetaGameActions({
         );
       });
   }, [
-    resolvePrimaryActionPlayerId,
+    resolveActingPlayerId,
     addSystemMessage,
     getPlayerName,
     gameStateRef,

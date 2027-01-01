@@ -42,6 +42,8 @@ interface LiveActionsProps {
   respondToDrawPrompt: (decision: "accept" | "reject") => void;
   respondToTakebackPrompt: (decision: "allow" | "decline") => void;
   resignFlowPlayerId: PlayerId | null;
+  /** Two people play on this device: the question names the one it is for. */
+  isSharedDevice: boolean;
   pendingDrawForLocal: boolean;
   pendingDrawOffer: PendingDrawOfferState | null;
   takebackPendingForLocal: boolean;
@@ -120,6 +122,7 @@ export function ActionsPanel({ live, endgame }: ActionsPanelProps) {
     respondToDrawPrompt,
     respondToTakebackPrompt,
     resignFlowPlayerId,
+    isSharedDevice,
     pendingDrawForLocal,
     pendingDrawOffer,
     takebackPendingForLocal,
@@ -530,6 +533,11 @@ export function ActionsPanel({ live, endgame }: ActionsPanelProps) {
     if (resignFlowPlayerId) {
       return (
         <>
+          {isSharedDevice && (
+            <p className="text-xs sm:text-sm leading-tight truncate">
+              {getPlayerName(resignFlowPlayerId)}: resign?
+            </p>
+          )}
           <div className="flex gap-2">
             <Button
               size="sm"

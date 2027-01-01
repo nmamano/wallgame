@@ -30,6 +30,8 @@ export interface MobileToolbarLiveProps {
   respondToDrawPrompt: (decision: "accept" | "reject") => void;
   respondToTakebackPrompt: (decision: "allow" | "decline") => void;
   resignFlowPlayerId: PlayerId | null;
+  /** Two people play on this device: the question names the one it is for. */
+  isSharedDevice: boolean;
   pendingDrawForLocal: boolean;
   pendingDrawOffer: PendingDrawOfferState | null;
   takebackPendingForLocal: boolean;
@@ -108,6 +110,8 @@ export function MobileActionToolbar({
     drawDecisionPrompt,
     takebackDecisionPrompt,
     resignFlowPlayerId,
+    isSharedDevice,
+    getPlayerName,
     pendingDrawForLocal,
     pendingDrawOffer,
     takebackPendingForLocal,
@@ -287,8 +291,11 @@ export function MobileActionToolbar({
   if (resignFlowPlayerId) {
     return (
       <div className={`${barClass} gap-2 py-1`}>
-        <span className="text-xs text-muted-foreground">Resign?</span>
-        <div className="flex-1" />
+        <span className={`${sentenceClass} text-muted-foreground`}>
+          {isSharedDevice
+            ? `${getPlayerName(resignFlowPlayerId)}: resign?`
+            : "Resign?"}
+        </span>
         <Button
           size="sm"
           variant="outline"
