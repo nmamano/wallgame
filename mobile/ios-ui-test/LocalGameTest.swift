@@ -7,6 +7,45 @@ final class LocalGameTest: AppTest {
     app.launch()
     playLocalGame(screenshots: true)
   }
+
+  /// Nothing of ours lies under the clock, the clock can be read on both themes
+  /// (look at the pictures), and a phone that is turned keeps the page upright:
+  /// test/edges.ts on Android.
+  func testEdges() {
+    app.launch()
+    XCTAssertTrue(app.webViews.staticTexts["Play vs AI"].waitForExistence(timeout: 90))
+    waitUntilStill(text("Find Others"))
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let clockEnd = springboard.statusBars.firstMatch.frame.maxY
+    print("PROOF the clock ends at \(clockEnd), the screen is \(app.frame)")
+    XCTAssertGreaterThan(clockEnd, 0)
+    func isClear(_ name: String) {
+      let top = app.webViews.buttons[name].firstMatch.frame.minY
+      print("PROOF \(name) begins at \(top)")
+      XCTAssertGreaterThanOrEqual(top, clockEnd - 3, "\(name) lies under the clock")
+    }
+
+    let menu = app.webViews.buttons["Open menu"].firstMatch
+    isClear("Open menu")
+    isClear("Switch to light theme")
+    tap(menu, untilExists: text("Ranking"))
+    Thread.sleep(forTimeInterval: 1)
+    isClear("Close")
+    screenshot("0-menu")
+    tap(app.webViews.buttons["Close"].firstMatch, untilExists: menu)
+
+    let toDark = app.webViews.buttons["Switch to dark theme"].firstMatch
+    tap(app.webViews.buttons["Switch to light theme"].firstMatch, untilExists: toDark)
+    Thread.sleep(forTimeInterval: 1)
+    screenshot("0-light")
+    tap(toDark, untilExists: app.webViews.buttons["Switch to light theme"].firstMatch)
+
+    XCUIDevice.shared.orientation = .landscapeLeft
+    Thread.sleep(forTimeInterval: 2)
+    let turned = app.frame
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertGreaterThan(turned.height, turned.width, "the page turned with the phone")
+  }
 }
 
 /// The app and its page, for both tests.
@@ -73,7 +112,7 @@ class AppTest: XCTestCase {
 
   /// The page is there for a test before it is painted, and with no server the
   /// buttons move up when the search for bots ends, some seconds later.
-  private func waitUntilStill(_ element: XCUIElement) {
+  func waitUntilStill(_ element: XCUIElement) {
     var place = element.frame
     var stillFor = 0
     for _ in 1...60 where stillFor < 12 {

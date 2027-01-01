@@ -1,0 +1,69 @@
+/**
+ * The edges of an Android phone's screen: nothing of ours lies under the clock or
+ * the home bar, the clock can be read on both themes (look at the pictures), and a
+ * phone that is turned keeps the page upright. The iOS test does the same
+ * (ios-ui-test/LocalGameTest.swift, testEdges).
+ */
+import type { Locator, Page } from "playwright";
+import { coveredAt } from "./covered.ts";
+import type { PagePoint } from "./local-game.ts";
+
+/** From this web view on, the page reaches under the phone's bars. */
+const WHOLE_SCREEN_SINCE = 140;
+
+export const checkEdges = async (
+  page: Page,
+  touch: (at: PagePoint) => Promise<unknown>,
+  screenshot: (name: string) => Promise<unknown>,
+  turnSideways: (isSideways: boolean) => Promise<unknown>,
+): Promise<void> => {
+  const { version, top, bottom } = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:fixed;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";
+    document.body.append(probe);
+    const { paddingTop, paddingBottom } = getComputedStyle(probe);
+    probe.remove();
+    return {
+      version: Number(/Chrome\/(\d+)/.exec(navigator.userAgent)?.[1]),
+      top: parseFloat(paddingTop),
+      bottom: parseFloat(paddingBottom),
+    };
+  });
+  console.log(`web view ${version}: the clock has ${top}, the bar ${bottom}`);
+  if (version >= WHOLE_SCREEN_SINCE ? top === 0 : top > 0)
+    throw new Error("the page does not know the edges of the screen");
+  const mustStayClear = async (name: string) => {
+    const covered = await coveredAt(page, { top, bottom });
+    if (covered.atTop.length + covered.atBottom.length > 0)
+      throw new Error(`${name}: covered ${JSON.stringify(covered)}`);
+  };
+  const tap = async (element: Locator) => {
+    const box = await element.boundingBox();
+    if (!box) throw new Error("the element to tap is not on the screen");
+    await touch({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  };
+
+  await page.getByText("Play vs AI").first().waitFor();
+  await mustStayClear("home");
+  await tap(page.getByRole("button", { name: "Open menu" }));
+  await page.getByText("Ranking").waitFor();
+  await page.waitForTimeout(700); // It slides in.
+  await mustStayClear("menu");
+  await screenshot("0-menu");
+  await tap(page.getByRole("button", { name: "Close" }));
+  await page.getByText("Ranking").waitFor({ state: "detached" });
+
+  await tap(page.getByRole("button", { name: "Switch to light theme" }));
+  await page.getByRole("button", { name: "Switch to dark theme" }).waitFor();
+  await page.waitForTimeout(500);
+  await screenshot("0-light");
+  await tap(page.getByRole("button", { name: "Switch to dark theme" }));
+
+  await turnSideways(true);
+  await page.waitForTimeout(2000);
+  const isUpright = await page.evaluate(() => innerHeight > innerWidth);
+  await turnSideways(false);
+  await page.waitForTimeout(1000);
+  if (!isUpright) throw new Error("the page turned with the phone");
+};

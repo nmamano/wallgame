@@ -61,6 +61,13 @@ export const startApp = async (folder: string) => {
     },
     screenshot: (name: string) =>
       device.screenshot({ path: join(folder, `android-${name}.png`) }),
+    /** As when the person turns the phone by 90 degrees; false turns it back. */
+    turnSideways: async (isSideways: boolean) => {
+      await device.shell("settings put system accelerometer_rotation 0");
+      await device.shell(
+        `settings put system user_rotation ${isSideways ? 1 : 0}`,
+      );
+    },
   };
 };
 

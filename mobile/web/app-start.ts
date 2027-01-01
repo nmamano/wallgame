@@ -18,6 +18,7 @@ import {
   type AppSystem,
   type UpdateNeededDetail,
 } from "../../shared/contracts/app-build.ts";
+import { followTheme } from "./system-bars.ts";
 
 interface Bundle {
   id: string;
@@ -398,3 +399,5 @@ const start = () => {
   void update(firstLook);
 };
 start();
+// After it: a fault here must not stop the updates.
+followTheme();

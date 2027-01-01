@@ -51,7 +51,7 @@ export function GameHelp({
         )}
       </DialogTrigger>
       <DialogContent
-        className="game-help-motion max-h-[calc(100dvh-1.25rem)] max-w-[calc(100%-1.25rem)] gap-0 overflow-y-auto p-3.5 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[780px] sm:p-[22px]"
+        className="game-help-motion max-h-[calc(100dvh-1.25rem-2*max(env(safe-area-inset-top),env(safe-area-inset-bottom)))] max-w-[calc(100%-1.25rem)] gap-0 overflow-y-auto p-3.5 sm:max-h-[calc(100dvh-2rem-2*max(env(safe-area-inset-top),env(safe-area-inset-bottom)))] sm:max-w-[780px] sm:p-[22px]"
         overlayClassName="game-help-motion"
         aria-describedby={undefined}
       >

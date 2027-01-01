@@ -21,6 +21,7 @@ import {
   UPDATE_NEEDED_EVENT,
   type AppBuild,
 } from "../../shared/contracts/app-build.ts";
+import { coveredAt } from "./covered.ts";
 import { madeUpAnswer } from "./made-up-api.ts";
 
 const DIST = join(import.meta.dirname, "../dist");
@@ -32,6 +33,8 @@ const own = JSON.parse(
 const APP = "https://localhost";
 const SERVER = "https://wallgame.io";
 const STEP_MS = 30_000;
+/** An iPhone's clock and home bar (iPhone 16, in the page's own pixels). */
+const EDGES = { top: 59, bottom: 34 };
 /** How long a wrong restart gets to show itself. */
 const WATCH_MS = 1500;
 
@@ -238,6 +241,27 @@ const isRefused = (path: string, socket?: string) => ({
   },
 });
 
+/**
+ * What a player reads or taps must not lie under the clock, and at the end of the
+ * page not under the home bar.
+ */
+const mustStayClear = async (app: App, name: string) => {
+  await app.page.waitForTimeout(600); // The menu and the drawer slide in.
+  await app.picture(`edges ${name}`);
+  const covered = await coveredAt(app.page, EDGES);
+  for (const [edge, names] of Object.entries(covered))
+    if (names.length > 0)
+      throw new BadBuild(`${name}, covered ${edge}: ${names.join(", ")}`);
+};
+
+const startLocalGame = async (page: Page) => {
+  await page.goto(`${APP}/`);
+  await page.getByText("Find Others").click();
+  await page.getByText("Play Locally").click();
+  await page.getByText("Start game").click();
+  await board(page).waitFor();
+};
+
 const boardAt = (path: string) => async (page: Page) => {
   await page.goto(APP + path);
   await board(page).waitFor();
@@ -255,13 +279,35 @@ const CASES: Record<
       await app.mustNotCall("download");
     },
   },
-  "a local game": holds(async (page) => {
-    await page.goto(`${APP}/`);
-    await page.getByText("Find Others").click();
-    await page.getByText("Play Locally").click();
-    await page.getByText("Start game").click();
-    await board(page).waitFor();
-  }),
+  "a local game": holds(startLocalGame),
+  "nothing lies under the clock or the home bar": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      const chrome = await page.context().newCDPSession(page);
+      await chrome.send("Emulation.setSafeAreaInsetsOverride", {
+        insets: EDGES,
+      });
+      const press = (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      await page.goto(`${APP}/`);
+      await page.getByText("Play vs AI").first().waitFor();
+      await mustStayClear(app, "home");
+      await press("Open menu");
+      await mustStayClear(app, "menu");
+      await page.goto(`${APP}/about`);
+      await page.getByRole("heading").first().waitFor();
+      await mustStayClear(app, "about");
+      await startLocalGame(page);
+      await mustStayClear(app, "game");
+      await press("Settings");
+      await mustStayClear(app, "game settings");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: /help/i }).click();
+      await mustStayClear(app, "game help");
+    },
+  },
   "the authored line of a puzzle": holds(
     boardAt("/puzzles/1?play=authored"),
     true,

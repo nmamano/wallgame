@@ -7,6 +7,13 @@ const config: CapacitorConfig = {
   webDir: "dist",
   backgroundColor: "#030819",
   plugins: {
+    SystemBars: {
+      // Light icons on our dark page, until web/system-bars.ts knows the theme.
+      style: "DARK",
+      // What our page says (build-app.ts). Android needs it before the page is
+      // there, or the page jumps at the start.
+      initialViewportFitValueHint: "cover",
+    },
     CapacitorUpdater: {
       // web/app-start.ts checks, loads and changes builds, not the plugin.
       autoUpdate: "off",

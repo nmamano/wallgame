@@ -29,6 +29,7 @@ import { goesIntoApp } from "./public-files.ts";
 
 const MOBILE = import.meta.dirname;
 const SITE_CODE = '<script type="module"';
+const SITE_VIEWPORT = 'content="width=device-width, initial-scale=1.0"';
 const SERVER = process.env.APP_TEST_SERVER ?? "https://wallgame.io";
 
 /**
@@ -104,9 +105,14 @@ const buildApp = async () => {
   const html = readFileSync(page, "utf8");
   if (html.split(SITE_CODE).length !== 2)
     throw new Error("index.html does not have exactly one script of the site");
+  if (html.split(SITE_VIEWPORT).length !== 2)
+    throw new Error("index.html does not have the one viewport that we know");
+  // The app gets the whole screen, also under the clock and the home bar; the CSS
+  // keeps our buttons out from under them (frontend/src/index.css).
+  const wholeScreen = SITE_VIEWPORT.replace(/"$/, ', viewport-fit=cover"');
   writeFileSync(
     page,
-    html.replace(
+    html.replace(SITE_VIEWPORT, wholeScreen).replace(
       SITE_CODE,
       // The site's code reads both tags in frontend/src/lib/site-origin.ts.
       `<meta name="wall-game-server" content="${SERVER}">
