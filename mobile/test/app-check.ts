@@ -205,10 +205,6 @@ const openApp = async (browser: Browser, server: Server) => {
     check: () => {
       if (faults.length > 0) throw new BadBuild(faults.join("; "));
     },
-    /**
-     * Not Playwright's own setOffline: a page that opens after it says "online"
-     * (Chrome, 2027-01-01).
-     */
     /** Android's back button. */
     pressBack: async () => {
       await page.waitForFunction(() => "pressBack" in window);
@@ -217,6 +213,10 @@ const openApp = async (browser: Browser, server: Server) => {
       );
     },
     calls,
+    /**
+     * Not Playwright's own setOffline: a page that opens after it says "online"
+     * (Chrome, 2027-01-01).
+     */
     setOffline: async (isOffline: boolean) => {
       server.isOffline = isOffline;
       const tell = (isOnline: boolean) => {

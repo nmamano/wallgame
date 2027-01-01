@@ -47,6 +47,12 @@ const appPage = async () => {
   return (await device.webView({ socketName }, { timeout: 60_000 })).page();
 };
 
+/** What Android says about each window of our app. */
+const ourWindows = async () =>
+  String(await device.shell("dumpsys window windows"))
+    .split(/\n {2}Window #/)
+    .filter((part) => part.includes(`${APP_ID}/${APP_ID}.MainActivity`));
+
 /**
  * Starts the app from nothing and returns its page. The app must be a debug
  * build: only that one opens its web view to a test.
@@ -69,12 +75,13 @@ export const startApp = async (folder: string) => {
     },
     screenshot: (name: string) =>
       device.screenshot({ path: join(folder, `android-${name}.png`) }),
+    shell: async (command: string) => String(await device.shell(command)),
+    /** Brings the app back to the screen. */
+    show: showApp,
+    ourWindows,
     /** Is the clock dark, as it must be on a light page? */
     hasDarkClock: async () => {
-      const windows = String(await device.shell("dumpsys window windows"));
-      const ours = windows
-        .split(/\n {2}Window #/)
-        .filter((part) => part.includes(`${APP_ID}/${APP_ID}.MainActivity`));
+      const ours = await ourWindows();
       const look = ours.map(
         (part) => /\bapr=([A-Z_ |]*)/.exec(part)?.[1] ?? "",
       );
