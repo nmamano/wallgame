@@ -71,6 +71,8 @@ interface Server {
   isNew: boolean;
   /** Before that: it has the puzzles, or there is no server. */
   hasPuzzles: boolean;
+  /** The phone is in airplane mode: openApp's `setOffline`. */
+  isOffline?: boolean;
   /** build.json gives its answer only when the test says so. */
   answers: Promise<void>;
 }
@@ -112,6 +114,7 @@ const openApp = async (browser: Browser, server: Server) => {
       faults.push(`a request to ${url.origin}`);
       return route.abort();
     }
+    if (server.isOffline) return route.abort("internetdisconnected");
     const json = (status: number, body: unknown) =>
       route.fulfill({
         status,
@@ -190,6 +193,22 @@ const openApp = async (browser: Browser, server: Server) => {
     },
     check: () => {
       if (faults.length > 0) throw new BadBuild(faults.join("; "));
+    },
+    /**
+     * Not Playwright's own setOffline: a page that opens after it says "online"
+     * (Chrome, 2027-01-01).
+     */
+    setOffline: async (isOffline: boolean) => {
+      server.isOffline = isOffline;
+      const tell = (isOnline: boolean) => {
+        Object.defineProperty(navigator, "onLine", {
+          configurable: true,
+          get: () => isOnline,
+        });
+        window.dispatchEvent(new Event(isOnline ? "online" : "offline"));
+      };
+      await page.addInitScript(tell, !isOffline);
+      await page.evaluate(tell, !isOffline);
     },
     close: () => context.close(),
   };
@@ -276,6 +295,40 @@ const startLocalGame = async (page: Page) => {
   await board(page).waitFor();
 };
 
+/** A player without a network reaches the campaign and plays. */
+const PLANE_MS = 1800; // The page waits 2 s for a server that is silent.
+const inPlane = (
+  knowsPlayer: boolean,
+  start: (app: App) => Promise<unknown>,
+) => ({
+  server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+  run: async (app: App) => {
+    const { page } = app;
+    await start(app);
+    const puzzles = page
+      .getByText("Puzzles", { exact: true })
+      .filter({ visible: true });
+    await puzzles.waitFor();
+    await puzzles.click();
+    const campaign = page.getByRole("heading", { name: "Campaign" });
+    const tapped = Date.now();
+    await campaign.waitFor();
+    const took = Date.now() - tapped;
+    if (took > PLANE_MS) throw new Error(`the campaign came after ${took} ms`);
+    console.log(`    (the campaign came after ${took} ms)`);
+    if (!knowsPlayer && (await page.getByText("Log in to save").count()))
+      throw new BadBuild("nobody knows if this player is logged in");
+    await page.getByText("Could not load the puzzles").waitFor();
+    await app.picture(`the campaign in a plane`);
+    await app.setOffline(false);
+    // The network is back, and nobody has tapped.
+    await page.getByRole("button", { name: "Solve" }).first().waitFor();
+    await app.setOffline(true);
+    await page.getByRole("button", { name: "Play" }).first().click();
+    await board(page).waitFor();
+  },
+});
+
 const boardAt = (path: string) => async (page: Page) => {
   await page.goto(APP + path);
   await board(page).waitFor();
@@ -294,6 +347,18 @@ const CASES: Record<
     },
   },
   "a local game": holds(startLocalGame),
+  "the campaign, when the network goes away": inPlane(true, async (app) => {
+    await app.page.goto(`${APP}/`);
+    await app.page.getByText("Play vs AI").first().waitFor();
+    await app.setOffline(true);
+  }),
+  "the campaign, when the app starts in a plane": inPlane(
+    false,
+    async (app) => {
+      await app.setOffline(true);
+      await app.page.goto(`${APP}/`);
+    },
+  ),
   "the page's policy refuses a foreign script and no socket of ours": {
     server: { isNew: false, hasPuzzles: false, answers: Promise.resolve() },
     run: async (app) => {
