@@ -29,6 +29,7 @@ import {
   promotePremovesAtTurnStart,
   MAX_LOCAL_ACTIONS,
 } from "@/game/local-actions";
+import { onPhone } from "@/lib/on-phone";
 import { play } from "@/lib/sounds";
 import { pawnMoveArrows } from "@/lib/move-arrows";
 import {
@@ -431,6 +432,7 @@ export function useBoardInteractions(
       if (sfxEnabled) {
         play(action.type === "wall" ? "wall" : "pawn");
       }
+      if (action.type === "wall") void onPhone((phone) => phone.feelWall());
 
       // Auto-commit when the current turn's remaining action budget is filled.
       if (

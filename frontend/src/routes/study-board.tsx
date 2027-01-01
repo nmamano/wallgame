@@ -37,7 +37,6 @@ export const Route = createFileRoute("/study-board")({
 });
 
 function StudyBoard() {
-  useAppHold(true);
   // Board dimensions
   const [rows, setRows] = useState(10);
   const [cols, setCols] = useState(10);
@@ -68,6 +67,7 @@ function StudyBoard() {
   // Board state
   const [pawns, setPawns] = useState<BoardPawn[]>([]);
   const [walls, setWalls] = useState<WallPositionWithState[]>([]);
+  useAppHold(true, pawns.length + walls.length > 0 ? "board" : undefined);
 
   // Selected properties for adding new elements
   const [selectedPawnColor, setSelectedPawnColor] =

@@ -51,7 +51,11 @@ function GamePageContent() {
   const controller = useGamePageController(id);
   const { accessKind, matching, board, timers, actions, chat, info } =
     controller;
-  useAppHold(controller.holdsGame);
+  // While an invite waits for a friend, its window is on the board.
+  const isInUse =
+    controller.holdsGame &&
+    (board.gameStatus === "playing" || controller.matching.isOpen);
+  useAppHold(controller.holdsGame, isInUse ? "board" : undefined);
   const isSpectator = accessKind === "spectator";
   const isReplay = accessKind === "replay";
   const showsGoalDistance = info.config?.variant !== "animal-cycle";

@@ -5,6 +5,7 @@ import {
   puzzleShareUrl,
   type PuzzleKind,
 } from "../../../shared/domain/puzzle-links";
+import { onPhone } from "@/lib/on-phone";
 import { siteOrigin } from "@/lib/site-origin";
 
 interface SharePuzzleButtonProps {
@@ -24,7 +25,10 @@ interface SharePuzzleButtonProps {
  * in progress. This points at the puzzle, and whoever opens it gets their own
  * attempt at it.
  *
- * It COPIES, always. It used to hand off to the Web Share sheet wherever the
+ * In the phone app it opens the phone's own share sheet (Nil, 2026-12-26: "Share
+ * menu in the app").
+ *
+ * On the site it COPIES, always. It used to hand off to the Web Share sheet wherever the
  * browser offered one, which reads well on a phone but means the same button
  * does two different things depending on the device — on desktop Chrome and
  * Edge it opened an OS share menu nobody asked for (Nil, 2026-08-04: "the
@@ -52,6 +56,7 @@ export function SharePuzzleButton({
   const handleShare = async () => {
     if (typeof window === "undefined") return;
     const url = puzzleShareUrl(kind, id, siteOrigin());
+    if (await onPhone((phone) => phone.share(url))) return;
 
     try {
       await navigator.clipboard.writeText(url);

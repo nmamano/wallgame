@@ -42,7 +42,7 @@ export function DeleteAccount() {
   // Also after the answer, until the new page is there.
   const isBusy = deletion.isPending || deletion.isSuccess;
   // A restart of the phone app's page would lose the answer.
-  useAppHold(isBusy);
+  useAppHold(isBusy, "work");
 
   return (
     <Dialog onOpenChange={(open) => open && deletion.reset()}>
