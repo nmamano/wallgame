@@ -420,10 +420,11 @@ const citedPairs = (texts: string[]): Map<string, Set<string>> => {
 
 /**
  * The player a sentence gives a percent to, in the clause before it: "Red's
- * win chance falls from", "drops Red from 77% to", "gives Red only".
+ * win chance falls from", "drops Red from 77% to", "gives Red only". A bare
+ * name after "against", "to" or "by" is the other side, not the owner.
  */
 const CHANCE_OWNER =
-  /\b(Red|Blue)(?:'s (?:win )?chance\b|(?= (?:(?:a|at|only|from|to|\d+%) )*$))/g;
+  /\b(Red|Blue)(?:'s (?:win )?chance\b|(?<!\b(?:[Aa]gainst|to|by) (?:Red|Blue))(?= (?:(?:a|at|only|from|to|\d+%) )*$))/g;
 
 /**
  * The win chances of the cited facts, as "<player> <percent>". The facts name

@@ -1050,9 +1050,16 @@ describe("checkSentence", () => {
       );
     }
     // The other side in the same clause is not the chance's owner.
-    expect(
-      check("Against Red's cat Blue's win chance falls from 70% to 20%."),
-    ).toEqual([]);
+    for (const sentence of [
+      "Against Red's cat Blue's win chance falls from 70% to 20%.",
+      "Blue's win chance drops against Red from 70% to 20%.",
+      "Blue's chance falls to Red at 20%.",
+    ])
+      expect(check(sentence)).toEqual([]);
+    // But a chance with its own name is, also after "to".
+    expect(check("The wall leads to Red's chance of 20%.")).toEqual([
+      "20% is not Red's win chance in the cited facts",
+    ]);
   });
 
   test("colour words and uppercase cells are checked", () => {
