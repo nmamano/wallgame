@@ -26,15 +26,17 @@ env:
 
 jobs:
   android:
-    # Two web views. 36 has number 133, an old one: there Android puts the page
+    # Two web views. 36.1 has number 134, an old one: there Android puts the page
     # between its bars. 37.2 has a new one, as most phones: there the page reaches
-    # under them (mobile/test/edges.ts). One proof of the updates is enough.
+    # under them (mobile/test/edges.ts). One proof of the updates is enough. Not 35
+    # or 36: they lose the connection to the test now and then, 36.1 did not (six
+    # phones side by side, 2027-01-01).
     strategy:
       fail-fast: false
       matrix:
         include:
           - phone: android
-            image: system-images;android-36;google_apis;x86_64
+            image: system-images;android-36.1;google_apis;x86_64
             updates: true
           - phone: android-new
             image: system-images;android-37.2;google_apis;x86_64
@@ -85,8 +87,6 @@ jobs:
           exit 1
       - name: Play a local game
         run: |
-          # Kept on the phone: while it went over the cable, the connection broke in
-          # some runs (2027-01-01; that this is the cause is not proven).
           "$ANDROID_HOME/platform-tools/adb" shell logcat -v time -f /data/local/tmp/phone.log &
           "$ANDROID_HOME/platform-tools/adb" install mobile/android/app/build/outputs/apk/debug/app-debug.apk
           mkdir -p screenshots
@@ -100,7 +100,9 @@ jobs:
           sleep 2
           node mobile/test/updates.ts screenshots
       - if: always()
-        run: $ANDROID_HOME/platform-tools/adb pull /data/local/tmp/phone.log
+        run: |
+          cp "/tmp/adb.$(id -u).log" adb.log
+          "$ANDROID_HOME/platform-tools/adb" pull /data/local/tmp/phone.log
       - name: The app asks neither the maker of the updater nor the analytics
         run: |
           "$ANDROID_HOME/platform-tools/adb" emu kill
@@ -115,6 +117,7 @@ jobs:
             screenshots
             emulator.log
             phone.log
+            adb.log
             update-server.log
 
   ios:

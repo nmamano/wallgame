@@ -1,7 +1,7 @@
 #!/bin/sh
 # Waits until the Android phone that just started takes touches, at most 4 minutes.
 #
-# "sys.boot_completed" comes too early: for some 30 s more, each app still works on
+# "sys.boot_completed" comes too early: for about a minute more, apps still work on
 # the start, the system bar hangs, and its window over the whole screen took a tap
 # that was for our app (GitHub, 2027-01-01).
 set -eu
