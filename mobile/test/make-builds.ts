@@ -45,6 +45,13 @@ const BUILDS_BY_NAME: Record<string, (folder: string) => void> = {
   // Its id starts with 0: read as a version, it is below the app's own (see
   // builtinMinimum in capacitor.config.ts).
   good: (at) => {
+    // "Copy" and our online moves work only on a page that counts as secure. The
+    // phone tests read the answer in the server's log.
+    prepend(
+      at,
+      homePage,
+      `fetch("${process.env.APP_TEST_SERVER}/test/secure?" + isSecureContext);`,
+    );
     do prepend(at, homePage, "/* a new build */");
     while (!/^0[a-f]/.test(sealBuild(at)));
   },

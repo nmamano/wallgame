@@ -90,14 +90,17 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" install mobile/android/app/build/outputs/apk/debug/app-debug.apk
           mkdir -p screenshots
           node mobile/test/android.ts screenshots
-      - name: Updates, good and bad
-        if: matrix.updates
+      - name: Airplane mode, the back button, touches, the share sheet
         run: |
           bun mobile/test/make-builds.ts
           bun mobile/test/update-server.ts 4174 > update-server.log &
           "$ANDROID_HOME/platform-tools/adb" reverse tcp:4174 tcp:4174
           "$ANDROID_HOME/platform-tools/adb" logcat -v time > phone.log &
           sleep 2
+          node mobile/test/feel.ts screenshots
+      - name: Updates, good and bad
+        if: matrix.updates
+        run: |
           node mobile/test/updates.ts screenshots
       - name: The app asks neither the maker of the updater nor the analytics
         run: |
