@@ -1,5 +1,5 @@
 {
-  "note": "C115: the guest is lost anyway (2%) at ply 19 and races on, 2 steps from the bot's cat. No gift, but the board looks like one. Engine: dw-transformer scan of rank-2026-12-27 (4090).",
+  "note": "C115: the guest is lost anyway (2%) at ply 19 and races on, 2 steps from the bot's cat, its own cat 1 step from the bot's mouse. C118 (Nil approved it with no note on ply 19): a lost race, no gift. Engine: dw-transformer scan of rank-2026-12-27 (4090).",
   "game": {
     "gameId": "5Y3J5oTl",
     "variant": "standard",

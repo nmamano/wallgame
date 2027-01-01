@@ -418,6 +418,27 @@ const citedPairs = (texts: string[]): Map<string, Set<string>> => {
   return pairs;
 };
 
+/**
+ * The player a sentence gives a percent to, in the clause before it: "Red's
+ * win chance falls from", "drops Red from 77% to", "gives Red only".
+ */
+const CHANCE_OWNER =
+  /\b(Red|Blue)(?:'s (?:win )?chance\b|(?= (?:(?:a|at|only|from|to|\d+%) )*$))/g;
+
+/**
+ * The win chances of the cited facts, as "<player> <percent>". The facts name
+ * the player before its percents ("gives Red a 77% ... and 21% after it").
+ */
+const citedChances = (texts: string[]): Set<string> =>
+  new Set(
+    texts.flatMap((text) =>
+      [...text.matchAll(/\d+%/g)].map((m) => {
+        const named = text.slice(0, m.index).match(/\b(?:Red|Blue)\b/g);
+        return `${named?.at(-1)} ${m[0]}`;
+      }),
+    ),
+  );
+
 const PAWN = /\b(cat|cats|mouse|mice|home|dog|elephant)\b/gi;
 
 const escapeRegExp = (text: string) =>
@@ -476,7 +497,8 @@ export const checkSentence = (
   // to 3).
   // And the pair is that walk's: "Red's walk from 6 to 4" needs a
   // 6 -> 4 of Red's own walk fact (VR1, 2026-10-29: owner swaps).
-  const pairs = citedPairs(factIds.flatMap((id) => byId.get(id) ?? []));
+  const citedTexts = factIds.flatMap((id) => byId.get(id) ?? []);
+  const pairs = citedPairs(citedTexts);
   for (const m of sentence.matchAll(/\bfrom (\d+)%?(?: steps?)? to (\d+)/gi)) {
     const owners = pairs.get(`${m[1]}>${m[2]}`);
     if (!owners) {
@@ -487,6 +509,14 @@ export const checkSentence = (
     const named = [...clause.matchAll(WALK_OWNER)].at(-1)?.[1];
     if (named !== undefined && !owners.has(named))
       reasons.push(`"${m[0]}" is not ${named}'s walk in the cited facts`);
+  }
+  // A win chance belongs to the player it stands under (VR1, 2026-12-28).
+  const chances = citedChances(citedTexts);
+  for (const m of sentence.matchAll(/\d+%/g)) {
+    const clause = sentence.slice(0, m.index).split(/[,;:]/).at(-1) ?? "";
+    const named = [...clause.matchAll(CHANCE_OWNER)].at(-1)?.[1];
+    if (named !== undefined && !chances.has(`${named} ${m[0]}`))
+      reasons.push(`${m[0]} is not ${named}'s win chance in the cited facts`);
   }
   // Cells and walls.
   const citedCells = new Set(
@@ -1373,6 +1403,15 @@ export interface GivenAway {
   answer: Extract<Defence, "one-action" | "two-actions">;
   /** The engine's best move instead, standard notation. */
   best: string | null;
+  /**
+   * C118: the loser's own catch is in reach too after the move, so it did
+   * not leave its mouse, it lost a race. Null: no race.
+   */
+  race: {
+    hunter: HuntChange["hunter"];
+    target: HuntChange["target"];
+    walk: number;
+  } | null;
 }
 
 /** A gift costs the caught side this much win chance or more... */
@@ -1409,6 +1448,14 @@ const answerableAtEnd = (facts: GameFacts): GivenAway[] => {
         )
         .sort((x, y) => x.before - y.before);
       if (hunt === undefined) return [];
+      const [own] = f.hunts
+        .filter(
+          (h) =>
+            h.hunter.player === f.mover &&
+            isAnimal(h) &&
+            h.after <= THREAT_WALK,
+        )
+        .sort((x, y) => x.after - y.after);
       return [
         {
           ply: f.ply,
@@ -1419,6 +1466,10 @@ const answerableAtEnd = (facts: GameFacts): GivenAway[] => {
           walk: { before: hunt.before, after: hunt.after },
           answer,
           best: e.playedBest ? null : e.bestMove,
+          race:
+            own === undefined
+              ? null
+              : { hunter: own.hunter, target: own.target, walk: own.after },
         },
       ];
     });
@@ -1443,7 +1494,9 @@ export const givenAway = (facts: GameFacts): GivenAway | null =>
 /**
  * The same picture from a side that is lost anyway: its last move leaves the
  * mouse in reach although a turn could answer. INFO: the board looks like a
- * gift, only the engine knows that it is none.
+ * gift, only the engine knows that it is none. With its own catch in reach
+ * too it looks like a lost race (C118, Nil approved 5Y3J5oTl with no note on
+ * ply 19).
  */
 export const leftAtEnd = (facts: GameFacts): GivenAway | null => {
   if (givenAway(facts) !== null) return null;
@@ -1464,7 +1517,7 @@ export const givenAwayWords = (g: GivenAway): string =>
 
 /** The ignored catch of a side that is lost anyway, in words. */
 export const leftAtEndWords = (g: GivenAway): string =>
-  `the loser${g.before < GIFT_MIN_CHANCE ? ", lost anyway" : ""} (${chances(g)}) leaves its ${g.target.type} ${steps(g.walk.after)} from the ${g.hunter.type} at ${atMove(g.ply)}, where ${couldStop(g)} for now: the board looks like a gift`;
+  `the loser${g.before < GIFT_MIN_CHANCE ? ", lost anyway" : ""} (${chances(g)}) leaves its ${g.target.type} ${steps(g.walk.after)} from the ${g.hunter.type} at ${atMove(g.ply)}, where ${couldStop(g)} for now: ${g.race === null ? "the board looks like a gift" : `a lost race, its own ${g.race.hunter.type} is ${steps(g.race.walk)} from the winner's ${g.race.target.type} (C118)`}`;
 
 /**
  * C84: a twin is a video posted, approved or in review in the last 3 days

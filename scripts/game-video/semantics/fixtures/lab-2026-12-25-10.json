@@ -1,5 +1,5 @@
 {
-  "note": "C114 (Nil, 2026-12-26: 'a master piece'): a cat 1 step from the prey (31), then one wall and one step in one turn save and threaten (32), and the next turn captures (34). Engine: dw-transformer scan of rank-2026-12-25 (4090).",
+  "note": "C114 (Nil, 2026-12-26: 'a master piece'): a cat 1 step from the prey (31), then one wall and one step in one turn save and threaten (32), and the next turn captures (34). C118: at 33 the loser's own cat is 1 step from its catch, a lost race and no gift. Engine: dw-transformer scan of rank-2026-12-25 (4090).",
   "game": {
     "gameId": "lab-2026-12-25-10",
     "variant": "standard",

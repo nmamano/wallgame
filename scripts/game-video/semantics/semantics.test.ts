@@ -1034,6 +1034,27 @@ describe("checkSentence", () => {
     ).toEqual([`"from 6 to 4" is not Blue's walk in the cited facts`]);
   });
 
+  test("a win chance stands under its own player (VR1, 2026-12-28)", () => {
+    // The engine fact: Blue's 70% before the move and 20% after it.
+    const check = (sentence: string) =>
+      checkSentence(sentence, ids("walk2", "engine"), facts);
+    for (const [say, percents] of [
+      [(who) => `${who}'s win chance falls from 70% to 20%.`, [70, 20]],
+      [(who) => `${who}'s chance falls to 20%.`, [20]],
+      [(who) => `The move drops ${who} from 70% to 20%.`, [70, 20]],
+      [(who) => `The engine gives ${who} only 20%.`, [20]],
+    ] as [(who: string) => string, number[]][]) {
+      expect(check(say("Blue"))).toEqual([]);
+      expect(check(say("Red"))).toEqual(
+        percents.map((n) => `${n}% is not Red's win chance in the cited facts`),
+      );
+    }
+    // The other side in the same clause is not the chance's owner.
+    expect(
+      check("Against Red's cat Blue's win chance falls from 70% to 20%."),
+    ).toEqual([]);
+  });
+
   test("colour words and uppercase cells are checked", () => {
     const check = (sentence: string) =>
       checkSentence(sentence, ids("play"), facts);
@@ -2871,20 +2892,41 @@ describe("cycle 19: a mistake that leaves the mover's mouse in reach (2026-12-26
     expect(line).toContain("the loser gives the game away at ply 20");
   });
 
+  test("C115 8i_AQQeh 27: lost anyway (2%), so not OUT, but the board looks like a gift", () => {
+    const { m, line } = fixtureMarks("8i_AQQeh");
+    expect(m.givenAway).toBeNull();
+    expect(m.leftAtEnd).toMatchObject({ ply: 27, race: null });
+    expect(marksOut(m)).toBe(false);
+    expect(line).toContain("the loser, lost anyway (2% -> 0%) leaves its");
+    expect(line).toContain("the board looks like a gift");
+  });
+
   test.each([
     ["5Y3J5oTl", 19],
-    ["8i_AQQeh", 27],
+    ["lab-2026-12-25-10", 33],
   ])(
-    "C115 %s %i: lost anyway (2%%), so not OUT, but the board looks like a gift",
+    "C118 %s %i: the loser's own cat is 1 step from its catch, a lost race and no gift",
     (gameId, ply) => {
       const { m, line } = fixtureMarks(gameId);
       expect(m.givenAway).toBeNull();
-      expect(m.leftAtEnd?.ply).toBe(ply);
+      expect(m.leftAtEnd).toMatchObject({
+        ply,
+        race: { target: { type: "mouse" }, walk: 1 },
+      });
       expect(marksOut(m)).toBe(false);
-      expect(line).toContain("the loser, lost anyway (2% -> 0%) leaves its");
-      expect(line).toContain("the board looks like a gift");
+      expect(line).toContain(
+        "for now: a lost race, its own cat is 1 step from the winner's mouse (C118)",
+      );
+      expect(line).not.toContain("looks like a gift");
     },
   );
+
+  test("C118: a gift stays OUT also when the loser races (C4oPAKAl 20: 3 -> 1)", () => {
+    const { m, line } = fixtureMarks("C4oPAKAl");
+    expect(m.givenAway?.race?.walk).toBe(1);
+    expect(m.leftAtEnd).toBeNull();
+    expect(line).not.toContain("a lost race");
+  });
 
   test("gK5KaUDr: of two gifts the mark names the one that cost more (VR1, 2026-12-27)", () => {
     const { m } = fixtureMarks("gK5KaUDr");
@@ -2945,5 +2987,14 @@ describe("cycle 19: a mistake that leaves the mover's mouse in reach (2026-12-26
       "; the loser, lost anyway (2% -> 0%) leaves its mouse 2 steps from the cat at ply 1 (move 1...), where a step or a wall could stop the catch (best ^b2.^c2) for now: the board looks like a gift; puzzle:",
     );
     expect(line([0.4, 0.3])).toContain("; the loser (40% -> 30%) leaves its");
+    // C118: 2 steps from its own catch is a race, 3 is none.
+    const race = (w2: [number, number]) =>
+      pickMarks(
+        ...((g) => [g, labelGame(g)] as const)(
+          gameWith({}, { w2, wc: [0.02, 0], best }),
+        ),
+      ).leftAtEnd?.race?.walk;
+    expect(race([4, 2])).toBe(2);
+    expect(race([5, 3])).toBeUndefined();
   });
 });
