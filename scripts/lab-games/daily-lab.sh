@@ -27,10 +27,15 @@
 # - it never starts a job between 10:05 and 10:50 UTC (the backup mirror owns
 #   10:15-10:50, and a day takes about 7 minutes), nor after 11:15; the job
 #   itself can look for open bot games for 5 more minutes before it plays;
+# - when a bot game stays open for those 5 minutes, the job ends with 75 and
+#   has not played: it looks for a slot again, under the same limits
+#   (2027-01-01: this ended the day at 09:32, and it had no lab games);
 # - desktop-run keeps its place in the line until the pause or until 11:15, an
 #   hour at most; with no room by then it looks for a slot again (2026-12-26:
 #   one wait of 10 minutes was too short, and the day had no lab games);
-# - it stops waiting for the job at 11:30 or after 40 minutes.
+# - it stops waiting for a job at 11:30 or after 40 minutes.
+# Only those two answers of "not now" (75 from desktop-run or from the job) are
+# tried again. A job that failed in any other way ends the day.
 # What keeps the ranking from reading a half-made day is the hand-off: the
 # copy lands in a fresh folder and takes the day's name in one rename, and the
 # ranking reads only a day folder with DONE in it.
@@ -126,13 +131,19 @@ else
   if [ -n "$job" ] && remote grep -q -e "--day $day" "jobs/$job/cmd"; then
     echo "following $job, already running on the 4090"
   else
-    # A bot game can open while the job is in the line, so the job looks again
-    # on the 4090 before it plays: at most 5 minutes, then exit 3 (a failed day).
-    # shellcheck disable=SC2016
-    no_open_game='for _ in $(seq 30); do [ "$(/home/nilo/bin/bot-open-games)" = 0 ] && exec "$@"; sleep 10; done; echo "a bot game stayed open for 5 minutes"; exit 3'
-    # Wait for a slot (budget, no open bot game, not in the backup window), then
-    # in desktop-run's line. All the limits use this one look at the clock.
-    while :; do
+    job=""
+  fi
+  # A bot game can open while the job is in the line, so the job looks again on
+  # the 4090 before it plays: at most 5 minutes, then it ends with 75. The
+  # generator never ends with 75 (only 0, 1 or a signal's code), so 75 always
+  # means that nothing was played and there is no day folder.
+  # shellcheck disable=SC2016
+  no_open_game='for _ in $(seq 30); do [ "$(/home/nilo/bin/bot-open-games)" = 0 ] && exec "$@"; sleep 10; done; echo "a bot game stayed open for 5 minutes"; exit 75'
+  while :; do
+    if [ -z "$job" ]; then
+      # Wait for a slot (budget, no open bot game, not in the backup window),
+      # then in desktop-run's line. All the limits use this one look at the
+      # clock.
       now=$(minute_of_day)
       ((now < 11 * 60 + 15)) || fail "no slot before 11:15 UTC (budget, room in the line or open bot games)"
       if ((now >= 10 * 60 + 5 && now < 10 * 60 + 50)); then
@@ -154,30 +165,36 @@ else
         bash -c "$no_open_game" lab \
         /home/nilo/.bun/bin/bun "$kit/generate-lab-day.js" \
         --config "$config" --pairings "$pairings" --day "$day" --kit-commit "$commit") || code=$?
-      ((code == 0)) && break
+      if ((code == 75)); then
+        echo "$(date -u +%T) no room on the 4090 in $wait minutes"
+        sleep 30
+        continue
+      fi
       # Only 75 is a clean "no room"; after any other code the job may run.
-      ((code == 75)) || fail "desktop-run failed with code $code: $started"
-      echo "$(date -u +%T) no room on the 4090 in $wait minutes"
+      ((code == 0)) || fail "desktop-run failed with code $code: $started"
+      job=$(printf '%s\n' "$started" | sed -n 's/^started job-//p')
+      [ -n "$job" ] || fail "desktop-run did not start the job: $started"
+      echo "$(date -u +%T) started $job (kit $commit)"
+    fi
+
+    # A day takes about 7 minutes; wait at most 40, and not past 11:30.
+    meta=""
+    for _ in $(seq 1 80); do
+      meta=$(remote cat "jobs/$job/meta" 2>/dev/null || true)
+      case "$meta" in *exit=*) break ;; esac
+      (($(minute_of_day) < 11 * 60 + 30)) || break
       sleep 30
     done
-    job=$(printf '%s\n' "$started" | sed -n 's/^started job-//p')
-    [ -n "$job" ] || fail "desktop-run did not start the job: $started"
-    echo "started $job (kit $commit)"
-  fi
-
-  # A day takes about 7 minutes; wait at most 40, and not past 11:30.
-  meta=""
-  for _ in $(seq 1 80); do
-    meta=$(remote cat "jobs/$job/meta" 2>/dev/null || true)
-    case "$meta" in *exit=*) break ;; esac
-    (($(minute_of_day) < 11 * 60 + 30)) || break
-    sleep 30
+    case "$meta" in
+      *exit=0) break ;;
+      *exit=75)
+        echo "$(date -u +%T) $job did not play: a bot game stayed open for 5 minutes"
+        job=""
+        ;;
+      *exit=*) fail "job $job failed: $(printf '%s' "$meta" | grep -o 'exit=[0-9]*')" ;;
+      *) fail "job $job still running at $(date -u +%T) UTC; it may still finish on the 4090" ;;
+    esac
   done
-  case "$meta" in
-    *exit=0*) ;;
-    *exit=*) fail "job $job failed: $(printf '%s' "$meta" | grep -o 'exit=[0-9]*')" ;;
-    *) fail "job $job still running at $(date -u +%T) UTC; it may still finish on the 4090" ;;
-  esac
   remote test -e "nil/wallgame-lab/$day/DONE" || fail "job $job ended with no DONE"
 fi
 
