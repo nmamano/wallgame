@@ -8,8 +8,8 @@
  *   /app/files/<hash>/<name>   one file of it
  *   /api/..., /ws/...  refused to an app with another build, as our server does
  *                      (server/app-build.ts); else made-up-api.ts
- *   /test/use/<build>  run this build from now on, with an empty log; "none":
- *                      answer nothing
+ *   /test/use/<build>  run this build from now on, with an empty log; "store":
+ *                      the app's own; "none": answer nothing
  *   /test/log          what the app asked since then, one line for each request
  *   /test/ids          each build's id by its name; "store" is the app's own
  */
@@ -29,8 +29,11 @@ const idOf = (folder: string) => {
   const text = readFileSync(join(folder, "build.json"), "utf8");
   return (JSON.parse(text) as { id: string }).id;
 };
-const ids: Record<string, string> = { store: idOf(STORE) };
-for (const name of readdirSync(BUILDS)) ids[name] = idOf(join(BUILDS, name));
+const folderOf = (name: string) =>
+  name === "store" ? STORE : join(BUILDS, name);
+const ids: Record<string, string> = {};
+for (const name of ["store", ...readdirSync(BUILDS)])
+  ids[name] = idOf(folderOf(name));
 
 let build = "none";
 let log: string[] = [];
@@ -91,7 +94,7 @@ const server = Bun.serve<{ isRight: boolean }>({
       /^files\/\w+\//,
       "",
     );
-    return new Response(Bun.file(join(BUILDS, build, name)), {
+    return new Response(Bun.file(join(folderOf(build), name)), {
       headers: ALLOW,
     });
   },

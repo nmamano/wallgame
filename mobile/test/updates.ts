@@ -220,6 +220,8 @@ try {
     return (await lastStart()) === "store";
   });
   await installs("good");
+  if (!(await log()).includes("/test/secure?true"))
+    throw new Error("the page does not count as secure");
 
   await goesBack("code-error", true, "good");
   await playsWithBarClosed("code-error");
