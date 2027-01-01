@@ -4,19 +4,20 @@
  * phone that is turned keeps the page upright. The iOS test does the same
  * (ios-ui-test/LocalGameTest.swift, testEdges).
  */
-import type { Locator, Page } from "playwright";
+import type { Locator } from "playwright";
+import type { startApp } from "./android-app.ts";
 import { coveredAt } from "./covered.ts";
-import type { PagePoint } from "./local-game.ts";
 
 /** From this web view on, the page reaches under the phone's bars. */
 const WHOLE_SCREEN_SINCE = 140;
 
-export const checkEdges = async (
-  page: Page,
-  touch: (at: PagePoint) => Promise<unknown>,
-  screenshot: (name: string) => Promise<unknown>,
-  turnSideways: (isSideways: boolean) => Promise<unknown>,
-): Promise<void> => {
+export const checkEdges = async ({
+  page,
+  touch,
+  screenshot,
+  turnSideways,
+  hasDarkClock,
+}: Awaited<ReturnType<typeof startApp>>): Promise<void> => {
   const { version, top, bottom } = await page.evaluate(() => {
     const probe = document.createElement("div");
     probe.style.cssText =
@@ -44,20 +45,28 @@ export const checkEdges = async (
     await touch({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
   };
 
+  const clockMustBe = async (colour: "dark" | "light") => {
+    if ((await hasDarkClock()) !== (colour === "dark"))
+      throw new Error(`the clock is not ${colour}`);
+  };
+
   await page.getByText("Play vs AI").first().waitFor();
+  await clockMustBe("light");
   await mustStayClear("home");
   await tap(page.getByRole("button", { name: "Open menu" }));
-  await page.getByText("Ranking").waitFor();
+  const inMenu = page.getByRole("dialog").getByText("Ranking");
+  await inMenu.waitFor();
   await page.waitForTimeout(700); // It slides in.
   await mustStayClear("menu");
   await screenshot("0-menu");
   await tap(page.getByRole("button", { name: "Close" }));
-  await page.getByText("Ranking").waitFor({ state: "detached" });
+  await inMenu.waitFor({ state: "detached" });
 
   await tap(page.getByRole("button", { name: "Switch to light theme" }));
   await page.getByRole("button", { name: "Switch to dark theme" }).waitFor();
   await page.waitForTimeout(500);
   await screenshot("0-light");
+  await clockMustBe("dark");
   await tap(page.getByRole("button", { name: "Switch to dark theme" }));
 
   await turnSideways(true);
@@ -66,4 +75,5 @@ export const checkEdges = async (
   await turnSideways(false);
   await page.waitForTimeout(1000);
   if (!isUpright) throw new Error("the page turned with the phone");
+  await clockMustBe("light");
 };

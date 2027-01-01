@@ -16,9 +16,10 @@ const AWAY_MS = 7000;
 const folder = process.argv[2];
 if (!folder) throw new Error("usage: node mobile/test/android.ts <folder>");
 
-const { page, touch, screenshot, turnSideways } = await startApp(folder);
+const app = await startApp(folder);
+const { page, touch, screenshot } = app;
 try {
-  await checkEdges(page, touch, screenshot, turnSideways);
+  await checkEdges(app);
   await noteSong(page);
   await playLocalGame(page, touch, screenshot);
   console.log(`the game was played to its end at ${page.url()}`);

@@ -61,6 +61,20 @@ export const startApp = async (folder: string) => {
     },
     screenshot: (name: string) =>
       device.screenshot({ path: join(folder, `android-${name}.png`) }),
+    /** Is the clock dark, as it must be on a light page? */
+    hasDarkClock: async () => {
+      const windows = String(await device.shell("dumpsys window windows"));
+      const ours = windows
+        .split(/\n {2}Window #/)
+        .filter((part) => part.includes(`${APP_ID}/${APP_ID}.MainActivity`));
+      const look = ours.map(
+        (part) => /\bapr=([A-Z_ |]*)/.exec(part)?.[1] ?? "",
+      );
+      console.log(`the look of the phone's bars: ${JSON.stringify(look)}`);
+      if (ours.length === 0)
+        throw new Error("the phone shows no window of ours");
+      return look.some((one) => one.includes("LIGHT_STATUS_BARS"));
+    },
     /** As when the person turns the phone by 90 degrees; false turns it back. */
     turnSideways: async (isSideways: boolean) => {
       await device.shell("settings put system accelerometer_rotation 0");
