@@ -140,12 +140,17 @@ export interface BoardProps {
   onCellRightClickDragMove?: (row: number, col: number) => void;
   onCellRightClickDragEnd?: (row: number, col: number) => void;
   onArrowDragFinalize?: () => void;
-  /** Override default gap between cells (default: 0.9rem) */
-  gapSizeRem?: number;
-  /** Override default max cell size (default: 3rem) */
-  maxCellSizeRem?: number;
-  /** The margin around a pawn in its cell (rem). Without it, 4 px. */
-  pawnMarginRem?: number;
+  /*
+   * These three are pixels, as a page that fits the board to its room has them. It
+   * cannot turn them into rem: with large text in Android's settings, the page's
+   * font size in an app is not the length of one rem.
+   */
+  /** The gap between cells. Without it, 0.9rem. */
+  gapPx?: number;
+  /** The largest cell. Without it, 3rem. */
+  maxCellPx?: number;
+  /** The margin around a pawn in its cell. Without it, 4 px. */
+  pawnMarginPx?: number;
   /** Edge-to-edge mode: strips internal padding and border-radius */
   flush?: boolean;
 }
@@ -288,7 +293,7 @@ const getPillarColors = (
  * 0 when that cannot be read.
  *
  * WHY THIS IS MEASURED RATHER THAN DERIVED. `colTemplate` below caps every
- * track at `maxCellSizeRem`, and the mobile game page derives that cap from
+ * track at `maxCellPx`, and the mobile game page derives that cap from
  * available HEIGHT. Whenever height is the tighter constraint the tracks come
  * out narrower than an even split of the container - so computing a cell size
  * from the container's width overstates it. Every wall, joint and tap target
@@ -299,7 +304,7 @@ const getPillarColors = (
  *
  * `getComputedStyle` reports USED track sizes ("35.75px 35.75px ...") for a
  * grid that is being laid out, and falls back to the specified value
- * ("repeat(8, minmax(0, 2.234rem))") for one that is not. The latter parses to
+ * ("repeat(8, minmax(0, 35.75px))") for one that is not. The latter parses to
  * NaN, which is a signal to fall back - not a size to trust.
  */
 const readFirstTrackSize = (template: string): number => {
@@ -355,9 +360,9 @@ export function Board({
   onCellRightClickDragMove,
   onCellRightClickDragEnd,
   onArrowDragFinalize,
-  gapSizeRem: gapSizeRemProp,
-  maxCellSizeRem: maxCellSizeRemProp,
-  pawnMarginRem,
+  gapPx,
+  maxCellPx,
+  pawnMarginPx,
   flush = false,
 }: BoardProps) {
   // Generate IDs for pawns internally
@@ -381,15 +386,12 @@ export function Board({
   );
 
   // Calculate cell size for positioning walls (dynamic based on grid size)
-  const gapSize = gapSizeRemProp ?? 0.9; // rem
-  const maxCellSize = maxCellSizeRemProp ?? 3; // rem
-  const paddingX = flush ? 0 : 2; // rem (p-4 = 1rem on each side, 0 in flush mode)
+  const gapValue = gapPx === undefined ? "0.9rem" : `${gapPx}px`;
+  const maxCell = maxCellPx === undefined ? "3rem" : `${maxCellPx}px`;
+  const paddingX = flush ? "0px" : "2rem"; // p-4 = 1rem on each side
 
-  const gapValue = `${gapSize}rem`;
   const pawnMarginStyle =
-    pawnMarginRem === undefined
-      ? undefined
-      : { padding: `${pawnMarginRem}rem` };
+    pawnMarginPx === undefined ? undefined : { padding: pawnMarginPx };
   const boardTheme = useBoardTheme();
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [gridMetrics, setGridMetrics] = useState({
@@ -1409,23 +1411,22 @@ export function Board({
   // In flush mode with 8+ cols, skip maxWidth to avoid px→rem→px rounding that can
   // clip the last column by 1-2px. The container's w-full handles the constraint.
   // For < 8 cols we still need maxWidth so small boards don't stretch to full width.
-  // Capped columns (maxCellSizeRem, the mobile page on a short screen) need it
+  // Capped columns (maxCellPx, the mobile page on a short screen) need it
   // too: without it the wrapper stays full width and the narrower tracks sit at
   // its left edge, where the parent's justify-center cannot reach them.
-  const maxBoardWidthRem = cols * maxCellSize + (cols - 1) * gapSize + paddingX;
   const maxBoardWidth =
-    flush && cols >= 8 && maxCellSizeRemProp == null
+    flush && cols >= 8 && maxCellPx === undefined
       ? undefined
-      : `${maxBoardWidthRem}rem`;
+      : `calc(${cols} * ${maxCell} + ${cols - 1} * ${gapValue} + ${paddingX})`;
 
-  // When a maxCellSizeRem is provided (mobile layout), cap each column via
-  // minmax(0, Xrem) so the height constraint is enforced through CSS even in
+  // When a maxCellPx is provided (mobile layout), cap each column via
+  // minmax(0, Xpx) so the height constraint is enforced through CSS even in
   // flush mode where maxBoardWidth is undefined. On most phones the width
   // constraint dominates (no visual difference), but on edge cases the board
   // becomes slightly narrower than full-width instead of overflowing vertically.
   const colTemplate =
-    maxCellSizeRemProp != null
-      ? `repeat(${cols}, minmax(0, ${maxCellSize}rem))`
+    maxCellPx !== undefined
+      ? `repeat(${cols}, minmax(0, ${maxCell}))`
       : `repeat(${cols}, 1fr)`;
 
   const handleCellDrop = (

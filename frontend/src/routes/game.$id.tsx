@@ -307,8 +307,6 @@ function GamePageContent() {
   const [boardSlot, setBoardSlot] = useState<{
     width: number;
     height: number;
-    /** Pixels in one rem: a person can change it in the browser. */
-    rem: number;
   } | null>(null);
 
   useLayoutEffect(() => {
@@ -319,11 +317,9 @@ function GamePageContent() {
       // The size in the layout: a rect would include the turn of the capture
       // shake.
       const slot = getComputedStyle(el);
-      const page = getComputedStyle(document.documentElement);
       setBoardSlot({
         width: parseFloat(slot.width),
         height: parseFloat(slot.height),
-        rem: parseFloat(page.fontSize),
       });
     };
     measure();
@@ -427,7 +423,6 @@ function GamePageContent() {
             ),
           )
         : 32; // Before the first measurement
-    const remPx = boardSlot?.rem ?? 16;
     const isShortScreen = viewportHeight < 600;
     // During a game the connection line and the reason of a refused move cover
     // the moves: a strip of its own would move the board under the player's
@@ -564,9 +559,9 @@ function GamePageContent() {
                     {...gameBoardProps}
                     className="p-0"
                     maxWidth="max-w-full"
-                    gapSizeRem={gapPx / remPx}
-                    maxCellSizeRem={cellPx / remPx}
-                    pawnMarginRem={Math.min(4, cellPx / 10) / remPx}
+                    gapPx={gapPx}
+                    maxCellPx={cellPx}
+                    pawnMarginPx={Math.min(4, cellPx / 10)}
                     flush
                   />
                 </div>
