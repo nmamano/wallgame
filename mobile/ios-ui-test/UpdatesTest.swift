@@ -13,6 +13,8 @@ final class UpdatesTest: AppTest {
   func testShare() {
     use("store")
     app.launch()
+    // A slow Mac once needed a minute for this start.
+    until("the app runs") { self.log().contains { $0.hasPrefix("/app/build.json") } }
     tap(text("Puzzles"), untilExists: text("Solve"))
     let link = app.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS 'localhost'")
