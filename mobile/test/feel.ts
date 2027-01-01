@@ -8,8 +8,8 @@
  *
  * It needs an app made with APP_TEST_SERVER, and update-server.ts.
  */
-import type { Page } from "playwright";
-import { disconnect, startApp } from "./android-app.ts";
+import { appPage, disconnect, letGoOfPage, startApp } from "./android-app.ts";
+import { OVERLAP_PX } from "./covered.ts";
 import { cellCentre, playLocalGame } from "./local-game.ts";
 
 const SERVER = process.env.APP_TEST_SERVER;
@@ -39,7 +39,7 @@ const restart = async () => {
 };
 const shell = (command: string) => app.shell(command);
 
-const home = (page: Page) => page.getByText("Play vs AI").first();
+const home = () => app.page.getByText("Play vs AI").first();
 const isPlaying = () =>
   app.page.evaluate(() => document.documentElement.dataset.appUse === "board");
 const pressBack = () => shell("input keyevent KEYCODE_BACK");
@@ -47,8 +47,14 @@ const isInFront = async (name = "io.wallgame.app/.MainActivity") =>
   (await shell("dumpsys activity activities"))
     .split("\n")
     .some((line) => /topResumedActivity/i.test(line) && line.includes(name));
-const keepsScreenOn = async () =>
-  (await app.ourWindows()).some((window) => window.includes("KEEP_SCREEN_ON"));
+const keepsScreenOn = async () => {
+  await letGoOfPage();
+  await sleep(1000);
+  const windows = await app.ourWindows();
+  must(windows.length > 0, "the phone shows no window of ours");
+  app = { ...app, page: await appPage() };
+  return windows.some((window) => window.includes("KEEP_SCREEN_ON"));
+};
 
 /** The phone's own list of our vibrations that it did not leave out. */
 const vibrations = async () =>
@@ -100,7 +106,7 @@ const inAirplaneMode = async () => {
   await shell("cmd connectivity airplane-mode enable");
   await restart();
   const { page } = app;
-  await home(page).waitFor();
+  await home().waitFor();
   console.log(
     `airplane mode: the page says online = ${await page.evaluate(() => navigator.onLine)}`,
   );
@@ -128,10 +134,10 @@ const inAirplaneMode = async () => {
 const back = async () => {
   await use("none");
   await restart();
-  const { page } = app;
-  await home(page).waitFor();
-  await page.getByRole("button", { name: "Open menu" }).click();
-  const menu = page.getByRole("dialog");
+  await home().waitFor();
+  must(!(await keepsScreenOn()), "the screen stays on on the home page");
+  await app.page.getByRole("button", { name: "Open menu" }).click();
+  const menu = app.page.getByRole("dialog");
   await menu.waitFor();
   await sleep(700);
   await pressBack();
@@ -146,7 +152,7 @@ const back = async () => {
 
   await startLocalGame();
   must(await keepsScreenOn(), "the screen may go dark in a game");
-  const question = page.getByText("Press back again to leave").first();
+  const question = app.page.getByText("Press back again to leave").first();
   await pressBack();
   await question.waitFor();
   await app.screenshot("6-back");
@@ -175,10 +181,8 @@ const back = async () => {
   await pressBack();
   await question.waitFor();
   await pressBack();
-  await home(page).waitFor();
-  await until("the screen may go dark again", async () => {
-    return !(await keepsScreenOn());
-  });
+  await home().waitFor();
+  must(!(await keepsScreenOn()), "the screen stays on after a game");
   console.log("back: menu, home page, a game, and both edges");
 };
 
@@ -189,7 +193,7 @@ const touches = async () => {
     playLocalGame(app.page, app.touch, () => Promise.resolve()),
   );
   await pressBack();
-  await home(app.page).waitFor();
+  await home().waitFor();
   console.log("back after the end asks nothing");
 
   await startLocalGame();
@@ -222,7 +226,9 @@ const shareSheet = async () => {
   await app.screenshot("7-share");
   await shell("uiautomator dump /sdcard/sheet.xml");
   must(
-    (await shell("cat /sdcard/sheet.xml")).includes("https://wallgame.io/"),
+    (await shell("cat /sdcard/sheet.xml")).includes(
+      `${SERVER}/solo-campaign/1`,
+    ),
     "the share sheet does not show our link",
   );
   await pressBack();
@@ -234,23 +240,35 @@ const largeText = async () => {
   await use("none");
   await shell("settings put system font_scale 2.0");
   await restart();
-  await home(app.page).waitFor();
+  await home().waitFor();
   await startLocalGame();
   await sleep(1000);
   await app.screenshot("8-large-text");
-  const outside = await app.page.evaluate(() =>
-    [...document.querySelectorAll("button")]
-      .filter((button) => button.checkVisibility())
-      .filter((button) => {
-        const box = button.getBoundingClientRect();
-        return (
-          box.left < -1 ||
-          box.right > innerWidth + 1 ||
-          box.top < -1 ||
-          box.bottom > innerHeight + 1
-        );
-      })
-      .map((button) => button.ariaLabel ?? button.textContent),
+  const [left, right] = [
+    await cellCentre(app.page, "a8"),
+    await cellCentre(app.page, "h8"),
+  ];
+  const boardWidth = ((right.x - left.x) / 7) * 8;
+  const pageWidth = await app.page.evaluate(() => innerWidth);
+  must(
+    boardWidth > 0.95 * pageWidth,
+    `large text: the board is ${boardWidth} of ${pageWidth} wide`,
+  );
+  const outside = await app.page.evaluate(
+    (tolerance) =>
+      [...document.querySelectorAll("button")]
+        .filter((button) => button.checkVisibility())
+        .filter((button) => {
+          const box = button.getBoundingClientRect();
+          return (
+            box.left < -tolerance ||
+            box.right > innerWidth + tolerance ||
+            box.top < -tolerance ||
+            box.bottom > innerHeight + tolerance
+          );
+        })
+        .map((button) => button.ariaLabel ?? button.textContent),
+    OVERLAP_PX,
   );
   must(
     outside.length === 0,
