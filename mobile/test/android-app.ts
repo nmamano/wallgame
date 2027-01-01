@@ -36,8 +36,12 @@ const webViewCorner = (viewTree: string) => {
 export const closeApp = () => device.shell(`am force-stop ${APP_ID}`);
 /** Also brings the app back when it runs already. */
 const showApp = () => device.shell(`am start -W -n ${APP_ID}/.MainActivity`);
-const appPage = async () =>
-  (await device.webView({ pkg: APP_ID }, { timeout: 60_000 })).page();
+export const appPage = async () => {
+  const view = await device.webView({ pkg: APP_ID }, { timeout: 60_000 });
+  const page = await view.page();
+  page.setDefaultTimeout(30_000);
+  return page;
+};
 
 /** What Android says about each window of our app. */
 const ourWindows = async () =>
@@ -53,18 +57,16 @@ export const startApp = async (folder: string) => {
   await closeApp();
   await showApp();
   const page = await appPage();
-  page.setDefaultTimeout(30_000);
+  const scale = await page.evaluate(() => window.devicePixelRatio);
   const { left, top } = webViewCorner(
     String(await device.shell(`dumpsys activity ${APP_ID}`)),
   );
   return {
     page,
-    touch: async (at: PagePoint) => {
-      const scale = await page.evaluate(() => window.devicePixelRatio);
-      await device.shell(
+    touch: (at: PagePoint) =>
+      device.shell(
         `input tap ${Math.round(left + at.x * scale)} ${Math.round(top + at.y * scale)}`,
-      );
-    },
+      ),
     screenshot: (name: string) =>
       device.screenshot({ path: join(folder, `android-${name}.png`) }),
     shell: async (command: string) => String(await device.shell(command)),
@@ -103,13 +105,20 @@ export const startApp = async (folder: string) => {
 export const disconnect = () => device.close();
 
 /**
- * The person presses "Home" and comes back after `ms`. The page from before is
- * lost: Playwright keeps each page that it holds "visible", so it must let go,
- * and the page itself must note what happens.
+ * While Playwright holds the page, it stays "visible" and the screen stays on. So
+ * for a look at these, it must let go. The page from before is lost: appPage().
  */
-export const leaveAndComeBack = async (ms: number) => {
+export const letGoOfPage = async () => {
   await disconnect();
   device = await connect();
+};
+
+/**
+ * The person presses "Home" and comes back after `ms`. The page itself must note
+ * what happens.
+ */
+export const leaveAndComeBack = async (ms: number) => {
+  await letGoOfPage();
   await device.shell("input keyevent KEYCODE_HOME");
   await new Promise((done) => setTimeout(done, ms));
   await showApp();
