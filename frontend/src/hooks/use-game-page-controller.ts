@@ -51,6 +51,7 @@ import { findPuzzleBot } from "@/lib/puzzle-launch";
 import { useSettings } from "@/hooks/use-settings";
 import { invalidatePuzzleProgress } from "@/hooks/use-puzzle-progress";
 import { usePuzzleVote } from "@/hooks/use-puzzle-vote";
+import { useGameEndFeel } from "@/hooks/use-game-end-feel";
 import { useWinOffer } from "@/hooks/use-win-offer";
 import { winOfferTrigger } from "@/lib/account-nudge";
 import { useGameFirstMove } from "@/hooks/use-game-first-move";
@@ -3265,6 +3266,12 @@ export function useGamePageController(gameId: string) {
   const viewerWon =
     primaryLocalPlayerId !== null &&
     gameState?.result?.winner === primaryLocalPlayerId;
+  useGameEndFeel(
+    !isReadOnlySession && gameState?.status === "playing",
+    gameState?.result && gameState.result.reason !== "aborted"
+      ? viewerWon
+      : null,
+  );
   const winOffer = useWinOffer({
     gameId,
     trigger: winOfferTrigger({
