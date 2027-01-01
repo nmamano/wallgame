@@ -60,6 +60,8 @@ export function usePuzzleProgress() {
   const queryClient = useQueryClient();
   const { data: userData, isPending: userPending } = useQuery(userQueryOptions);
   const isLoggedIn = !!userData?.user;
+  /** False also when the question failed, for example without a network. */
+  const isUserKnown = userData !== undefined;
 
   const progressQuery = useQuery({
     ...puzzleProgressQueryOptions(isLoggedIn),
@@ -155,6 +157,7 @@ export function usePuzzleProgress() {
 
   return {
     isLoggedIn,
+    isUserKnown,
     /** True while we cannot yet know whether anything is solved. */
     isLoading: userPending || (isLoggedIn && progressQuery.isPending),
     verifiedSolvedSavedPuzzleIds,
