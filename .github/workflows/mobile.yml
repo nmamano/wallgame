@@ -104,8 +104,8 @@ jobs:
           node mobile/test/updates.ts screenshots
       - if: always()
         run: |
-          cp "/tmp/adb.$(id -u).log" adb.log
           "$ANDROID_HOME/platform-tools/adb" pull /data/local/tmp/phone.log
+          cp "/tmp/adb.$(id -u).log" adb.log
       - name: The app asks neither the maker of the updater nor the analytics
         run: |
           "$ANDROID_HOME/platform-tools/adb" emu kill
