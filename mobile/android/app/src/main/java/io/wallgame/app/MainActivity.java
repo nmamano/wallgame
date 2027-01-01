@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(PageTheme.class);
         super.onCreate(savedInstanceState);
         // Dark bars, as our page is at the start. Without a style, Android sets the
         // colour of the clock again by the phone's own theme, after Capacitor did it

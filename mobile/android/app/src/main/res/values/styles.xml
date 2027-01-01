@@ -13,12 +13,18 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <!-- The colour behind the clock and the home bar where the page does not
-             reach them: Android with an old web view (below 140). The same as
-             backgroundColor in capacitor.config.ts. -->
+        <!-- The app starts dark. The same as backgroundColor in
+             capacitor.config.ts. -->
         <item name="android:windowBackground">@color/app_background</item>
     </style>
 
+    <!-- The theme of our page, on top of the one above (PageTheme.java). -->
+    <style name="DarkPage">
+        <item name="android:windowBackground">@color/app_background</item>
+    </style>
+    <style name="LightPage">
+        <item name="android:windowBackground">@color/light_page_background</item>
+    </style>
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>

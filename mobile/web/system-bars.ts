@@ -5,21 +5,20 @@
  * light ones (capacitor.config.ts).
  */
 declare const Capacitor: {
+  getPlatform(): "ios" | "android";
   nativePromise(
-    plugin: "SystemBars",
-    method: "setStyle",
+    plugin: "SystemBars" | "PageTheme",
+    method: "setStyle" | "set",
     options: { style: "DARK" | "LIGHT" },
   ): Promise<unknown>;
 };
 
-/**
- * Does the page reach under the clock? On Android only from web view 140 on: with
- * an older one, Capacitor puts the page between the phone's bars, and our dark
- * window is behind the clock on both themes (android/app/src/main/res/values).
- */
-export const isUnderClock = (userAgent: string) => {
-  const android = /Android.* Chrome\/(\d+)/.exec(userAgent);
-  return !android || Number(android[1]) >= 140;
+const setBars = async (style: "DARK" | "LIGHT") => {
+  // First the window: with an old web view it is behind the clock, not our page
+  // (android/.../PageTheme.java). Without it the clock keeps its colour.
+  if (Capacitor.getPlatform() === "android")
+    await Capacitor.nativePromise("PageTheme", "set", { style });
+  await Capacitor.nativePromise("SystemBars", "setStyle", { style });
 };
 
 /** Tells the phone the page's theme, now and after each change of it. */
@@ -28,16 +27,11 @@ export const followTheme = () => {
   const page = document.documentElement;
   let told: string | undefined;
   const tell = () => {
-    const style =
-      page.classList.contains("light") && isUnderClock(navigator.userAgent)
-        ? "LIGHT"
-        : "DARK";
+    const style = page.classList.contains("light") ? "LIGHT" : "DARK";
     if (style === told) return;
     told = style;
     // The colour of the clock is never worth a fault of the page.
-    Capacitor.nativePromise("SystemBars", "setStyle", { style }).catch(
-      console.warn,
-    );
+    setBars(style).catch(console.warn);
   };
   tell();
   new MutationObserver(tell).observe(page, {

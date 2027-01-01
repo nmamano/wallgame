@@ -6,7 +6,6 @@
  */
 import type { Locator } from "playwright";
 import type { startApp } from "./android-app.ts";
-import { isUnderClock } from "../web/system-bars.ts";
 import { coveredAt } from "./covered.ts";
 
 export const checkEdges = async ({
@@ -30,7 +29,8 @@ export const checkEdges = async ({
       bottom: parseFloat(paddingBottom),
     };
   });
-  const isUnder = isUnderClock(userAgent);
+  // With an older web view, Capacitor puts the page between the phone's bars.
+  const isUnder = Number(/Chrome\/(\d+)/.exec(userAgent)?.[1]) >= 140;
   console.log(`${userAgent}: the clock has ${top}, the bar ${bottom}`);
   if (isUnder ? top === 0 : top > 0)
     throw new Error("the page does not know the edges of the screen");
@@ -45,9 +45,28 @@ export const checkEdges = async ({
     await touch({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
   };
 
+  /** The clock's colour, and behind both bars the page's own, in the picture. */
   const clockMustBe = async (colour: "dark" | "light") => {
     if ((await hasDarkClock()) !== (colour === "dark"))
       throw new Error(`the clock is not ${colour}`);
+    const picture = (await screenshot(`0-${colour}-clock`)).toString("base64");
+    const [own, ...bars] = await page.evaluate(async (data) => {
+      const bytes = Uint8Array.from(atob(data), (one) => one.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes]));
+      const canvas = new OffscreenCanvas(3, 1).getContext("2d")!;
+      canvas.fillStyle = getComputedStyle(document.body).backgroundColor;
+      canvas.fillRect(0, 0, 1, 1);
+      canvas.drawImage(image, 1, 1, 1, 1, 1, 0, 1, 1);
+      canvas.drawImage(image, 1, image.height - 2, 1, 1, 2, 0, 1, 1);
+      return [0, 1, 2].map((x) => [...canvas.getImageData(x, 0, 1, 1).data]);
+    }, picture);
+    console.log(
+      `the page is ${own.join()}, behind the bars: ${bars.join(" and ")}`,
+    );
+    if (bars.some((bar) => bar.some((part, i) => Math.abs(part - own[i]) > 2)))
+      throw new Error(
+        `a bar does not have the page's colour (${colour} clock)`,
+      );
   };
 
   await page.getByText("Play vs AI").first().waitFor();
@@ -66,14 +85,12 @@ export const checkEdges = async ({
   await page.getByRole("button", { name: "Switch to dark theme" }).waitFor();
   await page.waitForTimeout(1500); // The colours change slowly.
   await screenshot("0-light");
-  // What is behind the clock: our light page, or else the app's dark window.
-  const onLight = isUnder ? "dark" : "light";
-  await clockMustBe(onLight);
+  await clockMustBe("dark");
   // The phone's own dark mode changes: Android colours the clock again.
   for (const isNight of [true, false]) {
     await setNightMode(isNight);
     await page.waitForTimeout(1500);
-    await clockMustBe(onLight);
+    await clockMustBe("dark");
   }
   await tap(page.getByRole("button", { name: "Switch to dark theme" }));
 
