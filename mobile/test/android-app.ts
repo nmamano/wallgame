@@ -36,8 +36,16 @@ const webViewCorner = (viewTree: string) => {
 export const closeApp = () => device.shell(`am force-stop ${APP_ID}`);
 /** Also brings the app back when it runs already. */
 const showApp = () => device.shell(`am start -W -n ${APP_ID}/.MainActivity`);
-const appPage = async () =>
-  (await device.webView({ pkg: APP_ID }, { timeout: 60_000 })).page();
+
+/**
+ * Not by `pkg`: Playwright takes the app's name from the last line of "ps" that
+ * has our process number anywhere, and that can be the line of another app.
+ */
+const appPage = async () => {
+  const pid = String(await device.shell(`pidof ${APP_ID}`)).trim();
+  const socketName = `webview_devtools_remote_${pid}`;
+  return (await device.webView({ socketName }, { timeout: 60_000 })).page();
+};
 
 /**
  * Starts the app from nothing and returns its page. The app must be a debug
