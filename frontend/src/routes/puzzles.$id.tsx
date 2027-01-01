@@ -50,6 +50,7 @@ import { EndTurnButton, ONE_ACTION_USED } from "@/components/end-turn-button";
 import { AudioControls } from "@/components/audio-controls";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useGameEndFeel } from "@/hooks/use-game-end-feel";
 import { UpdateNeededError, useAppHold } from "@/lib/app-update";
 import {
   ArrowLeft,
@@ -477,7 +478,6 @@ function PuzzlePageContent({
   onSolved,
   onRetrySavingProgress,
 }: PuzzlePageContentProps) {
-  useAppHold(true);
   const navigate = useNavigate();
   const {
     gameState,
@@ -525,6 +525,9 @@ function PuzzlePageContent({
     annotations,
     previewAnnotation,
   } = usePuzzleGame(puzzle);
+  const isSolved = puzzleStatus === "solved";
+  useAppHold(true, isSolved ? undefined : "board");
+  useGameEndFeel(!isSolved, isSolved || null);
 
   // Track if we've reported completion to prevent duplicate calls
   const hasReportedCompletion = useRef(false);

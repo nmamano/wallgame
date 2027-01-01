@@ -7,8 +7,9 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Check, Copy, Loader2, User, Users } from "lucide-react";
+import { Check, Copy, Loader2, Share2, User, Users } from "lucide-react";
 import { isEmbedded } from "@/lib/embedded-mode";
+import { isPhoneApp, onPhone } from "@/lib/on-phone";
 import type { PlayerType } from "@/lib/gameViewModel";
 import type { MatchType } from "../../../shared/domain/game-types";
 import type {
@@ -121,6 +122,18 @@ export function MatchingStagePanel({
             <Copy className="h-4 w-4" />
           )}
         </Button>
+        {isPhoneApp() && (
+          <Button
+            size="icon"
+            variant="outline"
+            className="h-8 w-8 shrink-0"
+            aria-label="Share"
+            onClick={() => void onPhone((phone) => phone.share(shareUrl ?? ""))}
+            disabled={!shareUrl}
+          >
+            <Share2 className="h-4 w-4" />
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -194,7 +207,9 @@ export function MatchingStagePanel({
         }
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      {/* Closing this ends the game for both players, so the phone's back button
+          asks first (lib/phone.ts). */}
+      <DialogContent className="sm:max-w-md" data-back-asks>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="h-5 w-5" />
