@@ -9,6 +9,23 @@ final class UpdatesTest: AppTest {
   private let goBack: TimeInterval = 130
   private var ids: [String: String] = [:]
 
+  /// "Share" on a puzzle opens the phone's own sheet with our link.
+  func testShare() {
+    use("store")
+    app.launch()
+    tap(text("Puzzles"), untilExists: text("Solve"))
+    let link = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS 'wallgame.io'")
+    ).firstMatch
+    XCTAssertFalse(link.exists, "our own page says it too")
+    app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share '"))
+      .firstMatch.tap()
+    let isThere = link.waitForExistence(timeout: 20)
+    screenshot("7-share")
+    if !isThere { print(app.debugDescription) }
+    XCTAssertTrue(isThere, "the share sheet does not show our link")
+  }
+
   func testUpdates() throws {
     let list = Data(ask("/test/ids").utf8)
     ids = try XCTUnwrap(JSONSerialization.jsonObject(with: list) as? [String: String])
@@ -16,6 +33,7 @@ final class UpdatesTest: AppTest {
     app.launch()
     until("the store's build runs") { self.starts().last == "store" }
     installs("good")
+    XCTAssertTrue(log().contains("/test/secure?true"), "the page does not count as secure")
 
     goesBack("code-error", reports: true, closesBar: true)
     goesBack("missing-file", reports: true)

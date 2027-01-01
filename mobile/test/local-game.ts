@@ -12,7 +12,7 @@ const PLAYER_1_CAT = ["a8", "b7", "c6", "d5", "e4", "f3", "g2", "h1"];
 const PLAYER_2_CAT = ["h8", "h6", "h8", "h6", "h8", "h6", "h8"];
 
 /** A cell's centre, from the board's own labels: "a" to "h" and "1" to "8". */
-const cellCentre = async (page: Page, cell: string) => {
+export const cellCentre = async (page: Page, cell: string) => {
   const board = page.locator("[data-board-coordinate]");
   const file = board.getByText(cell[0], { exact: true });
   const rank = board.getByText(cell[1], { exact: true });
