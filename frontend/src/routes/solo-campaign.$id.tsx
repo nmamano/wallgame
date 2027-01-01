@@ -260,7 +260,7 @@ function SoloCampaignLevelContent({
             onCellRightClickDragEnd={onCellRightClickDragEnd}
             arrowDragStateRef={arrowDragStateRef}
             onArrowDragFinalize={onArrowDragFinalize}
-            gapSizeRem={isLargeScreen ? undefined : 0.75}
+            gapPx={isLargeScreen ? undefined : 12}
             flush={!isLargeScreen}
             className={isLargeScreen ? undefined : "p-0"}
             maxWidth={isLargeScreen ? undefined : "max-w-full"}

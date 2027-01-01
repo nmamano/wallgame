@@ -229,7 +229,7 @@ export function GameShowcase({ flush = false }: { flush?: boolean }) {
     const refCols = Math.max(boardCols, 8);
     const availableW = typeof window !== "undefined" ? window.innerWidth : 390;
     const cellPx = Math.max(28, (availableW - (refCols - 1) * gapPx) / refCols);
-    return { gapSizeRem: gapPx / 16, maxCellSizeRem: cellPx / 16 };
+    return { gapPx, maxCellPx: cellPx };
   }, [flush, boardCols]);
 
   const orderedPlayers = useMemo(() => {
@@ -304,8 +304,8 @@ export function GameShowcase({ flush = false }: { flush?: boolean }) {
           playerColors={playerColors}
           className="p-0"
           maxWidth="max-w-full"
-          gapSizeRem={flushSizing?.gapSizeRem}
-          maxCellSizeRem={flushSizing?.maxCellSizeRem}
+          gapPx={flushSizing?.gapPx}
+          maxCellPx={flushSizing?.maxCellPx}
           flush
         />
         <div className="flex items-center justify-between mt-2 px-4 gap-2 overflow-hidden">
