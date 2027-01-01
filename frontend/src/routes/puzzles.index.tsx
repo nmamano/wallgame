@@ -43,6 +43,9 @@ import {
 
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
+/** Longer than a good answer takes, and short for a player without one. */
+const WAIT_FOR_SERVER_MS = 2000;
+
 export const Route = createFileRoute("/puzzles/")({
   /**
    * Warm everything the page renders from BEFORE it paints, so cards and
@@ -70,11 +73,16 @@ export const Route = createFileRoute("/puzzles/")({
       // An unreachable /api/me must not block the page; the component
       // treats "unknown" as logged out, which is the safe default.
       .catch(() => null);
-    await Promise.all([
+    const everything = Promise.all([
       queryClient.prefetchQuery(savedPuzzlesQueryOptions),
       user.then((data) =>
         queryClient.prefetchQuery(puzzleProgressQueryOptions(!!data?.user)),
       ),
+    ]);
+    // The campaign needs no server. What comes later shows by itself.
+    await Promise.race([
+      everything,
+      new Promise((done) => setTimeout(done, WAIT_FOR_SERVER_MS)),
     ]);
   },
   component: Puzzles,
@@ -234,7 +242,23 @@ function PuzzleCard({
 }
 
 function Puzzles() {
-  const { isLoggedIn, isLoading } = usePuzzleProgress();
+  const { isLoggedIn, isLoading, isUserKnown } = usePuzzleProgress();
+  // An answer that comes after the page shows must not move the campaign's
+  // buttons under a finger: then the invitation stands below them.
+  const [isLate] = useState(isLoading || !isUserKnown);
+  // Without an answer about the user, they may well be logged in.
+  const invitation = !isLoading &&
+    isUserKnown &&
+    !isLoggedIn &&
+    !isEmbedded() && (
+      <Alert className="mb-8 bg-card/50 border-border/50">
+        <Info className="h-4 w-4" />
+        <AlertDescription className="text-sm text-muted-foreground">
+          Puzzles you win against the bot are marked in this browser. Log in to
+          save your progress on every device.
+        </AlertDescription>
+      </Alert>
+    );
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
@@ -258,17 +282,11 @@ function Puzzles() {
 
           Absent in a portal frame: no login is possible there, so the
           invitation would point at nothing. See lib/embedded-mode.ts. */}
-      {!isLoading && !isLoggedIn && !isEmbedded() && (
-        <Alert className="mb-8 bg-card/50 border-border/50">
-          <Info className="h-4 w-4" />
-          <AlertDescription className="text-sm text-muted-foreground">
-            Puzzles you win against the bot are marked in this browser. Log in
-            to save your progress on every device.
-          </AlertDescription>
-        </Alert>
-      )}
+      {!isLate && invitation}
 
       <CampaignSection />
+
+      {isLate && invitation}
 
       <PuzzlesSection />
     </div>
