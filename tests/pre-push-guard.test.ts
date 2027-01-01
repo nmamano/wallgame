@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -268,9 +269,11 @@ describe("pre-push hook", () => {
     );
     const calls = join(root, "calls.txt");
     writeFileSync(calls, "");
+    const temps = join(root, "temps.txt");
+    writeFileSync(temps, "");
     writeFileSync(
       join(bin, "bun"),
-      `#!/bin/sh\necho "$*" >> '${calls}'\nif [ "$1" = test ]; then\n  i=0\n  while [ $i -lt 60 ] && ! grep -q lint:check '${calls}'; do sleep 0.05; i=$((i + 1)); done\n  echo "end $*" >> '${calls}'\nfi\n[ "$*" = '${fail}' ] && exit 3\nexit 0\n`,
+      `#!/bin/sh\necho "$*" >> '${calls}'\necho "$TMPDIR" >> '${temps}'\nif [ "$1" = test ]; then\n  i=0\n  while [ $i -lt 60 ] && ! grep -q lint:check '${calls}'; do sleep 0.05; i=$((i + 1)); done\n  echo "end $*" >> '${calls}'\nfi\n[ "$*" = '${fail}' ] && exit 3\nexit 0\n`,
       { mode: 0o755 },
     );
     const result = spawnSync("sh", ["-e", ".husky/pre-push"], {
@@ -283,6 +286,8 @@ describe("pre-push hook", () => {
       status: result.status,
       stdout: result.stdout,
       calls: readFileSync(calls, "utf8").trim().split("\n").filter(Boolean),
+      /** The temp folder of each check. */
+      temps: readFileSync(temps, "utf8").trim().split("\n"),
     };
   };
 
@@ -298,7 +303,7 @@ describe("pre-push hook", () => {
     ["Prettier", "run format:check"],
     ["ESLint", "run lint:check"],
     ["Typecheck", "run typecheck"],
-    ["Unit tests (tests/game)", "test tests/game/"],
+    ["Unit tests (tests/game)", "test --isolate tests/game/"],
     ["Build", "run build"],
   ] as const;
 
@@ -306,16 +311,26 @@ describe("pre-push hook", () => {
     const { status, stdout, calls } = runHook("nothing");
     expect(status).toBe(0);
     expect(stdout).toContain("All checks passed");
-    const testsEnd = calls.indexOf("end test tests/game/");
+    const testsEnd = calls.indexOf("end test --isolate tests/game/");
     expect(calls.slice(0, testsEnd).sort()).toEqual([
       "run lint:check",
-      "test tests/game/",
+      "test --isolate tests/game/",
     ]);
     expect(calls.slice(testsEnd + 1).sort()).toEqual([
       "run build",
       "run format:check",
       "run typecheck",
     ]);
+  });
+
+  it("gives its checks a temp folder that no other push has, and removes it", () => {
+    const pushes = [runHook("nothing"), runHook("run build")];
+    const folders = pushes.map(({ temps }) => {
+      expect(temps).toEqual(CHECKS.map(() => temps[0]));
+      expect(existsSync(temps[0])).toBe(false);
+      return temps[0];
+    });
+    expect(new Set([tmpdir(), ...folders]).size).toBe(3);
   });
 
   for (const [name, command] of CHECKS) {

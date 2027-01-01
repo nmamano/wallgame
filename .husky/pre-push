@@ -37,6 +37,14 @@ fi
 # shellcheck disable=SC2046 # one word per variable name
 unset $(git rev-parse --local-env-vars)
 
+# ----- A temp folder for this push -----
+# Some of our code keeps files with fixed names there (the deploy pause, the video
+# tools), so another run on this machine would change the results (task 33583cb6).
+# A short name: Chromium makes a socket below it, and a socket's path has a limit.
+TMPDIR=$(mktemp -d "${TMPDIR:-/tmp}/wg.XXXXXX")
+export TMPDIR
+trap 'rm -rf "$TMPDIR"' EXIT
+
 # These are the SAME commands .github/workflows/ci.yml runs, deliberately. A
 # local gate that only approximates the remote one drifts from it, and then a
 # green push still fails CI - which is exactly what happened on 2026-08-08.
@@ -78,7 +86,11 @@ unset $(git rev-parse --local-env-vars)
 # Prettier, the typecheck and the build start when the tests end, and still
 # end before ESLint. Not `nice` for them: under other load on the box it
 # starved them (Prettier 152 s -> 940 s, 2026-12-22).
-set -- "Unit tests (tests/game)" "bun test tests/game/"
+#
+# --isolate: the files of tests/game must not share one game store and one clock;
+# without it, a test that lets time pass ends the games of the other files (task
+# 33583cb6).
+set -- "Unit tests (tests/game)" "bun test --isolate tests/game/"
 
 # scripts/game-video tests: CI runs them, and until 2026-11-04 nothing ran
 # them before a push. They need no Docker, but they take about 70 s on
