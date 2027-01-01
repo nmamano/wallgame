@@ -58,8 +58,8 @@ const phone = (running: { id: string }) => {
     BrowserSocket: WebSocket,
     Capacitor: {
       getPlatform: () => "android",
-      nativePromise: (_: string, method: string) => {
-        calls.push(method);
+      nativePromise: (plugin: string, method: string) => {
+        if (plugin === "CapacitorUpdater") calls.push(method);
         return Promise.resolve(answers[method]);
       },
     },

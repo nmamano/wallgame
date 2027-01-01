@@ -91,6 +91,14 @@ export const startApp = async (folder: string) => {
       if (!answer.includes(`Night mode: ${mode}`))
         throw new Error(`the phone did not change its dark mode: ${answer}`);
     },
+    /** The person is at the phone's home screen while `change` happens. */
+    whileAway: async (change: () => Promise<void>) => {
+      await device.shell("input keyevent KEYCODE_HOME");
+      await page.waitForTimeout(1500);
+      await change();
+      await page.waitForTimeout(1500);
+      await showApp();
+    },
     /** As when the person turns the phone by 90 degrees; false turns it back. */
     turnSideways: async (isSideways: boolean) => {
       await device.shell("settings put system accelerometer_rotation 0");

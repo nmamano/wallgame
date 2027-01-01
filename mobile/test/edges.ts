@@ -14,6 +14,7 @@ export const checkEdges = async ({
   screenshot,
   turnSideways,
   setNightMode,
+  whileAway,
   hasDarkClock,
 }: Awaited<ReturnType<typeof startApp>>) => {
   const { userAgent, top, bottom } = await page.evaluate(() => {
@@ -86,12 +87,16 @@ export const checkEdges = async ({
   await page.waitForTimeout(1500); // The colours change slowly.
   await screenshot("0-light");
   await clockMustBe("dark");
-  // The phone's own dark mode changes: Android colours the clock again.
-  for (const isNight of [true, false]) {
-    await setNightMode(isNight);
-    await page.waitForTimeout(1500);
-    await clockMustBe("dark");
-  }
+  // The phone's own dark mode changes, with the app in front and behind the home
+  // screen: Android colours the clock again.
+  for (const isAway of [false, true])
+    for (const isNight of [true, false]) {
+      const change = () => setNightMode(isNight);
+      await (isAway ? whileAway(change) : change());
+      await page.waitForTimeout(1500);
+      console.log(`night ${isNight}, away ${isAway}:`);
+      await clockMustBe("dark");
+    }
   await tap(page.getByRole("button", { name: "Switch to dark theme" }));
 
   await turnSideways(true);
