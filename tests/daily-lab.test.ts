@@ -77,7 +77,7 @@ const run = ({
 */cmd) exit 0 ;;
 *bot-open-games) echo 0 ;;
 *KIT_COMMIT) echo abc ;;
-*/meta) cat "$HOME/\${@: -1}" ;;
+*/meta) ${leftJobExit === 0 ? 'touch "$HOME/made"; ' : ""}cat "$HOME/\${@: -1}" ;;
 *) echo "unexpected: $*" >&2; exit 1 ;;
 esac`,
   );
@@ -120,6 +120,8 @@ echo "started job-$job"`,
 
   const done = spawnSync("bash", [script, "fake-host"], {
     encoding: "utf8",
+    // spawnSync blocks Bun, so only this stops a script that waits forever.
+    timeout: 50_000,
     env: { HOME: root, PATH: `${bin}:${process.env.PATH ?? ""}` },
   });
   const read = (path: string) =>
@@ -169,6 +171,12 @@ describe("daily-lab.sh", () => {
     const result = run({ leftJobExit: 75 });
     expect(result.out).toContain("following left-lab-games");
     expect(result.starts).toHaveLength(1);
+    expect(result).toMatchObject({ status: 0, made: true });
+  });
+
+  it("follows the job a stopped run left, and starts no second one", () => {
+    const result = run({ leftJobExit: 0 });
+    expect(result.starts).toEqual([]);
     expect(result).toMatchObject({ status: 0, made: true });
   });
 
