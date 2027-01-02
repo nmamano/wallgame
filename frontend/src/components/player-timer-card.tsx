@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Bot, User } from "lucide-react";
 import { colorHexMap } from "@/lib/player-colors";
+import { NameFlag, type FlaggedName } from "@/components/name-flag";
 import { PawnImage } from "@/components/pawn-image";
 import { formatClock, isLowOnTime } from "@/lib/clock-display";
 import type { BoardPawn } from "@/components/board";
@@ -16,6 +17,8 @@ export interface GamePlayer {
   color: PlayerColor;
   type: PlayerType;
   isOnline: boolean;
+  /** For the flag after the name. Absent for the player's own seats. */
+  flagged?: FlaggedName;
 }
 
 interface PlayerTimerCardProps {
@@ -124,6 +127,7 @@ export function PlayerTimerCard({
           <span className="text-[9px] text-muted-foreground flex-shrink-0">
             {Math.round(player.rating)}
           </span>
+          {player.flagged && <NameFlag seat={player.flagged} />}
         </div>
 
         {/* Right: match score + applicable variant details + timer */}
@@ -200,6 +204,7 @@ export function PlayerTimerCard({
             >
               {Math.round(player.rating)}
             </Badge>
+            {player.flagged && <NameFlag seat={player.flagged} />}
           </div>
           <div className="flex items-center gap-1 text-[10px] lg:text-xs text-muted-foreground">
             <span

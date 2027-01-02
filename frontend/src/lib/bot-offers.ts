@@ -43,11 +43,15 @@ export const officialBotOffers = (
  * Every bot game on offer that has no card: the other bots that play this
  * setup, then the bots at the board sizes that are recommended for them. A bot
  * with a card gets a row for each recommended size that is not the chosen one.
+ *
+ * The phone app lists no bot of a stranger: its name has passed no filter, and the
+ * stores want one (shown-name.ts).
  */
 export const otherBotOffers = (
   matching: readonly ListedBot[],
   recommended: readonly RecommendedBotEntry[],
   setup: BotGameSetup,
+  isApp: boolean,
 ): BotOffer[] => {
   const { boardWidth, boardHeight } = setup;
   const cards = new Set(officialBotOffers(matching, setup).map(botOfferKey));
@@ -57,7 +61,8 @@ export const otherBotOffers = (
     ...recommended,
   ]) {
     const key = botOfferKey(offer);
-    if (!cards.has(key)) offers.set(key, offer);
+    if (cards.has(key) || (isApp && !offer.bot.isOfficial)) continue;
+    offers.set(key, offer);
   }
   return [...offers.values()];
 };

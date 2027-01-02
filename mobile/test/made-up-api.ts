@@ -3,7 +3,11 @@
  * them, and an invite that waits for a friend. Puzzle 1 has an authored line too.
  * Everything else is empty.
  */
-import type { ListBotsResponse } from "../../shared/contracts/custom-bot-protocol.ts";
+import type {
+  ListBotsResponse,
+  ListRecommendedBotsResponse,
+  ListedBot,
+} from "../../shared/contracts/custom-bot-protocol.ts";
 import type {
   GameCreateResponse,
   ReadyGameResponse,
@@ -30,6 +34,25 @@ const PUZZLES: SavedPuzzlesResponse = {
   })),
 };
 const range = { min: 3, max: 12 };
+/** Anybody can connect a bot and give it a name. The app must not show it. */
+export const STRANGERS_BOT = "Rude words";
+const strangersBot: ListedBot = {
+  id: "stranger:bot",
+  clientId: "stranger",
+  botId: "bot",
+  name: STRANGERS_BOT,
+  isOfficial: false,
+  isAnalysisBot: false,
+  placement: "opponent",
+  appearance: {},
+  variants: {
+    standard: { boardWidth: range, boardHeight: range, recommended: [] },
+  },
+};
+const RECOMMENDED: ListRecommendedBotsResponse = {
+  officialBots: "online",
+  bots: [{ bot: strangersBot, boardWidth: 6, boardHeight: 6 }],
+};
 const BOTS: ListBotsResponse = {
   officialBots: "online",
   botsAreStarting: false,
@@ -47,6 +70,7 @@ const BOTS: ListBotsResponse = {
         classic: { boardWidth: range, boardHeight: range, recommended: [] },
       },
     },
+    strangersBot,
   ],
 };
 
@@ -125,4 +149,5 @@ export const madeUpAnswer = (path: string): unknown =>
     "/api/games": CREATED,
     [`/api/games/${INVITE}`]: HOST,
     [`/api/games/${INVITE}/abort`]: ABORTED,
+    "/api/bots/recommended": RECOMMENDED,
   })[path];

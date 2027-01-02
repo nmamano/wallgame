@@ -9,7 +9,8 @@ import {
 
 // Request schemas
 export const updateDisplayNameSchema = z.object({
-  displayName: z.string().min(3),
+  // checkPlayerName (shared/domain/player-name.ts) has the rules for a name.
+  displayName: z.string().max(200),
 });
 
 export const updateBoardThemeSchema = z.object({
@@ -78,6 +79,8 @@ export interface SettingsResponse {
    * caller cannot silently read a missing field as "already chosen".
    */
   hasChosenDisplayName: boolean;
+  /** We replaced the name after a report. The player cannot choose one. */
+  nameLocked: boolean;
   boardTheme: string;
   pawnColor: string;
   defaultVariant: Variant;

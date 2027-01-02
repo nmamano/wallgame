@@ -44,6 +44,7 @@ import type {
   ListBotsResponse,
   ListRecommendedBotsResponse,
 } from "../../../shared/contracts/custom-bot-protocol";
+import type { ReportNameRequest } from "../../../shared/contracts/names";
 import type { BotGameSetup } from "@/lib/bot-offers";
 import { refetchPuzzleBot } from "@/lib/bots-availability";
 import type {
@@ -185,6 +186,9 @@ export const settingsMutations = {
       api.settings["display-name"].$put({ json: { displayName } }),
     ),
 };
+
+export const reportName = (where: ReportNameRequest) =>
+  handleResponse<SuccessResponse>(api.names.report.$post({ json: where }));
 
 /**
  * Creates a backend game session (friend or matchmaking).

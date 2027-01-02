@@ -8,6 +8,8 @@ import {
   noOfficialBotMessage,
   officialBotOffers,
   otherBotOffers,
+  type BotGameSetup,
+  type BotOffer,
 } from "./bot-offers";
 
 const bot = (botId: string, isOfficial: boolean): ListedBot => ({
@@ -54,21 +56,38 @@ describe("officialBotOffers", () => {
 
 /** No bot game on offer may be out of reach: a card or a row for each. */
 describe("otherBotOffers", () => {
+  const offersOnSite = (
+    matching: ListedBot[],
+    recommended: BotOffer[],
+    setup: BotGameSetup,
+  ) => otherBotOffers(matching, recommended, setup, false);
+
+  it("gives the app no bot of a stranger, and our bots at other sizes", () => {
+    expect(
+      otherBotOffers(
+        [easy, custom],
+        [at(custom, 6, 6), at(easy, 6, 6)],
+        HOME_BOT_GAME,
+        true,
+      ),
+    ).toEqual([at(easy, 6, 6)]);
+  });
+
   it("has the custom bot that plays the chosen options", () => {
-    expect(otherBotOffers([easy, custom], [], HOME_BOT_GAME)).toEqual([
+    expect(offersOnSite([easy, custom], [], HOME_BOT_GAME)).toEqual([
       at(custom, 8, 8),
     ]);
   });
 
   it("has the custom bot that plays only a size of its own, at that size", () => {
     expect(
-      otherBotOffers([easy], [at(easy, 8, 8), at(custom, 6, 5)], HOME_BOT_GAME),
+      offersOnSite([easy], [at(easy, 8, 8), at(custom, 6, 5)], HOME_BOT_GAME),
     ).toEqual([at(custom, 6, 5)]);
   });
 
   it("lists a bot once per size, not once per server list", () => {
     expect(
-      otherBotOffers(
+      offersOnSite(
         [custom],
         [at(custom, 8, 8), at(custom, 7, 7)],
         HOME_BOT_GAME,
@@ -79,11 +98,11 @@ describe("otherBotOffers", () => {
   it("has an official bot at each recommended size that its card is not", () => {
     // Animal Cycle: one official bot, recommended at 7x7 and 9x9.
     const recommended = [at(easy, 7, 7), at(easy, 9, 9)];
-    expect(otherBotOffers([easy], recommended, HOME_BOT_GAME)).toEqual(
+    expect(offersOnSite([easy], recommended, HOME_BOT_GAME)).toEqual(
       recommended,
     );
     expect(
-      otherBotOffers([easy], recommended, {
+      offersOnSite([easy], recommended, {
         ...HOME_BOT_GAME,
         boardWidth: 7,
         boardHeight: 7,
@@ -92,7 +111,7 @@ describe("otherBotOffers", () => {
   });
 
   it("has an official bot that does not play the chosen options", () => {
-    expect(otherBotOffers([easy], [at(strong, 9, 9)], HOME_BOT_GAME)).toEqual([
+    expect(offersOnSite([easy], [at(strong, 9, 9)], HOME_BOT_GAME)).toEqual([
       at(strong, 9, 9),
     ]);
   });

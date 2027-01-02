@@ -22,7 +22,7 @@ import {
   type AppBuild,
 } from "../../shared/contracts/app-build.ts";
 import { coveredAt } from "./covered.ts";
-import { madeUpAnswer } from "./made-up-api.ts";
+import { madeUpAnswer, STRANGERS_BOT } from "./made-up-api.ts";
 
 const DIST = join(import.meta.dirname, "../dist");
 const pictures = process.argv[2];
@@ -542,6 +542,22 @@ const CASES: Record<
     "/ws/live-games",
   ),
   "the page to find others, with the lobby": isRefused("/play", "/ws/lobby"),
+  "no name that a stranger gave to a bot": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      const lists = ["/api/bots?", "/api/bots/recommended?"].map((path) =>
+        page.waitForResponse((answer) => answer.url().includes(path)),
+      );
+      await page.goto(`${APP}/play`);
+      await page.getByText("Play vs AI").first().click();
+      await Promise.all(lists);
+      await page.getByText("PuzzleBot").first().waitFor();
+      await page.waitForTimeout(WATCH_MS);
+      if (await page.getByText(STRANGERS_BOT).count())
+        throw new BadBuild("the app shows the name of a stranger's bot");
+    },
+  },
   "Play on a puzzle": {
     server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
     run: async (app, server) => {

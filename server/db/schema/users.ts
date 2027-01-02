@@ -26,6 +26,8 @@ export const usersTable = pgTable(
     hasChosenDisplayName: boolean("has_chosen_display_name")
       .notNull()
       .default(false),
+    /** We replaced the name after a report: the player cannot choose one. */
+    nameLocked: boolean("name_locked").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

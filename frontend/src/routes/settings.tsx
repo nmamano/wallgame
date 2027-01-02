@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "@/lib/external-links";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { userQueryOptions } from "@/lib/api";
@@ -45,6 +46,7 @@ function Settings() {
     displayNameError,
     displayNameValidationError,
     handleChangeDisplayName,
+    isNameLocked,
     canChangeName,
     isLoadingSettings,
     isSavingName,
@@ -134,27 +136,30 @@ function Settings() {
                             setDisplayName(e.target.value);
                           }
                         }}
-                        disabled={!isLoggedIn}
-                        className={`bg-background ${!isLoggedIn ? "opacity-50 cursor-not-allowed" : ""}`}
+                        disabled={!isLoggedIn || isNameLocked}
+                        className={`bg-background ${!isLoggedIn || isNameLocked ? "opacity-50 cursor-not-allowed" : ""}`}
                         placeholder={isLoggedIn ? "Enter display name" : ""}
                       />
                     )}
-                    {isLoggedIn && !userPending && !isLoadingSettings && (
-                      <Button
-                        onClick={handleChangeDisplayName}
-                        disabled={!canChangeName || isSavingName}
-                        variant="outline"
-                      >
-                        {isSavingName ? (
-                          <>
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            Saving...
-                          </>
-                        ) : (
-                          "Change if available"
-                        )}
-                      </Button>
-                    )}
+                    {isLoggedIn &&
+                      !userPending &&
+                      !isLoadingSettings &&
+                      !isNameLocked && (
+                        <Button
+                          onClick={handleChangeDisplayName}
+                          disabled={!canChangeName || isSavingName}
+                          variant="outline"
+                        >
+                          {isSavingName ? (
+                            <>
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              Saving...
+                            </>
+                          ) : (
+                            "Change if available"
+                          )}
+                        </Button>
+                      )}
                   </div>
                   {(displayNameValidationError ?? displayNameError) && (
                     <p className="text-sm text-destructive">
@@ -164,6 +169,11 @@ function Settings() {
                   {userPending ? (
                     <p className="text-sm text-muted-foreground">
                       Checking authentication status...
+                    </p>
+                  ) : isNameLocked ? (
+                    <p className="text-sm text-muted-foreground">
+                      We replaced your name because it broke our terms. Write to{" "}
+                      {CONTACT_EMAIL} to choose a new one.
                     </p>
                   ) : isLoggedIn ? (
                     <p className="text-sm text-muted-foreground">

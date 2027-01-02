@@ -23,6 +23,7 @@ import { puzzlesRoute } from "./routes/puzzles";
 import { authRoute } from "./routes/auth";
 import { accountRoute } from "./routes/account";
 import { appSessionRoute } from "./routes/app-session";
+import { namesRoute } from "./routes/names";
 import { settingsRoute } from "./routes/settings";
 import { gamesRoute, botsRoute } from "./routes/games";
 import { rankingRoute } from "./routes/ranking";
@@ -150,6 +151,7 @@ export function createApp({
     .route("/campaign", campaignRoute)
     .route("/app", appSessionRoute)
     .route("/account", accountRoute)
+    .route("/names", namesRoute)
     .route("/", authRoute); // /api/login, /api/register, etc.
 
   // One handler serves every socket route (game, custom bot, eval), so this

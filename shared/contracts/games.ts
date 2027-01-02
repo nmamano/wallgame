@@ -494,6 +494,7 @@ export interface LiveGameSummary {
   players: {
     playerId: PlayerId;
     displayName: string;
+    isBot: boolean;
     elo?: number;
     role: "host" | "joiner";
   }[];

@@ -25,7 +25,7 @@ You can play without an account. Then:
 
 - Your browser keeps a random id for Wall Game. We save this id with each game that you play, so that we can count how many players come back, and show you in this browser which puzzles you solved. It does not tell us who you are.
 - In games, you get a guest name such as "Guest Otter".
-- Your settings (theme, sound, board look) stay in your browser.
+- Your settings (theme, sound, board look) and the names of the players that you block stay in your browser.
 
 ## If you make an account
 
@@ -36,6 +36,8 @@ An account gives you a rating and keeps your progress. Kinde, our sign-in servic
 - the date when you made the account,
 - your settings (board theme, pawn styles, default game options),
 - your ratings, your puzzle and campaign progress, and your puzzle votes.
+
+When somebody reports your display name, we save the name, how often it was reported and our decision, until 30 days after the decision. We do not save who reported it.
 
 The random browser id is also saved with the games that you play when you are signed in. This lets us see when a guest later makes an account.
 

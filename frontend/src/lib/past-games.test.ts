@@ -39,19 +39,23 @@ const game = {
 
 describe("presentPastGameRow", () => {
   it("combines the variant and exact dimensions in one display label", () => {
-    expect(presentPastGameRow(game).variantLabel).toBe("Standard (8x8)");
+    expect(
+      presentPastGameRow(game, (seat) => seat.displayName).variantLabel,
+    ).toBe("Standard (8x8)");
   });
 
   it("preserves the authoritative identity kind for each player", () => {
     expect(
-      presentPastGameRow(game).players.map((player) => player.kind),
+      presentPastGameRow(game, (seat) => seat.displayName).players.map(
+        (player) => player.kind,
+      ),
     ).toEqual(["guest", "bot"]);
   });
 
   it("preserves a bot's full display name", () => {
-    expect(presentPastGameRow(game).players[1]?.label).toBe(
-      "Ruthless Bot (1800)",
-    );
+    expect(
+      presentPastGameRow(game, (seat) => seat.displayName).players[1]?.label,
+    ).toBe("Ruthless Bot (1800)");
   });
 
   it("keeps variant and board-size filters as independent query keys", () => {

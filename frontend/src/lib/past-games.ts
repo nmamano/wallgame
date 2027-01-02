@@ -1,3 +1,4 @@
+import type { NamedSeat } from "@/lib/shown-name";
 import type { PastGameSummary } from "../../../shared/contracts/games";
 import { variantDisplayName } from "../../../shared/domain/game-types";
 import { resolvePastGameWinner } from "../../../shared/domain/past-games";
@@ -157,7 +158,10 @@ const formatLabel = (value: string): string => {
   return `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
 };
 
-const formatPlayers = (game: PastGameSummary): PastGamePlayerView[] => {
+const formatPlayers = (
+  game: PastGameSummary,
+  shownName: (seat: NamedSeat) => string,
+): PastGamePlayerView[] => {
   // Null unless exactly one side ranked first, so draws mark nobody.
   const winner = resolvePastGameWinner(game.players);
   return [...game.players]
@@ -166,7 +170,7 @@ const formatPlayers = (game: PastGameSummary): PastGamePlayerView[] => {
       const rating =
         player.ratingAtStart != null ? ` (${player.ratingAtStart})` : "";
       return {
-        label: `${player.displayName}${rating}`,
+        label: `${shownName({ ...player, isBot: player.playerKind === "bot" })}${rating}`,
         kind: player.playerKind,
         isWinner: winner !== null && player.outcomeRank === 1,
       };
@@ -191,7 +195,10 @@ const formatDate = (timestamp: number): string => {
   });
 };
 
-export const presentPastGameRow = (game: PastGameSummary): PastGameRowView => {
+export const presentPastGameRow = (
+  game: PastGameSummary,
+  shownName: (seat: NamedSeat) => string,
+): PastGameRowView => {
   const timeControlLabel =
     game.timeControl === "custom" ? "Custom" : formatLabel(game.timeControl);
 
@@ -201,7 +208,7 @@ export const presentPastGameRow = (game: PastGameSummary): PastGameRowView => {
     randomStart: game.randomStart,
     rated: game.rated,
     timeControlLabel,
-    players: formatPlayers(game),
+    players: formatPlayers(game, shownName),
     movesCount: game.movesCount,
     views: game.views,
     dateLabel: formatDate(game.startedAt),

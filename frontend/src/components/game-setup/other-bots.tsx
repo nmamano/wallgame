@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { useBotsQuery, useRecommendedBotsQuery } from "@/hooks/use-bots";
 import type { BotGameStarter } from "@/hooks/use-start-bot-game";
 import { boardSizeLabel } from "@/lib/board-size-label";
+import { appBuild } from "@/lib/site-origin";
 import {
   botOfferKey,
   otherBotOffers,
@@ -75,6 +76,7 @@ export function OtherBots({
         matching.data?.bots ?? [],
         recommended.data?.bots ?? [],
         setup,
+        appBuild() !== undefined,
       )}
       startingKey={starter.startingKey}
       onPlay={(offer) => starter.start(offer, setup)}
