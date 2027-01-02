@@ -33,7 +33,9 @@ export function useLinkGuestGamesAfterSignup(): void {
     void api.me["guest-games"]
       .$post({ json: { anonymousId } })
       .then(async (response) => {
-        if (response.status < 500) endGuestGamesMark();
+        // Not after a fault of the server, or when it takes no more requests now.
+        if (response.status < 500 && response.status !== 429)
+          endGuestGamesMark();
         if (!response.ok) return;
         // The puzzle list can have asked for the account's wins before this.
         const { linked, newAccount } = await response.json();

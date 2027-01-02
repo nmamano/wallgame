@@ -13,6 +13,9 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(PageTheme.class);
         registerPlugin(PhoneLogin.class);
+        // Android makes the app again with the intent that first started it. If that was
+        // the address of an older sign-in, it would use up the one that runs now.
+        if (savedInstanceState != null) getIntent().setData(null);
         super.onCreate(savedInstanceState);
         // Dark bars, as our page is at the start. Without a style, Android sets the
         // colour of the clock again by the phone's own theme, after Capacitor did it

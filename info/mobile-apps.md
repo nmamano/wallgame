@@ -39,6 +39,10 @@ The page's side is `frontend/src/lib/phone-login.ts`, the phone's side is the pl
 - **Only `/api/me` can end a login in the app.** Any other 401 makes the app ask there.
 - **The sign-in window stays open while the player looks up the code in the mail app.**
   So `MainActivity` must not be `singleTask`, and `LoginReturn` takes the address.
+- **The token is in no log of a release build:** Capacitor writes the plugin calls down
+  only in debug builds. Never set its `loggingBehavior` to "production".
+- If the iPhone app ever gets a background mode (push), look at `forgetOlderInstall`
+  again: a page that runs before the phone's first unlock could delete a good login.
 - After a log-out in the app, the phone's browser still knows the person at Kinde. The
   app asks again each time, but "Log in" on the site in that browser does not.
 

@@ -7,15 +7,11 @@
  * server says is in shared/contracts/app-session.ts.
  */
 import { toast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
 import { holdAppRestart, whenRestartIsFree } from "@/lib/app-update";
 import type { AuthAction } from "@/lib/auth-links";
 import { markForGuestGames } from "@/lib/guest-games-mark";
-import { siteOrigin } from "@/lib/site-origin";
-import type {
-  AppSessionRequest,
-  AppSessionResponse,
-  TicketResponse,
-} from "../../../shared/contracts/app-session";
+import type { AppSessionResponse } from "../../../shared/contracts/app-session";
 
 declare const Capacitor: {
   nativePromise(
@@ -77,11 +73,9 @@ const endLogin = async (refused: string): Promise<void> => {
   location.reload();
 };
 
-const ME = "/api/me";
-
 /**
- * fetch with the player's token. Only the answer of /api/me can end a login: any
- * other 401 only makes the app ask there.
+ * fetch with the player's token, for the API client (api.ts). Only the answer of
+ * /api/me can end a login: any other 401 only makes the app ask there.
  */
 export const fetchWithLogin = async (
   address: string,
@@ -93,23 +87,14 @@ export const fetchWithLogin = async (
   headers.set("Authorization", `Bearer ${sent}`);
   const response = await fetch(address, { ...init, headers });
   if (response.status !== 401) return response;
-  if (new URL(address).pathname !== ME) {
-    void fetchWithLogin(siteOrigin() + ME).catch(console.warn);
+  if (new URL(address).pathname !== api.me.$url().pathname) {
+    void api.me.$get().catch(console.warn);
     return response;
   }
   void endLogin(sent).catch(console.warn);
   // As a guest now, or with the newer token.
   return fetchWithLogin(address, init);
 };
-
-const post = (path: string, body?: AppSessionRequest): Promise<Response> =>
-  fetchWithLogin(siteOrigin() + path, {
-    method: "POST",
-    ...(body && {
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  });
 
 /** A web view can wait a minute and more for a network that is almost gone. */
 const inTime = <T>(work: Promise<T>, ms: number): Promise<T> =>
@@ -126,9 +111,9 @@ const inTime = <T>(work: Promise<T>, ms: number): Promise<T> =>
  */
 export const socketTicket = async (): Promise<string | null> => {
   if ((await savedToken()) === null) return null;
-  const response = await inTime(post("/api/app/ticket"), 10_000);
+  const response = await inTime(api.app.ticket.$post(), 10_000);
   if (!response.ok) throw new Error(`no ticket: status ${response.status}`);
-  return ((await response.json()) as TicketResponse).ticket;
+  return (await response.json()).ticket;
 };
 
 /**
@@ -183,9 +168,9 @@ export const signIn = async (
     const challenge = base64url(new Uint8Array(hash));
     const begun: BegunLogin = { verifier, page, time: Date.now() };
     localStorage.setItem(BEGUN, JSON.stringify(begun));
-    await Capacitor.nativePromise("Login", "open", {
-      url: `${siteOrigin()}/api/app/login?${new URLSearchParams({ action, challenge })}`,
-    });
+    const url = api.app.login.$url();
+    url.search = new URLSearchParams({ action, challenge }).toString();
+    await Capacitor.nativePromise("Login", "open", { url: url.toString() });
   } catch (error) {
     sayNotFinished(error);
   } finally {
@@ -207,7 +192,7 @@ const finishSignIn = async (address: string): Promise<void> => {
       if (!SECRET.test(code)) throw new Error(answer.get("error") ?? "no code");
       const { verifier } = begun;
       const response = await inTime(
-        post("/api/app/session", { code, verifier }),
+        api.app.session.$post({ json: { code, verifier } }),
         20_000,
       );
       isDeleted = response.status === 403;
@@ -231,7 +216,7 @@ const finishSignIn = async (address: string): Promise<void> => {
 export const logOut = async (): Promise<void> => {
   const release = holdAppRestart("work");
   try {
-    await inTime(post("/api/app/logout"), 5000).catch(console.warn);
+    await inTime(api.app.logout.$post(), 5000).catch(console.warn);
     await forgetToken();
     location.assign("/");
   } catch (error) {

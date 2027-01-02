@@ -341,6 +341,14 @@ const mustBeLoggedIn = (page: Page) =>
       throw new BadBuild("the player is not logged in");
     });
 
+const mustBeGuest = (page: Page) =>
+  page
+    .getByRole("link", { name: "Log in", exact: true })
+    .waitFor()
+    .catch(() => {
+      throw new BadBuild("the player is still logged in");
+    });
+
 /** Opens a page with a board in use; the server's new build is not known yet. */
 const holds = (open: (page: Page) => Promise<unknown>, hasPuzzles = false) => {
   const answers = Promise.withResolvers<void>();
@@ -664,7 +672,7 @@ const CASES: Record<
       await page.waitForURL(`${APP}/`);
       must(app.logins.openLogins() === 0, "the server keeps the login");
       await page.goto(`${APP}/profile`);
-      await page.getByRole("link", { name: "Log in", exact: true }).waitFor();
+      await mustBeGuest(page);
       await app.mustNotCall("App.minimizeApp");
     },
   },
@@ -720,7 +728,7 @@ const CASES: Record<
         .first()
         .waitFor();
       await app.picture("logged out by the server");
-      await page.getByRole("link", { name: "Log in", exact: true }).waitFor();
+      await mustBeGuest(page);
       await app.signIn("Log in");
       await playerIsIn();
 
@@ -751,7 +759,10 @@ const CASES: Record<
       await page.getByRole("button", { name: "Report this name" }).click();
       await page
         .getByText("Your report was not sent. Please try again.")
-        .waitFor({ timeout: 5000 });
+        .waitFor({ timeout: 5000 })
+        .catch(() => {
+          throw new BadBuild("nobody says that the report was not sent");
+        });
       await app.picture("a report without a network");
       await app.setOffline(false);
       await page.waitForTimeout(WATCH_MS);

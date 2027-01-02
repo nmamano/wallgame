@@ -130,7 +130,14 @@ try {
   await app.page.goto(`${PAGE}/profile`);
   await logIn().waitFor();
 
-  // Android ends our app while the player is in the window.
+  // Android ends our app while the player is in the window. An older address has started
+  // this app, and the phone gives it to the app that starts again, before the new one.
+  await letGoOfPage();
+  await closeApp();
+  await shell(
+    `am start -W -n ${APP_ID}/.LoginReturn -a android.intent.action.VIEW -d 'https://wallgame.io/app/auth?code=old'`,
+  );
+  app = { ...app, page: await appPage() };
   await openWindow();
   await sleep(3000); // The phone saves the verifier now and then, not at once.
   await letGoOfPage();
