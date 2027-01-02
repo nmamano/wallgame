@@ -2,8 +2,6 @@
  * The phone app's sign-in. Its pages come from the phone itself, so the site's
  * cookies never reach us; the app keeps a session token instead and sends it as
  * "Authorization: Bearer" (info/mobile-apps.md, section 1).
- *
- * Nothing in production creates a session yet: the app's log-in is step 8.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, lte } from "drizzle-orm";
