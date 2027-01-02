@@ -226,9 +226,13 @@ export function MatchingStagePanel({
           {players.map((player) => (
             <Card key={player.id} className="p-4 border-border/50">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <div className="flex items-center gap-2 font-medium [&>svg]:shrink-0">
-                  {getPlayerIcon()}
-                  <span>{getPlayerLabel(player)}</span>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 font-medium">
+                  <span className="flex min-w-0 items-center gap-2 [&>svg]:shrink-0">
+                    {getPlayerIcon()}
+                    <span className="min-w-0 wrap-anywhere">
+                      {getPlayerLabel(player)}
+                    </span>
+                  </span>
                   {player.isYou && (
                     <span className="text-xs text-muted-foreground">(You)</span>
                   )}
@@ -249,7 +253,7 @@ export function MatchingStagePanel({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   {player.statusOverride === "aborted" ? (
                     <span className="flex items-center gap-1 text-sm text-red-600 font-medium">
                       <Loader2 className="h-3 w-3 animate-spin" />

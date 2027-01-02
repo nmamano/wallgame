@@ -23,6 +23,7 @@ import type {
 } from "../../shared/domain/game-types.ts";
 import { timeControlConfigFromPreset } from "../../shared/domain/game-utils.ts";
 import { buildHandcraftedSeedRows } from "../../shared/domain/handcrafted-puzzle-rows.ts";
+import { NAME_MAX } from "../../shared/domain/player-name.ts";
 
 const PUZZLES: SavedPuzzlesResponse = {
   puzzles: buildHandcraftedSeedRows(1).map((row) => ({
@@ -119,7 +120,7 @@ const SNAPSHOT: GameSnapshot = {
     {
       role: "host",
       playerId: 1,
-      displayName: "Guest Kestrel",
+      displayName: "Kestrel".padEnd(NAME_MAX, "W"),
       connected: true,
       ready: true,
       configType: "human",
