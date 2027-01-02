@@ -53,8 +53,17 @@ const openWindow = async () => {
   await app.page.goto(`${PAGE}/profile`);
   await logIn().click();
   await until("the sign-in window", async () => !(await appIsInFront()));
-  // While its first page loads, Chrome does not answer "back" (Android 36.1).
   await findText("I am Emmy");
+};
+const closeWindow = async () => {
+  // Over its first page a new Chrome can show a tip ("Minimize tab to return to it
+  // later"). Then the first "back" closes only that (Android 36.1, 2027-01-02).
+  for (let presses = 0; presses < 2 && !(await appIsInFront()); presses += 1) {
+    await shell("input keyevent KEYCODE_BACK");
+    for (const end = Date.now() + 5000; Date.now() < end; await sleep(500))
+      if (await appIsInFront()) break;
+  }
+  await until("the app, after the window was closed", appIsInFront);
 };
 const logOut = async () => {
   await app.page.goto(`${PAGE}/profile`);
@@ -87,8 +96,7 @@ try {
 
   await openWindow();
   await app.screenshot("9-sign-in-window");
-  await shell("input keyevent KEYCODE_BACK");
-  await until("the app, after the window was closed", appIsInFront);
+  await closeWindow();
   await logIn().waitFor();
   console.log("a closed window: nothing happened");
 
