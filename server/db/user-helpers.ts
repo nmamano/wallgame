@@ -15,6 +15,7 @@ export interface UserInfo {
   displayName: string;
   capitalizedDisplayName: string;
   hasChosenDisplayName: boolean;
+  nameLocked: boolean;
   createdAt: Date;
   isDeleted: boolean;
 }
@@ -35,7 +36,7 @@ async function findUserIdForAuth(
  * A free random display name, "player_" and 10 lowercase letters (the user
  * can change it later), with its capitalized form.
  */
-async function pickDisplayName(): Promise<{
+export async function pickDisplayName(): Promise<{
   displayName: string;
   capitalizedDisplayName: string;
 }> {
@@ -174,6 +175,7 @@ export async function getUserFromKinde(kindeUser: User): Promise<UserInfo> {
       displayName: usersTable.displayName,
       capitalizedDisplayName: usersTable.capitalizedDisplayName,
       hasChosenDisplayName: usersTable.hasChosenDisplayName,
+      nameLocked: usersTable.nameLocked,
       createdAt: usersTable.createdAt,
       isDeleted: usersTable.isDeleted,
     })
@@ -191,6 +193,7 @@ export async function getUserFromKinde(kindeUser: User): Promise<UserInfo> {
         displayName: usersTable.displayName,
         capitalizedDisplayName: usersTable.capitalizedDisplayName,
         hasChosenDisplayName: usersTable.hasChosenDisplayName,
+        nameLocked: usersTable.nameLocked,
         createdAt: usersTable.createdAt,
         isDeleted: usersTable.isDeleted,
       })
@@ -210,6 +213,7 @@ export async function getUserFromKinde(kindeUser: User): Promise<UserInfo> {
       displayName: newUserInfo[0].displayName,
       capitalizedDisplayName: newUserInfo[0].capitalizedDisplayName,
       hasChosenDisplayName: newUserInfo[0].hasChosenDisplayName,
+      nameLocked: newUserInfo[0].nameLocked,
       createdAt: newUserInfo[0].createdAt,
       isDeleted: newUserInfo[0].isDeleted,
     };
@@ -220,6 +224,7 @@ export async function getUserFromKinde(kindeUser: User): Promise<UserInfo> {
     displayName: userData[0].displayName,
     capitalizedDisplayName: userData[0].capitalizedDisplayName,
     hasChosenDisplayName: userData[0].hasChosenDisplayName,
+    nameLocked: userData[0].nameLocked,
     createdAt: userData[0].createdAt,
     isDeleted: userData[0].isDeleted,
   };

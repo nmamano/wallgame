@@ -100,6 +100,7 @@ const fill = async (id: number, name: string, browser: string) => {
     sql`INSERT INTO campaign_progress (user_id, level_id) VALUES (${id}, '1')`,
     sql`INSERT INTO campaign_level_completions (user_id, level_id) VALUES (${id}, '1')`,
     sql`INSERT INTO scripted_puzzle_completions (user_id, puzzle_id) VALUES (${id}, '1')`,
+    sql`INSERT INTO name_reports (user_id, name) VALUES (${id}, lower(${name}))`,
   ])
     await db.execute(statement);
   await sessions.createAppSession(id);

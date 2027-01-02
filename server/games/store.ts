@@ -1140,6 +1140,10 @@ const refreshIdleTimer = (sessionId: string): void => {
 
 // ============================================================================
 
+/** For a caller that also knows what to do with a game that is not in memory. */
+export const findSession = (id: string): GameSession | undefined =>
+  sessions.get(id);
+
 const ensureSession = (id: string): GameSession => {
   const session = sessions.get(id);
   if (!session) {
@@ -2357,6 +2361,27 @@ export const markDeletedSeats = (authUserId: string): DeletedSeat[] => {
     }
   }
   return seats;
+};
+
+/**
+ * Gives the seats of a login the account's name of today, where a seat has the
+ * reported one. Returns the games of these seats.
+ */
+export const renameSeats = (
+  authUserId: string,
+  isReported: (name: string) => boolean,
+  name: string,
+): GameSession[] => {
+  const renamed: GameSession[] = [];
+  for (const session of sessions.values()) {
+    for (const player of [session.players.host, session.players.joiner]) {
+      if (player.authUserId !== authUserId) continue;
+      if (!isReported(player.displayName)) continue;
+      player.displayName = name;
+      renamed.push(session);
+    }
+  }
+  return renamed;
 };
 
 /**

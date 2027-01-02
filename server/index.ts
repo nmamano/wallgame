@@ -6,9 +6,10 @@
  * file, and the Dockerfile runs `start`.
  */
 
-import { loadDeletedLogins, startDeletionSweep } from "./account-deletion";
+import { loadDeletedLogins, sweepDeletions } from "./account-deletion";
 import { createApp } from "./app";
 import { loadAppBundle } from "./app-build";
+import { sweepNameReports } from "./name-reports";
 import { loadHtmlShell } from "./routes/html-shell";
 import {
   startSessionMaintenance,
@@ -19,6 +20,7 @@ import {
   hasGameConnections,
 } from "./routes/game-socket";
 import { startBgsJanitor } from "./routes/bgs-janitor";
+import { startSweep } from "./sweep";
 
 // Unconditional, where this was gated on `import.meta.main` to keep it away
 // from tests. Nothing imports this file for its exports now, and dev is
@@ -70,7 +72,8 @@ Bun.serve({
 startSessionMaintenance(hasGameConnections, endGameEngineSessions);
 startUnjoinedRematchCheck();
 startBgsJanitor();
-startDeletionSweep();
+startSweep("account-deletion", () => sweepDeletions());
+startSweep("name-reports", () => sweepNameReports());
 
 // A backstop, installed only once the server serves: Bun ends the process on
 // an uncaught error or an unhandled rejection, and with it every game in

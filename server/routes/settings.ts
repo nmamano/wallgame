@@ -5,8 +5,9 @@ import {
   userSettingsTable,
   userVariantSettingsTable,
 } from "../db/schema/user-settings";
+import { nameReportsTable } from "../db/schema/name-reports";
 import { usersTable } from "../db/schema/users";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, notExists, sql } from "drizzle-orm";
 import { zValidator } from "@hono/zod-validator";
 import { getUserFromKinde, getUserIdFromKinde } from "../db/user-helpers";
 import { hasBadWord } from "../name-words";
@@ -108,6 +109,7 @@ export const settingsRoute = new Hono()
         displayName: userInfo.displayName,
         capitalizedDisplayName: userInfo.capitalizedDisplayName,
         hasChosenDisplayName: userInfo.hasChosenDisplayName,
+        nameLocked: userInfo.nameLocked,
         boardTheme: settings.boardTheme,
         pawnColor: settings.pawnColor,
         defaultVariant: settings.defaultVariant,
@@ -384,18 +386,41 @@ export const settingsRoute = new Hono()
         // Store lowercase version for uniqueness checks
         // Store user's exact capitalization for display
         //
-        // This is the only place a display name is ever written, so it is also
+        // This is the only place where a player writes a name, so it is also
         // where "the player chose their own name" is recorded. The sign-up
         // picker and this settings page reach the same statement through the
         // same route; there is no second write path that could disagree.
-        await db
+        //
+        // The two conditions are in this statement and not in a read before it:
+        // else a request that is under way takes a replaced name back.
+        const saved = await db
           .update(usersTable)
           .set({
             displayName: displayNameLower,
             capitalizedDisplayName: displayNameTrimmed, // User's exact capitalization
             hasChosenDisplayName: true,
           })
-          .where(eq(usersTable.userId, userId));
+          .where(
+            and(
+              eq(usersTable.userId, userId),
+              eq(usersTable.nameLocked, false),
+              notExists(
+                db
+                  .select({ one: sql`1` })
+                  .from(nameReportsTable)
+                  .where(
+                    and(
+                      eq(nameReportsTable.userId, userId),
+                      eq(nameReportsTable.name, displayNameLower),
+                      eq(nameReportsTable.decision, "replace"),
+                    ),
+                  ),
+              ),
+            ),
+          )
+          .returning({ userId: usersTable.userId });
+        if (saved.length === 0)
+          return c.json({ error: "You cannot use this name." }, 403);
 
         return c.json({
           success: true,

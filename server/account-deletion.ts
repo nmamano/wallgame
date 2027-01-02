@@ -40,7 +40,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_LOGIN_MS = 7 * DAY_MS;
 /** Longer than any backup from before the deletion: see the restore runbook. */
 const KEEP_ROW_MS = 100 * DAY_MS;
-const SWEEP_EVERY_MS = 10 * 60 * 1000;
 
 type Row = typeof deletions.$inferSelect;
 
@@ -323,22 +322,4 @@ export const sweepDeletions = async (now = Date.now()): Promise<void> => {
     );
   for (const { userId } of open) await run(userId);
   await forgetOldDeletions(now);
-};
-
-/** Started once by the process entrypoint, after `loadDeletedLogins`. */
-export const startDeletionSweep = (): void => {
-  let sweeping = false;
-  const sweep = () => {
-    if (sweeping) return;
-    sweeping = true;
-    sweepDeletions()
-      .catch((error: unknown) =>
-        console.error("[account-deletion] sweep failed", error),
-      )
-      .finally(() => {
-        sweeping = false;
-      });
-  };
-  sweep();
-  setInterval(sweep, SWEEP_EVERY_MS).unref();
 };

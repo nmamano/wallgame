@@ -1400,6 +1400,25 @@ export const closeSpectatorsOfLogin = (authUserId: string): void => {
   }
 };
 
+/** As renameSeats: a spectator chats under the account's name. */
+export const renameSpectators = (
+  authUserId: string,
+  isReported: (name: string) => boolean,
+  name: string,
+): boolean => {
+  let isRenamed = false;
+  for (const sockets of sessionSockets.values()) {
+    for (const entry of sockets) {
+      if (entry.authUserId !== authUserId) continue;
+      if (!entry.authDisplayName || !isReported(entry.authDisplayName))
+        continue;
+      entry.authDisplayName = name;
+      isRenamed = true;
+    }
+  }
+  return isRenamed;
+};
+
 const handleMove = async (
   socket: SessionSocket,
   message: InboundClientMessage,
