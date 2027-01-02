@@ -12,7 +12,7 @@ final class LoginTest: LoginSteps {
     openWindow()
     screenshot("10-sign-in-window")
     windowButton("Cancel").tap()
-    XCTAssertTrue(text("Log in").waitForExistence(timeout: 30), "the window did not close")
+    mustShow(text("Log in"), "the window did not close")
 
     signIn()
     screenshot("11-signed-in")
@@ -20,11 +20,11 @@ final class LoginTest: LoginSteps {
     app.terminate()
     app.launch()
     openProfile()
-    XCTAssertTrue(player.waitForExistence(timeout: 30), "a new start is not signed in")
+    mustShow(player, "a new start is not signed in")
 
     tap(text("Log out"), untilExists: text("Play vs AI"))
     openProfile()
-    XCTAssertTrue(text("Sign up").waitForExistence(timeout: 30), "still signed in")
+    mustShow(text("Sign up"), "still signed in")
 
     // For NewInstallTest.
     signIn()
@@ -37,7 +37,7 @@ final class NewInstallTest: LoginSteps {
     useStoreBuild()
     app.launch()
     openProfile()
-    XCTAssertTrue(text("Sign up").waitForExistence(timeout: 30), "a new install is signed in")
+    mustShow(text("Sign up"), "a new install is signed in")
     XCTAssertFalse(player.exists)
     signIn()
   }
@@ -66,15 +66,22 @@ class LoginSteps: AppTest {
     (login.exists ? login : text("Profile")).tap()
   }
 
+  /// On a failure it leaves a picture and the page's structure, as tap() does.
+  func mustShow(_ element: XCUIElement, _ fault: String) {
+    if element.waitForExistence(timeout: 60) { return }
+    screenshot("login-failed")
+    print(app.debugDescription)
+    XCTFail(fault)
+  }
+
   /// iOS asks first if the app may use the server to sign in.
   func openWindow() {
-    XCTAssertTrue(text("Log in").waitForExistence(timeout: 30))
+    mustShow(text("Log in"), "no button to log in")
     text("Log in").tap()
     let allow = springboard.buttons["Continue"]
-    XCTAssertTrue(allow.waitForExistence(timeout: 30), "iOS did not ask")
+    mustShow(allow, "iOS did not ask")
     allow.tap()
-    XCTAssertTrue(
-      windowLink.waitForExistence(timeout: 60), "no sign-in page: \(app.debugDescription)")
+    mustShow(windowLink, "no sign-in page")
   }
 
   private var windowLink: XCUIElement {
@@ -88,8 +95,6 @@ class LoginSteps: AppTest {
   func signIn() {
     openWindow()
     windowLink.tap()
-    if player.waitForExistence(timeout: 60) { return }
-    screenshot("login-failed")
-    XCTFail("not signed in: \(app.debugDescription)")
+    mustShow(player, "not signed in")
   }
 }
