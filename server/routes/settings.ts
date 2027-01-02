@@ -9,6 +9,8 @@ import { usersTable } from "../db/schema/users";
 import { eq, sql } from "drizzle-orm";
 import { zValidator } from "@hono/zod-validator";
 import { getUserFromKinde, getUserIdFromKinde } from "../db/user-helpers";
+import { hasBadWord } from "../name-words";
+import { checkPlayerName } from "../../shared/domain/player-name";
 import {
   updateDisplayNameSchema,
   updateBoardThemeSchema,
@@ -347,28 +349,15 @@ export const settingsRoute = new Hono()
       try {
         const userId = await getUserIdFromKinde(c);
 
-        // Parse and validate request body
-        const { displayName } = c.req.valid("json");
-
-        // Trim whitespace but preserve user's exact capitalization
-        const displayNameTrimmed = displayName.trim();
-        // Lowercase version for uniqueness checks and storage
+        const check = checkPlayerName(c.req.valid("json").displayName);
+        if (check.error !== undefined)
+          return c.json({ error: check.error }, 400);
+        if (hasBadWord(check.name))
+          return c.json({ error: "Please choose another name." }, 400);
+        // The player's own capitals are for display, the lowercase form for
+        // uniqueness.
+        const displayNameTrimmed = check.name;
         const displayNameLower = displayNameTrimmed.toLowerCase();
-
-        // Validate display name (no guest, deleted, bot)
-        if (
-          displayNameLower.includes("guest") ||
-          displayNameLower.includes("deleted") ||
-          displayNameLower.includes("bot")
-        ) {
-          return c.json(
-            {
-              error:
-                "Names including 'guest', 'deleted', or 'bot' are not allowed.",
-            },
-            400,
-          );
-        }
 
         // Check if display name is already taken by another user
         const existingUser = await db

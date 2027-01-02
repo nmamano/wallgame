@@ -16,6 +16,7 @@ import { timeControlConfigFromPreset } from "../../../shared/domain/game-utils";
 import { buildStandardInitialState } from "../../../shared/domain/standard-setup";
 import { buildOrdinaryInitialState } from "../../../shared/domain/game-configuration";
 import { clampBoardSizeForVariant } from "../../../shared/contracts/games";
+import { checkPlayerName } from "../../../shared/domain/player-name";
 import type {
   SettingsResponse,
   UpdateDisplayNameResponse,
@@ -34,28 +35,6 @@ const normalizeStoredGamePreference = (
       config.variant === "classic" ? false : (storedRandomStart ?? true),
   };
 };
-
-// Validate display name
-function isValidDisplayName(name: string): { valid: boolean; error?: string } {
-  const lowerName = name.toLowerCase();
-  if (
-    lowerName.includes("guest") ||
-    lowerName.includes("deleted") ||
-    lowerName.includes("bot")
-  ) {
-    return {
-      valid: false,
-      error: "Names including 'guest', 'deleted', or 'bot' are not allowed.",
-    };
-  }
-  if (name.trim().length < 3) {
-    return {
-      valid: false,
-      error: "Display name must be at least 3 characters long.",
-    };
-  }
-  return { valid: true };
-}
 
 export interface SettingsState {
   boardTheme: string;
@@ -325,9 +304,9 @@ function useSettingsInternal(
       // the hook returns a no-op function for logged-out users
       return;
     }
-    const validation = isValidDisplayName(displayName);
-    if (!validation.valid) {
-      setDisplayNameError(validation.error ?? "Invalid display name");
+    const { error } = checkPlayerName(displayName);
+    if (error !== undefined) {
+      setDisplayNameError(error);
       return;
     }
 
@@ -338,15 +317,13 @@ function useSettingsInternal(
   const canChangeName =
     isLoggedIn &&
     displayName !== originalDisplayName &&
-    displayName.trim().length >= 3 &&
-    isValidDisplayName(displayName).valid;
+    checkPlayerName(displayName).error === undefined;
 
   // Compute real-time validation error (shown when name is changed but invalid)
   const displayNameValidationError = useMemo<string | null>(() => {
     if (!isLoggedIn) return null;
     if (displayName === originalDisplayName) return null; // No change, no error
-    const validation = isValidDisplayName(displayName);
-    return validation.valid ? null : (validation.error ?? null);
+    return checkPlayerName(displayName).error ?? null;
   }, [isLoggedIn, displayName, originalDisplayName]);
 
   // Derive variant settings from DB (only for logged-in users)
