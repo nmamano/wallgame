@@ -220,11 +220,13 @@ export function MatchingStagePanel({
           )}
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
+        {/* min-w-0: or the link, which does not wrap, makes the cards wider than a
+            phone's screen. */}
+        <div className="min-w-0 space-y-4 py-4">
           {players.map((player) => (
             <Card key={player.id} className="p-4 border-border/50">
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2 font-medium">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center gap-2 font-medium [&>svg]:shrink-0">
                   {getPlayerIcon()}
                   <span>{getPlayerLabel(player)}</span>
                   {player.isYou && (

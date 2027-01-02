@@ -119,15 +119,24 @@ const SNAPSHOT: GameSnapshot = {
     {
       role: "host",
       playerId: 1,
-      displayName: "Guest",
+      displayName: "Guest Kestrel",
       connected: true,
       ready: true,
+      configType: "human",
+    },
+    {
+      role: "joiner",
+      playerId: 2,
+      displayName: "Open Seat",
+      connected: false,
+      ready: false,
       configType: "human",
     },
   ],
   matchScore: { 1: 0, 2: 0 },
 };
-const SHARE_URL = `https://wallgame.io/game/${INVITE}`;
+/** As long as a real one. */
+const SHARE_URL = "https://wallgame.io/game/zVyWRKqW";
 const CREATED: GameCreateResponse = {
   gameId: INVITE,
   hostToken: "host",

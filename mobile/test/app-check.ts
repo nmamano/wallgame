@@ -530,6 +530,15 @@ const CASES: Record<
       await page.getByText("Invite Friend").first().click();
       await page.getByRole("button", { name: "Create game" }).click();
       await invite.waitFor();
+      await app.picture("an invite waits");
+      const tooWide = await invite.evaluate((window) => {
+        const { right } = window.getBoundingClientRect();
+        return [...window.querySelectorAll("*")]
+          .filter((part) => part.getBoundingClientRect().right > right)
+          .map((part) => part.ariaLabel ?? part.textContent);
+      });
+      if (tooWide.length > 0)
+        throw new BadBuild(`wider than the invite: ${tooWide.join(" | ")}`);
       // The server's socket says nothing, as on a bad network.
       await app.pressBack();
       await page.getByText("Press back again to leave").first().waitFor();
