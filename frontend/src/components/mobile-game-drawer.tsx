@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { GameChatPanel, type ChatMessage } from "@/components/game-chat-panel";
 import { GameInfoPanel } from "@/components/game-info-panel";
+import { isPhoneApp } from "@/lib/on-phone";
 import type {
   GameConfiguration,
   Variant,
@@ -54,7 +55,7 @@ interface MobileGameDrawerProps {
 }
 
 /**
- * Two icons, Chat and Settings, and the bottom sheet that they open.
+ * Two icons, Chat (not in the phone app) and Settings, and the bottom sheet that they open.
  * Move history navigation is handled by MobileMoveBar instead.
  */
 export function MobileGameDrawer(props: MobileGameDrawerProps) {
@@ -73,19 +74,21 @@ export function MobileGameDrawer(props: MobileGameDrawerProps) {
   return (
     <>
       <div className="flex shrink-0 items-center border-l border-border">
-        <Button
-          variant="ghost"
-          size="icon"
-          className={hasNews ? `${iconClass} text-primary` : iconClass}
-          aria-label={hasNews ? "Chat, new message" : "Chat"}
-          aria-haspopup="dialog"
-          onClick={() => openTab("chat")}
-        >
-          <MessageSquare className="w-4 h-4" />
-          {hasNews && (
-            <span className="absolute right-2 top-2 h-2.5 w-2.5 animate-pulse rounded-full border border-background bg-primary" />
-          )}
-        </Button>
+        {!isPhoneApp() && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={hasNews ? `${iconClass} text-primary` : iconClass}
+            aria-label={hasNews ? "Chat, new message" : "Chat"}
+            aria-haspopup="dialog"
+            onClick={() => openTab("chat")}
+          >
+            <MessageSquare className="w-4 h-4" />
+            {hasNews && (
+              <span className="absolute right-2 top-2 h-2.5 w-2.5 animate-pulse rounded-full border border-background bg-primary" />
+            )}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"

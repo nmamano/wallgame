@@ -4,6 +4,7 @@ import { MoveListPanel } from "@/components/move-list-panel";
 import { GameChatPanel, type ChatMessage } from "@/components/game-chat-panel";
 import type { MoveHistoryRow } from "@/components/move-list-panel";
 import type { HistoryNav } from "@/types/history";
+import { isPhoneApp } from "@/lib/on-phone";
 
 interface MoveListAndChatPanelProps {
   adjustedChatCardHeight: number;
@@ -80,15 +81,17 @@ export function MoveListAndChatPanel({
             Moves
           </div>
         </button>
-        <button
-          className={`flex-1 py-2 lg:py-3 text-sm font-medium transition-colors cursor-pointer ${chatTabClasses}`}
-          onClick={() => onTabChange("chat")}
-        >
-          <div className="flex items-center justify-center gap-2">
-            <MessageSquare className="w-4 h-4" />
-            Chat
-          </div>
-        </button>
+        {!isPhoneApp() && (
+          <button
+            className={`flex-1 py-2 lg:py-3 text-sm font-medium transition-colors cursor-pointer ${chatTabClasses}`}
+            onClick={() => onTabChange("chat")}
+          >
+            <div className="flex items-center justify-center gap-2">
+              <MessageSquare className="w-4 h-4" />
+              Chat
+            </div>
+          </button>
+        )}
       </div>
 
       <div className="flex-1 overflow-hidden relative flex flex-col">

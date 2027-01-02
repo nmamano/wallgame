@@ -1305,7 +1305,9 @@ export function useGamePageController(gameId: string) {
               ? "Message too long."
               : err.code === "RATE_LIMITED"
                 ? "Please wait before sending another message."
-                : "Failed to send message.";
+                : err.code === "OPPONENT_WITHOUT_CHAT"
+                  ? "This player cannot see chat."
+                  : "Failed to send message.";
         setMessages((prev) => [
           ...prev,
           {

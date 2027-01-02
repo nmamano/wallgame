@@ -135,7 +135,9 @@ a stop halfway, are in `server/account-deletion.ts`.
   it, a tab that is still open would make a new account at once.
 
 **No chat in the app** in the first version: Apple calls "random or anonymous chat"
-unwelcome, and our guests chat with strangers.
+unwelcome, and our guests chat with strangers. The server sends the app no chat and
+takes none from it. Who writes to an opponent in the app reads "This player cannot
+see chat.", and the text stays in the field.
 
 **Players' names have four things**, because both stores ask for them for
 everything that players write for others, with no exception for an app without chat

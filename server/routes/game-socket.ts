@@ -116,6 +116,11 @@ interface SessionSocket {
   authDisplayName?: string;
   /** The account behind that name, so that its deletion finds the socket. */
   authUserId?: string;
+  /**
+   * False for the phone app: it has no chat (info/mobile-apps.md). From the page's
+   * origin, which a script can make up; that one only loses its own chat.
+   */
+  hasChat: boolean;
 }
 
 let nextSocketId = 0;
@@ -2085,6 +2090,7 @@ const validateChatChannelAccess = (
   socket: SessionSocket,
   channel: string,
 ): ChatChannelValidation => {
+  if (!socket.hasChat) return { allowed: false, reason: "No chat here." };
   const session = getSession(socket.sessionId);
   const isSpectator = socket.role === "spectator";
 
@@ -2163,6 +2169,14 @@ const sendChatError = (
   );
 };
 
+/** With no connection, or with one on the site too, a message goes out as always. */
+const isOpponentWithoutChat = (socket: SessionSocket): boolean => {
+  const opponents = [...(sessionSockets.get(socket.sessionId) ?? [])].filter(
+    ({ role }) => role !== "spectator" && role !== socket.role,
+  );
+  return opponents.length > 0 && !opponents.some(({ hasChat }) => hasChat);
+};
+
 const broadcastChatMessage = (
   sessionId: string,
   channel: ChatChannel,
@@ -2183,6 +2197,7 @@ const broadcastChatMessage = (
   });
 
   sockets.forEach((entry) => {
+    if (!entry.hasChat) return;
     const isSpectator = entry.role === "spectator";
 
     // Filter based on channel visibility
@@ -2237,6 +2252,15 @@ const handleChatMessage = (
         ? "Message too long."
         : "Message not allowed.";
     sendChatError(socket, modResult.code ?? "MODERATION", errorMessage);
+    return;
+  }
+
+  if (channelValidation.channel === "game" && isOpponentWithoutChat(socket)) {
+    sendChatError(
+      socket,
+      "OPPONENT_WITHOUT_CHAT",
+      "This player cannot see chat.",
+    );
     return;
   }
 
@@ -3033,6 +3057,7 @@ export const registerGameSocketRoute = (app: Hono) => {
         throw new Error("Game socket metadata missing");
       }
       const { sessionId, socketToken, player, isSpectator } = meta;
+      const hasChat = !isAppOrigin(c.req.header("origin"));
 
       return {
         onOpen(_event: Event, ws: WSContext) {
@@ -3053,6 +3078,7 @@ export const registerGameSocketRoute = (app: Hono) => {
               id: generateSocketId(),
               authDisplayName: isAccountGone ? undefined : meta.authDisplayName,
               authUserId: isAccountGone ? undefined : meta.authUserId,
+              hasChat,
             };
             addSocket(entry);
             incrementSpectatorCount(sessionId);
@@ -3078,6 +3104,7 @@ export const registerGameSocketRoute = (app: Hono) => {
               socketToken: socketToken!,
               role: player!.role,
               id: generateSocketId(),
+              hasChat,
             };
             addSocket(entry);
             updateConnectionState({

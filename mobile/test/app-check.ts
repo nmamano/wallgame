@@ -470,6 +470,21 @@ const CASES: Record<
     },
   },
   "a local game": holds(startLocalGame),
+  "no chat in the app": {
+    server: { isNew: false, hasPuzzles: false, answers: Promise.resolve() },
+    run: async ({ page }) => {
+      await startLocalGame(page);
+      const mustHaveNoChat = async (screen: string) => {
+        if (await page.getByRole("button", { name: /chat/i }).count())
+          throw new BadBuild(`a chat on a ${screen}`);
+      };
+      await page.getByRole("button", { name: "Settings" }).waitFor();
+      await mustHaveNoChat("phone");
+      await page.setViewportSize({ width: 1194, height: 834 });
+      await page.getByRole("button", { name: "Moves" }).waitFor();
+      await mustHaveNoChat("tablet");
+    },
+  },
   "the back button, the share sheet and the screen": {
     server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
     run: async (app) => {

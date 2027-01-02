@@ -32,7 +32,9 @@ export type ChatErrorCode =
   | "MODERATION"
   | "RATE_LIMITED"
   | "TOO_LONG"
-  | "INVALID_CHANNEL";
+  | "INVALID_CHANNEL"
+  /** The opponent plays in the phone app, which has no chat. */
+  | "OPPONENT_WITHOUT_CHAT";
 
 /**
  * Messages sent from client to server over the game WebSocket connection.

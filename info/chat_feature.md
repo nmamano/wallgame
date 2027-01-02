@@ -10,6 +10,8 @@ Disabled means: the channel tab is clickable but read-only; the chat is grayed o
 
 When a spectator starts spectating, we don't need to load the history of messages that happened so far. The spectator can simply receive new messages in the "audience chat" as they happen.
 
+The phone app has no chat: see info/mobile-apps.md.
+
 The default chat opened when clicking the chat tab is the "game chat" for players and the "audience chat" for spectators.
 
 ## Features
