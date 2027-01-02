@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useShownName } from "@/lib/shown-name";
 import {
   Select,
   SelectContent,
@@ -132,7 +133,8 @@ function PastGames() {
   });
 
   const games = data?.games ?? [];
-  const rows = games.map((game) => presentPastGameRow(game));
+  const shownName = useShownName();
+  const rows = games.map((game) => presentPastGameRow(game, shownName));
   const hasMore = data?.hasMore ?? false;
 
   const updateFilters = (next: Partial<Filters>) => {

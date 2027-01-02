@@ -37,6 +37,8 @@ import type {
   RankingRow,
 } from "../../../shared/contracts/ranking";
 import { useLocalStorageState } from "@/hooks/use-local-storage";
+import { NameFlag } from "@/components/name-flag";
+import { useShownName } from "@/lib/shown-name";
 import { messageFromApiErrorBody } from "@/lib/api-error";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 
@@ -131,6 +133,7 @@ function Ranking() {
     }),
   );
   const [page, setPage] = useState<number>(1);
+  const shownName = useShownName();
 
   useEffect(() => {
     if (Object.keys(initialFilters).length === 0) return;
@@ -365,7 +368,19 @@ function Ranking() {
                       </div>
                     </TableCell>
                     <TableCell className="font-semibold text-foreground">
-                      {ranking.displayLabel}
+                      <span className="inline-flex items-center gap-1">
+                        {shownName({
+                          displayName: ranking.displayLabel,
+                          isBot: false,
+                        })}
+                        <NameFlag
+                          seat={{
+                            displayName: ranking.displayLabel,
+                            isBot: false,
+                            where: { player: ranking.displayName },
+                          }}
+                        />
+                      </span>
                     </TableCell>
                     <TableCell className="font-bold text-lg">
                       <span className="inline-flex items-baseline gap-1.5">

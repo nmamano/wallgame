@@ -2,6 +2,7 @@ import { useRef, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Send } from "lucide-react";
+import { useShownName } from "@/lib/shown-name";
 
 export interface ChatMessage {
   id: string;
@@ -40,6 +41,7 @@ export function GameChatPanel({
   isSending,
   isOnlineGame,
 }: GameChatPanelProps) {
+  const shownName = useShownName();
   const scrollRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
 
@@ -141,7 +143,7 @@ export function GameChatPanel({
               >
                 {!message.isSystem && (
                   <span className="text-[10px] text-muted-foreground mb-1">
-                    {message.sender}
+                    {shownName({ displayName: message.sender, isBot: false })}
                   </span>
                 )}
                 <div

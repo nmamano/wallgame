@@ -25,6 +25,7 @@ import {
   hydrateGameStateFromSerialized,
 } from "@/lib/game-state-utils";
 import { pawnId } from "../../../shared/domain/game-utils";
+import { useShownName } from "@/lib/shown-name";
 import type { GameSnapshot, PlayerId } from "../../../shared/domain/game-types";
 import type { ShowcaseGame } from "../../../shared/contracts/games";
 
@@ -232,6 +233,7 @@ export function GameShowcase({ flush = false }: { flush?: boolean }) {
     return { gapSizeRem: gapPx / 16, maxCellSizeRem: cellPx / 16 };
   }, [flush, boardCols]);
 
+  const shownName = useShownName();
   const orderedPlayers = useMemo(() => {
     if (!showcase) return [];
     return [...showcase.matchStatus.players].sort(
@@ -243,7 +245,7 @@ export function GameShowcase({ flush = false }: { flush?: boolean }) {
     if (!showcase || orderedPlayers.length < 2) return null;
     const formatPlayer = (player: GameSnapshot["players"][number]) => {
       const rating = player.elo != null ? ` (${Math.round(player.elo)})` : "";
-      return `${player.displayName}${rating}`;
+      return `${shownName({ ...player, isBot: player.configType === "bot" })}${rating}`;
     };
     const players = `${formatPlayer(orderedPlayers[0])} vs ${formatPlayer(orderedPlayers[1])}`;
     if (flush) return `Showcase: ${players}`;
@@ -254,7 +256,7 @@ export function GameShowcase({ flush = false }: { flush?: boolean }) {
         day: "2-digit",
       });
     return `Game showcase: ${players} (${formatDate(showcase.matchStatus.createdAt)})`;
-  }, [showcase, orderedPlayers, flush]);
+  }, [showcase, orderedPlayers, flush, shownName]);
 
   const handleOpenReplay = useCallback(() => {
     if (!showcase) return;

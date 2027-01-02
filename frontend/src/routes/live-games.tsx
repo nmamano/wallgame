@@ -27,6 +27,7 @@ import { useLocalStorageState } from "@/hooks/use-local-storage";
 import type { LiveGameSummary } from "../../../shared/contracts/games";
 import type { LiveGamesServerMessage } from "../../../shared/contracts/websocket-messages";
 import { getBoardSizeBucket } from "../../../shared/domain/past-games";
+import { useShownName, type NamedSeat } from "@/lib/shown-name";
 import { variantDisplayName } from "../../../shared/domain/game-types";
 import { PAGE_HEADINGS } from "../../../shared/domain/page-metadata";
 import { openSiteSocket } from "@/lib/site-socket";
@@ -67,9 +68,12 @@ function formatBoardSize(game: LiveGameSummary): string {
   return `${bucket} (${game.boardWidth}x${game.boardHeight})`;
 }
 
-function formatPlayers(game: LiveGameSummary): string {
+function formatPlayers(
+  game: LiveGameSummary,
+  shownName: (seat: NamedSeat) => string,
+): string {
   return game.players
-    .map((p) => `${p.displayName} (${p.elo != null ? Math.round(p.elo) : "?"})`)
+    .map((p) => `${shownName(p)} (${p.elo != null ? Math.round(p.elo) : "?"})`)
     .join(" vs ");
 }
 
@@ -81,6 +85,7 @@ function LiveGames() {
   const navigate = useNavigate();
   const isSmallScreen = useMediaQuery("(max-width: 639px)");
   const Wrapper = isSmallScreen ? "div" : Card;
+  const shownName = useShownName();
 
   const [filters, setFilters] = useLocalStorageState<LiveGamesFilters>(
     FILTERS_STORAGE_KEY,
@@ -436,7 +441,7 @@ function LiveGames() {
                     </TableCell>
                     <TableCell>{formatTimeControl(game)}</TableCell>
                     <TableCell>{formatBoardSize(game)}</TableCell>
-                    <TableCell>{formatPlayers(game)}</TableCell>
+                    <TableCell>{formatPlayers(game, shownName)}</TableCell>
                     <TableCell>{getDisplayedMoveCount(game)}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">

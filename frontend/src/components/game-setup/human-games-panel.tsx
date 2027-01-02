@@ -19,6 +19,8 @@ import type {
   TimeControlPreset,
 } from "../../../../shared/domain/game-types";
 import type { LobbyGame } from "../../../../shared/contracts/games";
+import { NameFlag } from "@/components/name-flag";
+import { useBlockedNames } from "@/lib/shown-name";
 import { variantDisplayName } from "../../../../shared/domain/game-types";
 import { formatTimeControl as formatTimeControlUtil } from "../../../../shared/domain/game-utils";
 
@@ -84,11 +86,13 @@ export function HumanGamesPanel({
   isJoiningGame,
   onJoinGame,
 }: HumanGamesPanelProps) {
-  const formatPlayers = (players: GameWithMatchStatus["players"]): string =>
-    players
-      .filter((p) => p.ready || p.role === "host")
-      .map((p) => p.displayName)
-      .join(" & ");
+  const [blocked] = useBlockedNames();
+  const openGames = matchmakingGames.filter(
+    ({ players }) =>
+      !players.some((p) => blocked.includes(p.displayName.toLowerCase())),
+  );
+  const seated = (game: GameWithMatchStatus) =>
+    game.players.filter((p) => p.ready || p.role === "host");
 
   return (
     <div className="flex flex-col gap-4">
@@ -111,7 +115,7 @@ export function HumanGamesPanel({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {matchmakingGames.length === 0 ? (
+            {openGames.length === 0 ? (
               <TableRow>
                 <TableCell
                   colSpan={5}
@@ -123,7 +127,7 @@ export function HumanGamesPanel({
                 </TableCell>
               </TableRow>
             ) : (
-              matchmakingGames.map((game) => (
+              openGames.map((game) => (
                 <TableRow
                   key={game.id}
                   onClick={() => onJoinGame(game.id)}
@@ -132,7 +136,22 @@ export function HumanGamesPanel({
                   }`}
                 >
                   <TableCell className="text-center">
-                    {formatPlayers(game.players)}
+                    {seated(game).map((p, index) => (
+                      <span
+                        key={p.playerId}
+                        className="inline-flex items-center gap-1"
+                      >
+                        {index > 0 && "& "}
+                        {p.displayName}
+                        <NameFlag
+                          seat={{
+                            displayName: p.displayName,
+                            isBot: p.configType === "bot",
+                            where: { game: game.id, seat: p.playerId },
+                          }}
+                        />
+                      </span>
+                    ))}
                   </TableCell>
                   <TableCell className="capitalize text-center">
                     <span

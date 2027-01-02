@@ -123,6 +123,8 @@ import { isEmbedded } from "@/lib/embedded-mode";
 import { ratedSeatPrompt } from "@/lib/rated-seat-prompt";
 import { currentSitePath } from "@/lib/auth-links";
 import { appBuild, siteOrigin } from "@/lib/site-origin";
+import { useShownName, type NamedSeat } from "@/lib/shown-name";
+import type { FlaggedName } from "@/components/name-flag";
 
 export interface LocalPreferences {
   pawnColor: PlayerColor;
@@ -141,6 +143,8 @@ export interface GamePlayer {
   isOnline: boolean;
   /** The cat of an official bot. */
   botCoat?: BotCoat;
+  /** For the flag after the name. Absent for the player's own seats. */
+  flagged?: FlaggedName;
 }
 
 export interface ScoreboardEntry {
@@ -239,16 +243,29 @@ const SLOW_ANSWER_MS = 1000;
 const SPECTATOR_PLAYER_TYPES: PlayerType[] = ["friend", "friend"];
 const NOOP = () => undefined;
 
+const namedSeat = ({
+  displayName,
+  configType,
+}: GameSnapshot["players"][number]): NamedSeat => ({
+  displayName,
+  isBot: configType === "bot",
+});
+
 function buildSeatViewsFromSnapshot(
   snapshot: GameSnapshot,
   options: {
     primaryLocalPlayerId: PlayerId | null;
     localPreferences: LocalPreferences;
     playerColorsForBoard: Record<PlayerId, PlayerColor>;
+    shownName: (seat: NamedSeat) => string;
   },
 ): GamePlayer[] {
-  const { primaryLocalPlayerId, localPreferences, playerColorsForBoard } =
-    options;
+  const {
+    primaryLocalPlayerId,
+    localPreferences,
+    playerColorsForBoard,
+    shownName,
+  } = options;
   // In a puzzle the opponent is not a rated player you are competing with, it is the
   // oracle you are being measured against. Showing its real bot identity and a normal
   // rating invites you to read the game as a match, which is the wrong frame.
@@ -267,7 +284,14 @@ function buildSeatViewsFromSnapshot(
         ? player.displayName || localPreferences.displayName
         : isPuzzle
           ? "PuzzleBot"
-          : player.displayName,
+          : shownName(namedSeat(player)),
+    flagged:
+      player.playerId === primaryLocalPlayerId
+        ? undefined
+        : {
+            ...namedSeat(player),
+            where: { game: snapshot.id, seat: player.playerId },
+          },
     rating:
       isPuzzle && player.playerId !== primaryLocalPlayerId
         ? PUZZLE_ORACLE_RATING
@@ -290,6 +314,7 @@ export function useGamePageController(gameId: string) {
   const queryClient = useQueryClient();
   const isLoggedIn = !!userData?.user;
   const settings = useSettings(isLoggedIn, userPending);
+  const shownName = useShownName();
   const navigate = useNavigate();
   const router = useRouterState();
   const replayPlyIndex = useMemo(
@@ -1047,6 +1072,7 @@ export function useGamePageController(gameId: string) {
         primaryLocalPlayerId,
         localPreferences,
         playerColorsForBoard,
+        shownName,
       });
     }
 
@@ -1058,6 +1084,7 @@ export function useGamePageController(gameId: string) {
     primaryLocalPlayerId,
     localPreferences,
     playerColorsForBoard,
+    shownName,
   ]);
 
   // Keep seatViewsRef in sync with the derived seat views
@@ -1617,7 +1644,7 @@ export function useGamePageController(gameId: string) {
         return {
           id: `player-${player.playerId}`,
           type,
-          name: player.displayName,
+          name: isYou ? player.displayName : shownName(namedSeat(player)),
           isReady: player.ready,
           isYou,
           isConnected: player.connected,
@@ -1638,6 +1665,7 @@ export function useGamePageController(gameId: string) {
     remoteFallbackPlayers,
     matchingPlayers,
     hostAbortedLatch,
+    shownName,
   ]);
   // Treat null lifecycle as "waiting" only when access has resolved — during
   // initial resolution access is null and lifecycle is null, but we don't yet

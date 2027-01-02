@@ -59,6 +59,8 @@ export interface SettingsState {
    * `=== false`, never on `!hasChosenDisplayName`.
    */
   hasChosenDisplayName: boolean | undefined;
+  /** We replaced the name after a report: there is no other one to choose. */
+  isNameLocked: boolean;
   displayNameError: string | null; // Server errors or validation errors from handleChangeDisplayName
   displayNameValidationError: string | null; // Real-time validation errors (shown before clicking button)
   handleChangeDisplayName: () => void;
@@ -781,6 +783,7 @@ function useSettingsInternal(
     hasChosenDisplayName: isLoggedIn
       ? dbSettings?.hasChosenDisplayName
       : undefined,
+    isNameLocked: isLoggedIn && dbSettings?.nameLocked === true,
     displayNameError: isLoggedIn ? displayNameError : null,
     displayNameValidationError: isLoggedIn ? displayNameValidationError : null,
     handleChangeDisplayName: isLoggedIn

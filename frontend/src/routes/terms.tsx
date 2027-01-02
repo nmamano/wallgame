@@ -20,7 +20,7 @@ Wall Game is free. We give it to you as it is, with no guarantee. The site can h
 
 ## Your account
 
-- Choose a display name that is not offensive and does not pretend to be another person.
+- Do not use a display name that is sexual, hateful or threatening, that insults somebody, that gives another person's private data, or that pretends to be another person. Players can report a name. We can replace a name that breaks this rule, and then you cannot choose a new one yourself.
 - You are responsible for what happens with your account.
 
 ## Fair play and conduct

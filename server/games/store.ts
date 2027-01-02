@@ -1879,6 +1879,7 @@ const buildLiveGameSummary = (session: GameSession): LiveGameSummary => {
     players: players.map((p) => ({
       playerId: p.playerId,
       displayName: p.displayName,
+      isBot: resolveSeatConfigType(p) === "bot",
       elo: p.elo,
       role: p.role,
     })),

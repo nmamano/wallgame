@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 
 import { userQueryOptions } from "@/lib/api";
 import { useSettings } from "@/hooks/use-settings";
+import { siteOrigin } from "@/lib/site-origin";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,6 +47,10 @@ export function UsernamePickerGate() {
     return null;
   }
   if (wantsToLeave && pathname === "/profile") {
+    return null;
+  }
+  // The window links to the terms, and the terms to the privacy page.
+  if (pathname === "/terms" || pathname === "/privacy") {
     return null;
   }
 
@@ -145,6 +150,18 @@ function UsernamePicker({ onLeave }: { onLeave: () => void }) {
               "Continue"
             )}
           </Button>
+          <p className="text-center text-sm text-muted-foreground">
+            By continuing, you accept our{" "}
+            <a
+              href={`${siteOrigin()}/terms`}
+              target="_blank"
+              rel="noreferrer"
+              className="underline hover:text-foreground"
+            >
+              Terms
+            </a>
+            .
+          </p>
         </form>
         <Link
           to="/profile"
