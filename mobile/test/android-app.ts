@@ -128,8 +128,8 @@ const shownTexts = async () => {
   return String(await device.shell("cat /sdcard/shown.xml"));
 };
 
-/** Taps a text of any app that is in front. */
-export const tapText = async (text: string) => {
+/** Waits for a text of any app that is in front. Returns its middle. */
+export const findText = async (text: string) => {
   for (const end = Date.now() + 60_000; Date.now() < end; ) {
     const node = (await shownTexts())
       .split("<node ")
@@ -141,14 +141,19 @@ export const tapText = async (text: string) => {
     const bounds = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node ?? "");
     if (bounds) {
       const [left, top, right, bottom] = bounds.slice(1).map(Number);
-      await device.shell(
-        `input tap ${Math.round((left + right) / 2)} ${Math.round((top + bottom) / 2)}`,
-      );
-      return;
+      return {
+        x: Math.round((left + right) / 2),
+        y: Math.round((top + bottom) / 2),
+      };
     }
     await new Promise((done) => setTimeout(done, 1000));
   }
   throw new Error(`the phone does not show "${text}": ${await shownTexts()}`);
+};
+
+export const tapText = async (text: string) => {
+  const { x, y } = await findText(text);
+  await device.shell(`input tap ${x} ${y}`);
 };
 
 export const disconnect = () => device.close();

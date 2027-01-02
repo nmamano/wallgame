@@ -11,6 +11,7 @@ import {
   appPage,
   closeApp,
   disconnect,
+  findText,
   letGoOfPage,
   startApp,
   tapText,
@@ -52,6 +53,8 @@ const openWindow = async () => {
   await app.page.goto(`${PAGE}/profile`);
   await logIn().click();
   await until("the sign-in window", async () => !(await appIsInFront()));
+  // While its first page loads, Chrome does not answer "back" (Android 36.1).
+  await findText("I am Emmy");
 };
 const logOut = async () => {
   await app.page.goto(`${PAGE}/profile`);
@@ -83,7 +86,6 @@ try {
   app = await startApp(folder);
 
   await openWindow();
-  await sleep(3000);
   await app.screenshot("9-sign-in-window");
   await shell("input keyevent KEYCODE_BACK");
   await until("the app, after the window was closed", appIsInFront);
@@ -103,6 +105,8 @@ try {
   );
   await tapText("I am Emmy");
   await until("the app, after the sign-in", appIsInFront);
+  // The page under the window can show the player already, before the new page.
+  await sleep(3000);
   await player().waitFor();
   await app.screenshot("10-signed-in");
   must(
