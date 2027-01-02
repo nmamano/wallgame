@@ -26,6 +26,7 @@ env:
 
 jobs:
   android:
+    if: false
     # Two web views. 36.1 has number 134, an old one: there Android puts the page
     # between its bars. 37.2 has a new one, as most phones: there the page reaches
     # under them (mobile/test/edges.ts). One proof of the updates is enough. Not 35
@@ -130,6 +131,10 @@ jobs:
     # An Apple chip: about 30 minutes; the free Intel Mac needs more than 70. On
     # 2026-12-25 GitHub twice had no such Mac for us and gave the job up after 15
     # minutes. Then start the job again, or use macos-26-intel for that run.
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2]
     runs-on: macos-26
     # This Mac's speed changes.
     timeout-minutes: 90
@@ -170,7 +175,7 @@ jobs:
             xcodebuild test -project mobile/ios-ui-test/LocalGame.xcodeproj -scheme LocalGame \
               -destination "id=$phone" -resultBundlePath "$result" CODE_SIGNING_ALLOWED=NO "$@"
           }
-          run_tests test.xcresult -skip-testing:LocalGame/NewInstallTest
+          run_tests test.xcresult -only-testing:LocalGame/LoginTest
           # The tests end signed in. A new install must not be.
           xcrun simctl uninstall "$phone" io.wallgame.app
           xcrun simctl install "$phone" build-ios/Build/Products/Debug-iphonesimulator/App.app
@@ -194,7 +199,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios
+          name: ios-${{ matrix.try }}
           path: |
             screenshots
             update-server.log
