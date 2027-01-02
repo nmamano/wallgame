@@ -26,6 +26,7 @@ export interface FlaggedName extends NamedSeat {
 /** The small flag after another player's name: report the name, or block it. */
 export function NameFlag({ seat }: { seat: FlaggedName }) {
   const [isOpen, setIsOpen] = useState(false);
+  const shownName = useShownName();
   // Only reads what the page has loaded: a guest has no name to compare.
   const { data: settings } = useQuery({
     ...settingsQueryOptions,
@@ -39,9 +40,9 @@ export function NameFlag({ seat }: { seat: FlaggedName }) {
     <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
       <button
         type="button"
-        aria-label={`Report or block ${seat.displayName}`}
+        aria-label={`Report or block ${shownName(seat)}`}
         title="Report or block"
-        className="-my-1 rounded-sm p-1 text-muted-foreground/50 hover:text-foreground focus-visible:text-foreground"
+        className="-my-1.5 rounded-sm p-1.5 text-muted-foreground/50 hover:text-foreground focus-visible:text-foreground"
         onClick={() => setIsOpen(true)}
       >
         <Flag aria-hidden className="h-3 w-3" />
@@ -69,7 +70,9 @@ function NameDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="break-words">
-            Report or block {shownName(seat)}
+            {isBlocked
+              ? shownName(seat)
+              : `Report or block ${seat.displayName}`}
           </DialogTitle>
           <DialogDescription>
             For a name that is offensive or pretends to be another person.

@@ -112,16 +112,21 @@ a stop halfway, are in `server/account-deletion.ts`.
 **No chat in the app** in the first version: Apple calls "random or anonymous chat"
 unwelcome, and our guests chat with strangers.
 
-**Players' names still need four things**, because both stores ask for them for
+**Players' names have four things**, because both stores ask for them for
 everything that players write for others, with no exception for an app without chat
 (Apple 1.2, Google's user content policy, read again 2026-12-26):
 
 - a report. We save the name, how often it was reported and our decision, until 30
-  days after the decision, and never who reported it. Somebody must read them;
+  days after the decision, and never who reported it. Somebody must read them: the
+  bot monitor sends an alert, and `scripts/name-decision.ts` shows them and writes
+  the decision. `server/name-reports.ts` has the steps that replace a name;
 - a block, on the player's own device: it hides that name and its open games;
-- a filter for new names. No request for a game carries a name, so the settings
-  route is the only way in;
+- a filter for new names (`shared/domain/player-name.ts`, `server/name-words.ts`).
+  No request for a game carries a name, so the settings route is the only way in;
 - the terms, accepted before the first name.
+
+Names of other people's bots pass no filter, so the app shows "Custom bot" for them.
+A new official bot must be in the list of `frontend/src/lib/shown-name.ts`.
 
 ## 5. Links and privacy
 
