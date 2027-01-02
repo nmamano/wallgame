@@ -40,9 +40,12 @@ const WATCH_MS = 1500;
 
 class BadBuild extends Error {}
 
-/** The updater of the phone. It notes its calls and changes nothing. */
+/** As "App.minimizeApp": two plugins can have a method of the same name. */
+type PluginCall = `${string}.${string}`;
+
+/** The phone's plugins. They note each call and change nothing. */
 const phone = (running: { id: string }) => {
-  const calls: string[] = [];
+  const calls: PluginCall[] = [];
   const answers: Record<string, unknown> = {
     current: {
       bundle: { id: "running", version: running.id, status: "success" },
@@ -53,13 +56,13 @@ const phone = (running: { id: string }) => {
     download: { id: "loaded" },
   };
   Object.assign(window, {
-    updaterCalls: calls,
+    pluginCalls: calls,
     // The browser's own: Playwright's stand-in does not ask the page's policy.
     BrowserSocket: WebSocket,
     Capacitor: {
       getPlatform: () => "android",
       nativePromise: (plugin: string, method: string) => {
-        if (plugin === "CapacitorUpdater") calls.push(method);
+        calls.push(`${plugin}.${method}`);
         return Promise.resolve(answers[method]);
       },
       nativeCallback: (
@@ -161,14 +164,14 @@ const openApp = async (browser: Browser, server: Server) => {
 
   const calls = () =>
     page.evaluate(
-      () => (window as unknown as { updaterCalls: string[] }).updaterCalls,
+      () => (window as unknown as { pluginCalls: PluginCall[] }).pluginCalls,
     );
   return {
     page,
     songs,
     sockets,
     /** Waits for the call. A fault of the page in that time is a bad build. */
-    called: async (method: string) => {
+    called: async (method: PluginCall) => {
       const end = Date.now() + STEP_MS;
       while (!(await calls()).includes(method)) {
         if (faults.length > 0) throw new BadBuild(faults.join("; "));
@@ -176,7 +179,7 @@ const openApp = async (browser: Browser, server: Server) => {
         await page.waitForTimeout(100);
       }
     },
-    mustNotCall: async (method: string) => {
+    mustNotCall: async (method: PluginCall) => {
       await page.waitForTimeout(WATCH_MS);
       if ((await calls()).includes(method))
         throw new BadBuild(`${method} was called`);
@@ -255,13 +258,13 @@ const holds = (open: (page: Page) => Promise<unknown>, hasPuzzles = false) => {
       server.isNew = true;
       answers.resolve();
       await app.refuse();
-      await app.called("download");
-      await app.mustNotCall("set");
+      await app.called("CapacitorUpdater.download");
+      await app.mustNotCall("CapacitorUpdater.set");
       if (await waiting(app.page).isVisible())
         throw new BadBuild("the bar covers a board in use");
       // The router listens to this: the player goes to another page of the app.
       await app.page.evaluate(() => history.pushState({}, "", "/about"));
-      await app.called("set");
+      await app.called("CapacitorUpdater.set");
     },
   };
 };
@@ -274,7 +277,7 @@ const isRefused = (path: string, socket?: string) => ({
   server: { isNew: true, hasPuzzles: false, answers: Promise.resolve() },
   run: async (app: App) => {
     await app.page.goto(APP + path);
-    await app.called("set");
+    await app.called("CapacitorUpdater.set");
     // Such a page would wait for its restart for ever, without the bar.
     await mustShowBar(app.page);
     await app.page.waitForTimeout(RECONNECT_MS);
@@ -361,8 +364,8 @@ const CASES: Record<
     server: { isNew: false, hasPuzzles: false, answers: Promise.resolve() },
     run: async (app) => {
       await app.page.goto(`${APP}/`);
-      await app.called("notifyAppReady");
-      await app.mustNotCall("download");
+      await app.called("CapacitorUpdater.notifyAppReady");
+      await app.mustNotCall("CapacitorUpdater.download");
     },
   },
   "a local game": holds(startLocalGame),
@@ -382,19 +385,22 @@ const CASES: Record<
       await menu.waitFor();
       await app.pressBack();
       await menu.waitFor({ state: "detached" });
-      must(!(await app.calls()).includes("minimizeApp"), "back left the menu");
+      must(
+        !(await app.calls()).includes("App.minimizeApp"),
+        "back left the menu",
+      );
       await app.pressBack();
-      await app.called("minimizeApp");
+      await app.called("App.minimizeApp");
 
       await startLocalGame(page);
-      await app.called("keepAwake");
+      await app.called("KeepAwake.keepAwake");
       await app.pressBack();
       await page.getByText("Press back again to leave").first().waitFor();
       await app.picture("press back again");
       must((await used()) === "board", "one press left the game");
       await app.pressBack();
       await page.getByText("Play vs AI").first().waitFor();
-      await app.called("allowSleep");
+      await app.called("KeepAwake.allowSleep");
 
       await startLocalGame(page);
       await page.getByRole("button", { name: "Resign" }).click();
@@ -409,7 +415,7 @@ const CASES: Record<
         .getByRole("button", { name: /^Share 1/ })
         .first()
         .click();
-      await app.called("share");
+      await app.called("Share.share");
     },
   },
   "the campaign, when the network goes away": inPlane(true, async (app) => {
@@ -428,7 +434,7 @@ const CASES: Record<
     server: { isNew: false, hasPuzzles: false, answers: Promise.resolve() },
     run: async (app) => {
       await app.page.goto(`${APP}/`);
-      await app.called("notifyAppReady");
+      await app.called("CapacitorUpdater.notifyAppReady");
       const refused = await app.page.evaluate(
         (socket) =>
           new Promise<string>((done) => {
@@ -503,7 +509,7 @@ const CASES: Record<
       server.isNew = true;
       await play.click();
       await mustShowBar(app.page);
-      await app.called("set");
+      await app.called("CapacitorUpdater.set");
     },
   },
 };
