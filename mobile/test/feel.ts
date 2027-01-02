@@ -53,7 +53,12 @@ const keepsScreenOn = async () => {
   const windows = await app.ourWindows();
   must(windows.length > 0, "the phone shows no window of ours");
   app = { ...app, page: await appPage() };
-  return windows.some((window) => window.includes("KEEP_SCREEN_ON"));
+  const keeping = windows.filter((one) => one.includes("KEEP_SCREEN_ON"));
+  // One time the home page had one, and the page had not asked for it (Android 37.2,
+  // 2027-01-02). Perhaps the window of the app that was closed before.
+  for (const one of keeping)
+    console.log(`keeps the screen on: ${one.split("\n")[0]}`);
+  return keeping.length > 0;
 };
 
 /** The phone's own list of our vibrations that it did not leave out. */

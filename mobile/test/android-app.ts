@@ -69,16 +69,18 @@ export const startApp = async (folder: string) => {
   await closeApp();
   await showApp();
   const page = await appPage();
-  const scale = await page.evaluate(() => window.devicePixelRatio);
   const { left, top } = webViewCorner(
     String(await device.shell(`dumpsys activity ${APP_ID}`)),
   );
   return {
     page,
-    touch: (at: PagePoint) =>
-      device.shell(
+    touch: async (at: PagePoint) => {
+      // Not at the start: there the app can load its page again, for an update.
+      const scale = await page.evaluate(() => window.devicePixelRatio);
+      return device.shell(
         `input tap ${Math.round(left + at.x * scale)} ${Math.round(top + at.y * scale)}`,
-      ),
+      );
+    },
     screenshot: (name: string) =>
       device.screenshot({ path: join(folder, `android-${name}.png`) }),
     shell: async (command: string) => String(await device.shell(command)),
