@@ -37,6 +37,8 @@ const STEP_MS = 30_000;
 const EDGES = { top: 59, bottom: 34 };
 /** How long a wrong restart gets to show itself. */
 const WATCH_MS = 1500;
+/** The server's answer to the end of an invite, on a phone's network. */
+const ABORT_MS = 500;
 
 class BadBuild extends Error {}
 
@@ -146,6 +148,8 @@ const openApp = async (browser: Browser, server: Server) => {
     }
     if (route.request().method() === "OPTIONS") return json(204, "");
     asked.push(`/${name}`);
+    if (name.endsWith("/abort"))
+      await new Promise((done) => setTimeout(done, ABORT_MS));
     if (name === "api/me") return json(200, madeUpAnswer("/api/me"));
     if (route.request().headers()["x-app-build"] !== own.id)
       faults.push(`/${name} was asked without the build's id`);

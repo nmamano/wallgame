@@ -50,7 +50,8 @@ const isMessageShown = () =>
 /**
  * Each of our windows closes by this key, but only the topmost layer gets it, and a
  * message is a layer too: then the window gets the next one. A window that must not
- * be closed stays ("Choose your name"); then the app goes away.
+ * be closed stays ("Choose your name"); then the app goes away. But a window that
+ * asks first does close: an invite waits for the server's answer before that.
  */
 const closeWindow = async (window: HTMLElement) => {
   const isOpen = () => window.isConnected && window.dataset.state === "open";
@@ -62,7 +63,7 @@ const closeWindow = async (window: HTMLElement) => {
     await new Promise((done) => setTimeout(done, isCovered ? 50 : 200));
     if (!isCovered) break;
   }
-  if (isOpen()) call("App", "minimizeApp");
+  if (isOpen() && !("backAsks" in window.dataset)) call("App", "minimizeApp");
 };
 
 /**
