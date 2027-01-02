@@ -8,7 +8,7 @@ targets:
   LocalGame:
     type: bundle.ui-testing
     platform: iOS
-    sources: [LocalGameTest.swift, UpdatesTest.swift]
+    sources: [LocalGameTest.swift, LoginTest.swift, UpdatesTest.swift]
     info:
       path: Info.plist
       properties:

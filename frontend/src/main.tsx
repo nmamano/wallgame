@@ -14,7 +14,7 @@ import { rememberVideoItem } from "./lib/puzzle-events";
 import { resetStalePreferences } from "./lib/preference-reset";
 import { RESETTABLE_GAME_SETUP_KEYS } from "./hooks/use-settings";
 import { QUERY_RULES, readNetworkAtStart } from "./lib/query-rules";
-import { onPhone } from "./lib/on-phone";
+import { isPhoneApp, onPhone } from "./lib/on-phone";
 import { reloadIfPlayerChanged } from "./lib/kept-page";
 import { isEmbedded, markEmbeddedDocument } from "./lib/embedded-mode";
 
@@ -149,6 +149,8 @@ const stopGamePreloadWatch = router.subscribe("onResolved", () => {
 void onPhone((phone) =>
   phone.startPhone(() => void router.navigate({ to: "/" })),
 );
+if (isPhoneApp())
+  void import("./lib/phone-login").then((login) => login.startPhoneLogin());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

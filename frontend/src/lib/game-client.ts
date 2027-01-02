@@ -20,6 +20,7 @@ import type {
 } from "../../../shared/contracts/controller-actions";
 import { UPDATE_NEEDED_CLOSE_CODE } from "../../../shared/contracts/app-build";
 import { fateOf, keepMove, type KeptMove } from "@/lib/kept-move";
+import { isPhoneApp } from "@/lib/on-phone";
 import { openSiteSocket } from "@/lib/site-socket";
 
 /**
@@ -202,11 +203,39 @@ export class GameClient {
     this.sentHere = false;
     this.pings = 0;
     this.pongs = 0;
-    this.socket = openSiteSocket(`/ws/games/${this.params.gameId}`, {
-      token: this.params.socketToken,
-    });
+    this.socket = null;
     this.watchForAnswer();
-    this.socket.addEventListener("open", () => {
+    if (!isPhoneApp()) {
+      this.listenTo(this.siteSocket({}), generation);
+      return;
+    }
+    // The app's login is no cookie, so a socket needs a ticket, a new one each time.
+    import("@/lib/phone-login")
+      .then(({ socketTicket }) => socketTicket())
+      .then(
+        (ticket) => {
+          if (generation !== this.generation || this.closedByClient) return;
+          this.listenTo(this.siteSocket(ticket ? { ticket } : {}), generation);
+        },
+        (error: unknown) => {
+          if (generation !== this.generation || this.closedByClient) return;
+          console.warn("[game-client] no ticket", error);
+          this.connectionLost();
+          this.scheduleReconnect();
+        },
+      );
+  }
+
+  private siteSocket(login: { ticket?: string }): WebSocket {
+    return openSiteSocket(`/ws/games/${this.params.gameId}`, {
+      token: this.params.socketToken,
+      ...login,
+    });
+  }
+
+  private listenTo(socket: WebSocket, generation: number): void {
+    this.socket = socket;
+    socket.addEventListener("open", () => {
       if (generation !== this.generation) return;
       console.debug("[game-client] websocket open", {
         gameId: this.params.gameId,
@@ -221,7 +250,7 @@ export class GameClient {
         if (this.socket?.readyState === WebSocket.OPEN) this.ping();
       }, 30000);
     });
-    this.socket.addEventListener("message", (event) => {
+    socket.addEventListener("message", (event) => {
       if (generation !== this.generation) return;
       const raw = typeof event.data === "string" ? event.data : null;
       if (!raw) return;
@@ -296,7 +325,7 @@ export class GameClient {
         console.error("Failed to parse websocket message", error);
       }
     });
-    this.socket.addEventListener("close", (event) => {
+    socket.addEventListener("close", (event) => {
       if (generation !== this.generation) return;
       console.debug("[game-client] websocket closed", {
         gameId: this.params.gameId,
@@ -328,7 +357,7 @@ export class GameClient {
       }
       this.scheduleReconnect();
     });
-    this.socket.addEventListener("error", (event) => {
+    socket.addEventListener("error", (event) => {
       if (generation !== this.generation) return;
       console.error("[game-client] websocket error", {
         gameId: this.params.gameId,

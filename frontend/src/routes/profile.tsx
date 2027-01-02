@@ -9,8 +9,11 @@ import {
   DeleteAccount,
   type DeletedNote,
 } from "@/components/delete-account";
-import { authHref, countAuthLinkClick } from "@/lib/auth-links";
-import { siteOrigin } from "@/lib/site-origin";
+import { AuthLink } from "@/components/auth-link";
+import { LogOutButton } from "@/components/log-out-button";
+import { TermsLine } from "@/components/terms-line";
+import { countAuthLinkClick } from "@/lib/auth-links";
+import { isPhoneApp } from "@/lib/on-phone";
 
 export const Route = createFileRoute("/profile")({
   component: Profile,
@@ -39,12 +42,12 @@ const LoginLayout = () => {
           <Card className="p-6 border-border/50 bg-card/50 backdrop-blur">
             <div className="flex flex-col gap-3 sm:flex-row">
               <Button asChild size="lg" className="w-full sm:w-auto">
-                <a
-                  href={authHref("login")}
+                <AuthLink
+                  action="login"
                   onClick={() => countAuthLinkClick("profile-login")}
                 >
                   Log in
-                </a>
+                </AuthLink>
               </Button>
               <Button
                 asChild
@@ -52,14 +55,15 @@ const LoginLayout = () => {
                 variant="outline"
                 className="w-full sm:w-auto"
               >
-                <a
-                  href={authHref("register")}
+                <AuthLink
+                  action="register"
                   onClick={() => countAuthLinkClick("profile-signup")}
                 >
                   Sign up
-                </a>
+                </AuthLink>
               </Button>
             </div>
+            {isPhoneApp() && <TermsLine />}
           </Card>
         </div>
       </main>
@@ -206,17 +210,7 @@ function Profile() {
               <CardTitle className="text-2xl font-serif">Account</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-4">
-              {/* A form, not fetch: the server answers with a redirect to
-                  Kinde, and only a navigation can follow it off-site. */}
-              <form method="post" action={`${siteOrigin()}/api/logout`}>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  className="cursor-pointer w-40"
-                >
-                  Log out
-                </Button>
-              </form>
+              <LogOutButton />
               <DeleteAccount />
             </CardContent>
           </Card>

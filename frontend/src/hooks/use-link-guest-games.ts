@@ -5,16 +5,10 @@ import { api, userQueryOptions } from "@/lib/api";
 import { browserSendEvent } from "@/lib/analytics";
 import { getAnonymousId } from "@/lib/anonymous-id";
 import { SIGN_UP_EVENT } from "@/lib/auth-links";
-import { LINK_GUEST_GAMES_COOKIE } from "../../../shared/contracts/user";
+import { endGuestGamesMark, hasGuestGamesMark } from "@/lib/guest-games-mark";
 
-/** One request per page load is enough; the server clears the mark. */
+/** One request per page load is enough; the answer ends the mark. */
 let linkRequested = false;
-
-const hasLinkMark = (): boolean =>
-  typeof document !== "undefined" &&
-  document.cookie
-    .split(";")
-    .some((part) => part.trim() === `${LINK_GUEST_GAMES_COOKIE}=1`);
 
 /**
  * After a sign-in, sends this browser's anonymous id once, so a NEW account
@@ -30,7 +24,7 @@ export function useLinkGuestGamesAfterSignup(): void {
   const signedIn = Boolean(data?.user);
 
   useEffect(() => {
-    if (!signedIn || linkRequested || !hasLinkMark()) return;
+    if (!signedIn || linkRequested || !hasGuestGamesMark()) return;
     const anonymousId = getAnonymousId();
     if (!anonymousId) return;
     linkRequested = true;
@@ -39,6 +33,7 @@ export function useLinkGuestGamesAfterSignup(): void {
     void api.me["guest-games"]
       .$post({ json: { anonymousId } })
       .then(async (response) => {
+        if (response.status < 500) endGuestGamesMark();
         if (!response.ok) return;
         // The puzzle list can have asked for the account's wins before this.
         const { linked, newAccount } = await response.json();

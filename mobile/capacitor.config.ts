@@ -14,6 +14,10 @@ const config: CapacitorConfig = {
       // there, or the page jumps at the start.
       initialViewportFitValueHint: "cover",
     },
+    // The iPhone test's own way back from the sign-in window (PhoneLogin.swift).
+    Login: process.env.APP_TEST_SERVER
+      ? { testScheme: "io.wallgame.app.test" }
+      : {},
     CapacitorUpdater: {
       // web/app-start.ts checks, loads and changes builds, not the plugin.
       autoUpdate: "off",

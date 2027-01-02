@@ -20,6 +20,7 @@ frontend/src/lib/api.ts
 frontend/src/lib/app-update.ts
 frontend/src/lib/on-phone.ts
 frontend/src/lib/phone.ts
+frontend/src/lib/phone-login.ts
 frontend/src/lib/query-rules.ts
 frontend/src/lib/site-origin.ts
 frontend/src/lib/site-socket.ts

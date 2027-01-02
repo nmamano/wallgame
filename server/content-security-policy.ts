@@ -16,8 +16,9 @@
  * - Fonts, sounds, music, images and the manifest are self-hosted. The build
  *   inlines the smallest font files as data: URLs.
  * - No eval: the app turns off Zod's eval probe (frontend/src/main.tsx).
- * - Forms: the profile page posts to /api/logout, which redirects to Kinde,
- *   and Chrome checks form-action on that redirect too.
+ * - Forms: the site's profile page posts to /api/logout, which redirects to
+ *   Kinde, and Chrome checks form-action on that redirect too. The phone apps
+ *   have no form that leaves the page.
  * - Frames: a game portal frames https://wallgame.io/?embedded=1 (CrazyGames,
  *   task 8fe7c08e). A new portal needs its host here before it can frame the
  *   site.
@@ -65,7 +66,7 @@ const policy = (from: Sources): string[] => [
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",
-  ["form-action 'self'", ...from.forms, KINDE_ORIGIN].join(" "),
+  ["form-action 'self'", ...from.forms].join(" "),
 ];
 
 /**
@@ -86,7 +87,7 @@ export const contentSecurityPolicy = (inlineScriptHashes: string[]): string =>
         "https://*.google-analytics.com",
         "https://*.googletagmanager.com",
       ],
-      forms: [],
+      forms: [KINDE_ORIGIN],
     }),
     `frame-ancestors 'self' ${FRAME_ANCESTORS.join(" ")}`,
   ].join("; ");
@@ -109,5 +110,5 @@ export const appContentSecurityPolicy = (
     scripts: inlineScriptHashes,
     connections: [server, server.replace(/^http/, "ws")],
     images: [],
-    forms: [server],
+    forms: [],
   }).join("; ");

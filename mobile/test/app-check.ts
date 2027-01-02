@@ -23,6 +23,7 @@ import {
 } from "../../shared/contracts/app-build.ts";
 import { coveredAt } from "./covered.ts";
 import { madeUpAnswer, STRANGERS_BOT } from "./made-up-api.ts";
+import { makeLoginServer } from "./made-up-login.ts";
 
 const DIST = join(import.meta.dirname, "../dist");
 const pictures = process.argv[2];
@@ -45,9 +46,27 @@ class BadBuild extends Error {}
 /** As "App.minimizeApp": two plugins can have a method of the same name. */
 type PluginCall = `${string}.${string}`;
 
-/** The phone's plugins. They note each call and change nothing. */
+/**
+ * The phone's plugins. They note each call and change nothing, but for "Login": that
+ * one keeps a token, as the phone does.
+ */
 const phone = (running: { id: string }) => {
   const calls: PluginCall[] = [];
+  const TOKEN = "the phone's own token";
+  const login: Record<string, (options: Record<string, string>) => unknown> = {
+    open: ({ url }) => Object.assign(window, { signInWindow: url }),
+    readToken: () => {
+      // A phone that was started and not unlocked yet.
+      const fails = Number(sessionStorage.getItem("failing reads"));
+      if (fails > 0) {
+        sessionStorage.setItem("failing reads", String(fails - 1));
+        throw new Error("the phone is locked");
+      }
+      return { token: localStorage.getItem(TOKEN) ?? undefined };
+    },
+    storeToken: ({ token }) => localStorage.setItem(TOKEN, token),
+    deleteToken: () => localStorage.removeItem(TOKEN),
+  };
   const answers: Record<string, unknown> = {
     current: {
       bundle: { id: "running", version: running.id, status: "success" },
@@ -63,16 +82,25 @@ const phone = (running: { id: string }) => {
     BrowserSocket: WebSocket,
     Capacitor: {
       getPlatform: () => "android",
-      nativePromise: (plugin: string, method: string) => {
+      nativePromise: async (
+        plugin: string,
+        method: string,
+        options: Record<string, string>,
+      ) => {
         calls.push(`${plugin}.${method}`);
+        if (plugin === "Login") return login[method](options);
         return Promise.resolve(answers[method]);
       },
       nativeCallback: (
         plugin: string,
         _: string,
         { eventName }: { eventName: string },
-        listener: (event: { canGoBack: boolean }) => void,
+        listener: (event: { canGoBack?: boolean; url?: string }) => void,
       ) => {
+        if (plugin === "Login" && eventName === "returned")
+          Object.assign(window, {
+            returnFromSignIn: (url: string) => listener({ url }),
+          });
         if (plugin === "App" && eventName === "backButton")
           Object.assign(window, {
             pressBack: () => listener({ canGoBack: true }),
@@ -104,7 +132,9 @@ const openApp = async (browser: Browser, server: Server) => {
   const faults: string[] = [];
   const songs = { count: 0 };
   const sockets: string[] = [];
+  const tickets: (string | null)[] = [];
   const asked: string[] = [];
+  const logins = makeLoginServer();
   page.on("pageerror", (error) => faults.push(String(error)));
   page.on("console", (message) => {
     if (message.text().includes("Content Security Policy"))
@@ -137,10 +167,12 @@ const openApp = async (browser: Browser, server: Server) => {
         status,
         headers: {
           "access-control-allow-origin": APP,
-          "access-control-allow-headers": "*",
+          // "*" would not cover the first one.
+          "access-control-allow-headers":
+            "Authorization, Content-Type, X-App-Build",
         },
         contentType: "application/json",
-        body: JSON.stringify(body),
+        body: status === 204 ? "" : JSON.stringify(body),
       });
     if (name === "app/build.json") {
       await server.answers;
@@ -150,24 +182,49 @@ const openApp = async (browser: Browser, server: Server) => {
     asked.push(`/${name}`);
     if (name.endsWith("/abort"))
       await new Promise((done) => setTimeout(done, ABORT_MS));
-    if (name === "api/me") return json(200, madeUpAnswer("/api/me"));
-    if (route.request().headers()["x-app-build"] !== own.id)
+    const headers = await route.request().allHeaders();
+    const answerOfLogin = () =>
+      logins.answer(
+        `/${name}`,
+        headers.authorization,
+        route.request().postData(),
+      );
+    // Open to an app with any build (server/app-build.ts).
+    if (name === "api/me" || name.startsWith("api/app/")) {
+      const { status, body } = answerOfLogin()!;
+      return json(status, body);
+    }
+    if (headers["x-app-build"] !== own.id)
       faults.push(`/${name} was asked without the build's id`);
     if (server.isNew)
       return json(409, {
         code: UPDATE_NEEDED,
         error: "This needs the new version of the app.",
       });
+    const mine = answerOfLogin();
+    if (mine) return json(mine.status, mine.body);
     const answer = server.hasPuzzles && madeUpAnswer(`/${name}`);
     return answer ? json(200, answer) : json(503, {});
   });
   await page.routeWebSocket(/.*/, async (socket) => {
     if (!socket.url().includes(`build=${own.id}`))
       faults.push(`${socket.url()} does not name the build`);
-    sockets.push(new URL(socket.url()).pathname);
+    const url = new URL(socket.url());
+    sockets.push(url.pathname);
+    tickets.push(url.searchParams.get("ticket"));
     if (server.isNew) await socket.close({ code: UPDATE_NEEDED_CLOSE_CODE });
   });
 
+  const returnFromSignIn = async (answer: string) => {
+    await page.waitForFunction(() => "returnFromSignIn" in window);
+    await page.evaluate(
+      (url) =>
+        (
+          window as unknown as { returnFromSignIn: (url: string) => void }
+        ).returnFromSignIn(url),
+      `${SERVER}/app/auth?${answer}`,
+    );
+  };
   const calls = () =>
     page.evaluate(
       () => (window as unknown as { pluginCalls: PluginCall[] }).pluginCalls,
@@ -176,7 +233,27 @@ const openApp = async (browser: Browser, server: Server) => {
     page,
     songs,
     sockets,
+    tickets,
     asked,
+    logins,
+    /**
+     * The person taps `button` and does all in the phone's sign-in window. Returns
+     * the address that the window opened.
+     */
+    signIn: async (button: string, answer?: string) => {
+      const began = async () =>
+        page.evaluate(
+          () => (window as unknown as { signInWindow?: string }).signInWindow,
+        );
+      await page.getByRole("link", { name: button, exact: true }).click();
+      await page.waitForFunction(() => "signInWindow" in window);
+      const opened = new URL((await began())!);
+      const challenge = opened.searchParams.get("challenge") ?? "";
+      const code = logins.codeFor(challenge);
+      await returnFromSignIn(answer ?? `code=${code}`);
+      return opened;
+    },
+    returnFromSignIn: (answer: string) => returnFromSignIn(answer),
     /** Waits for the call. A fault of the page in that time is a bad build. */
     called: async (method: PluginCall) => {
       const end = Date.now() + STEP_MS;
@@ -253,6 +330,15 @@ const mustShowBar = (page: Page) =>
     .waitFor()
     .catch(() => {
       throw new BadBuild("the player does not see that an update comes");
+    });
+
+/** The made-up server answers at once, so a guest's page is the build's fault. */
+const mustBeLoggedIn = (page: Page) =>
+  page
+    .getByRole("heading", { name: "Profile — Emmy" })
+    .waitFor()
+    .catch(() => {
+      throw new BadBuild("the player is not logged in");
     });
 
 /** Opens a page with a board in use; the server's new build is not known yet. */
@@ -527,6 +613,150 @@ const CASES: Record<
       await page.getByRole("dialog").waitFor({ state: "detached" });
       await page.getByRole("button", { name: /help/i }).click();
       await mustStayClear(app, "game help");
+    },
+  },
+  "a player logs in, plays and logs out": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      const must = (isTrue: boolean, what: string) => {
+        if (!isTrue) throw new BadBuild(what);
+      };
+      const playerIsIn = () => mustBeLoggedIn(page);
+      const count = (path: string) =>
+        app.asked.filter((one) => one === path).length;
+
+      await page.goto(`${APP}/profile`);
+      await page.getByText("By continuing, you accept our").waitFor();
+      await app.picture("log in");
+      const opened = await app.signIn("Sign up");
+      must(
+        opened.origin + opened.pathname === `${SERVER}/api/app/login` &&
+          opened.searchParams.get("action") === "register" &&
+          /^[\w-]{43}$/.test(opened.searchParams.get("challenge") ?? ""),
+        `the sign-in window opened ${opened}`,
+      );
+      await playerIsIn();
+      await app.picture("logged in");
+      must(new URL(page.url()).pathname === "/profile", "it came back wrong");
+      await page.reload();
+      await playerIsIn();
+      await page.waitForTimeout(WATCH_MS);
+      must(
+        count("/api/me/guest-games") === 1,
+        `guest games were sent ${count("/api/me/guest-games")} times`,
+      );
+
+      await page.goto(`${APP}/game/invite`);
+      const socketAt = () => app.sockets.indexOf("/ws/games/invite");
+      for (const end = Date.now() + STEP_MS; socketAt() < 0; ) {
+        if (Date.now() > end) throw new Error("the game opened no socket");
+        await page.waitForTimeout(100);
+      }
+      const place = socketAt();
+      must(
+        app.logins.takeTicket(app.tickets[place]),
+        "the game's socket had no good ticket",
+      );
+
+      await page.goto(`${APP}/profile`);
+      await page.getByRole("button", { name: "Log out" }).click();
+      await page.waitForURL(`${APP}/`);
+      must(app.logins.openLogins() === 0, "the server keeps the login");
+      await page.goto(`${APP}/profile`);
+      await page.getByRole("link", { name: "Log in", exact: true }).waitFor();
+      await app.mustNotCall("App.minimizeApp");
+    },
+  },
+  "a login that does not finish, or is not ours": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      const sorry = page
+        .getByText("Login did not finish. Please try again.")
+        .first();
+      await page.goto(`${APP}/profile`);
+      // Somebody's link, while this app has begun nothing.
+      await app.returnFromSignIn(`code=${app.logins.codeFor("x")}`);
+      await page.waitForTimeout(WATCH_MS);
+      if (app.asked.includes("/api/app/session"))
+        throw new BadBuild("the app took a code that it did not ask for");
+      if (await sorry.isVisible())
+        throw new BadBuild("a foreign link shows a message");
+      await app.signIn("Log in", "error=failed");
+      await sorry.waitFor();
+      await app.picture("login did not finish");
+      await page.reload();
+      await app.signIn("Log in", `code=${app.logins.codeFor("x")}`);
+      await sorry.waitFor();
+      await page.reload();
+      await app.signIn("Log in", "error=deleted");
+      await page.waitForURL(`${APP}/profile?deleted=wait`);
+      await page.getByText("Your account is deleted").first().waitFor();
+    },
+  },
+  "a phone that is locked, and a login that has ended": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      const playerIsIn = () => mustBeLoggedIn(page);
+      await page.goto(`${APP}/profile`);
+      await app.signIn("Log in");
+      await playerIsIn();
+      await page.evaluate(() => sessionStorage.setItem("failing reads", "2"));
+      await page.reload();
+      // Never as a guest in between: that page would have a "Log in".
+      await playerIsIn();
+      if (
+        (await page.evaluate(() => sessionStorage.getItem("failing reads"))) !==
+        "0"
+      )
+        throw new Error("the phone was not asked again");
+
+      app.logins.endEachLogin();
+      await page.reload();
+      await page
+        .getByText("You are logged out. Please log in again.")
+        .first()
+        .waitFor();
+      await app.picture("logged out by the server");
+      await page.getByRole("link", { name: "Log in", exact: true }).waitFor();
+      await app.signIn("Log in");
+      await playerIsIn();
+
+      const press = (name: string) =>
+        page.getByRole("button", { name, exact: true }).last().click();
+      await press("Delete account");
+      await page.getByText("Delete your account?").waitFor();
+      await press("Delete account");
+      await page.waitForURL(`${APP}/profile?deleted=done`);
+      await page.getByText("Your account is deleted").waitFor();
+      await page.waitForTimeout(WATCH_MS);
+      if (await page.getByText("You are logged out").count())
+        throw new BadBuild(
+          "a deleted account gets the message of a lost login",
+        );
+    },
+  },
+  "a report of a name without a network says so": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      await page.goto(`${APP}/ranking`);
+      await page
+        .getByRole("button", { name: "Report or block Ada" })
+        .first()
+        .click();
+      await app.setOffline(true);
+      await page.getByRole("button", { name: "Report this name" }).click();
+      await page
+        .getByText("Your report was not sent. Please try again.")
+        .waitFor({ timeout: 5000 });
+      await app.picture("a report without a network");
+      await app.setOffline(false);
+      await page.waitForTimeout(WATCH_MS);
+      if (app.asked.includes("/api/names/report"))
+        throw new BadBuild("the report went out by itself later");
     },
   },
   "the authored line of a puzzle": holds(

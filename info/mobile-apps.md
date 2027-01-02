@@ -24,8 +24,23 @@ app's pages come from `capacitor://localhost` or `https://localhost`, so our
    any app can claim one. In a browser, that address is a bare page with an "Open
    Wall Game" button: no analytics, no referrer, no cache.
 4. The app takes a code only for a login it started, and swaps code and verifier
-   for a session token in Keychain or Keystore. The server keeps the token's hash
-   in `app_sessions` (90 days, renewed by use, ended by log-out or deletion).
+   for a session token. The server keeps the token's hash in `app_sessions` (90
+   days, renewed by use, ended by log-out or deletion).
+
+The page's side is `frontend/src/lib/phone-login.ts`, the phone's side is the plugin
+"Login" (`PhoneLogin.java`, `PhoneLogin.swift`).
+
+- **Where the token is.** iPhone: the Keychain, for this phone only. It survives the
+  deletion of the app, so a new install deletes it first. Android: a private file that
+  no backup takes, and not Keystore, which loses its keys on some phones. Android's
+  backup is off for the whole app: the updater's builds would be wrong on a new phone.
+- **"Cannot read now" is not "a guest".** An iPhone before its first unlock cannot read
+  the token. Then requests fail as without a network.
+- **Only `/api/me` can end a login in the app.** Any other 401 makes the app ask there.
+- **The sign-in window stays open while the player looks up the code in the mail app.**
+  So `MainActivity` must not be `singleTask`, and `LoginReturn` takes the address.
+- After a log-out in the app, the phone's browser still knows the person at Kinde. The
+  app asks again each time, but "Log in" on the site in that browser does not.
 
 | What changes | How |
 | --- | --- |

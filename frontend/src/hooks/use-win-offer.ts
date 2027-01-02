@@ -7,9 +7,10 @@ import {
   type WinOfferTrigger,
 } from "@/lib/account-nudge";
 import { browserSendEvent } from "@/lib/analytics";
-import { authHref, whenStillHere } from "@/lib/auth-links";
+import { startAuth, whenStillHere } from "@/lib/auth-links";
 import { browserStorage } from "@/lib/browser-storage";
 import { isEmbedded } from "@/lib/embedded-mode";
+import { isPhoneApp } from "@/lib/on-phone";
 
 /** The offer the end panel shows, and what its button does. */
 export interface WinOffer {
@@ -67,15 +68,18 @@ export function useWinOffer({
     trigger: offerTrigger,
     isLeaving,
     handleSignUp: () => {
-      setIsLeaving(true);
-      whenStillHere(() => setIsLeaving(false));
+      // The phone app's page stays, under the sign-in window.
+      if (!isPhoneApp()) {
+        setIsLeaving(true);
+        whenStillHere(() => setIsLeaving(false));
+      }
       rememberWinOfferTap(gameId, browserStorage("session"));
       // Before the navigation: the assignment below can tear the page
       // down before a queued request leaves.
       browserSendEvent(NUDGE_SIGNUP_CLICK_EVENT, { trigger: offerTrigger });
       // Back to this game after the sign-up, where its guest games are
       // linked to the new account (B1).
-      window.location.href = authHref("register");
+      startAuth("register");
     },
   };
 }

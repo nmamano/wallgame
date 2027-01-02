@@ -13,6 +13,7 @@ import type {
   ReadyGameResponse,
   ResolveGameAccessResponse,
 } from "../../shared/contracts/games.ts";
+import type { RankingResponse } from "../../shared/contracts/ranking.ts";
 import type { SavedPuzzlesResponse } from "../../shared/contracts/puzzles.ts";
 import { buildOrdinaryInitialState } from "../../shared/domain/game-configuration.ts";
 import { GameState } from "../../shared/domain/game-state.ts";
@@ -72,6 +73,26 @@ const BOTS: ListBotsResponse = {
     },
     strangersBot,
   ],
+};
+
+const RANKING: RankingResponse = {
+  rows: [
+    {
+      rank: 1,
+      displayName: "ada",
+      displayLabel: "Ada",
+      rating: 1500,
+      peakRating: 1500,
+      recordWins: 1,
+      recordLosses: 0,
+      createdAt: 0,
+      lastGameAt: 0,
+      provisional: false,
+    },
+  ],
+  page: 1,
+  pageSize: 100,
+  hasMore: false,
 };
 
 const INVITE = "invite";
@@ -146,6 +167,7 @@ export const madeUpAnswer = (path: string): unknown =>
     "/api/me": { user: null },
     "/api/puzzles": PUZZLES,
     "/api/bots": BOTS,
+    "/api/ranking": RANKING,
     "/api/games": CREATED,
     [`/api/games/${INVITE}`]: HOST,
     [`/api/games/${INVITE}/abort`]: ABORTED,

@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { reportName, settingsQueryOptions } from "@/lib/api";
+import { ApiError } from "@/lib/api-error";
 import { CONTACT_EMAIL } from "@/lib/external-links";
 import {
   isPlayersName,
@@ -61,7 +62,11 @@ function NameDialog({
 }) {
   const shownName = useShownName();
   const [blocked, setBlocked] = useBlockedNames();
-  const report = useMutation({ mutationFn: () => reportName(seat.where) });
+  const report = useMutation({
+    mutationFn: () => reportName(seat.where),
+    // Offline, it fails at once and says so. By default it would wait silently.
+    networkMode: "always",
+  });
   const name = seat.displayName.toLowerCase();
   const isBlocked = blocked.includes(name);
 
@@ -94,7 +99,9 @@ function NameDialog({
             {report.isSuccess
               ? "Thank you. We will look at this name."
               : report.isError
-                ? report.error.message
+                ? report.error instanceof ApiError
+                  ? report.error.message
+                  : "Your report was not sent. Please try again."
                 : `We look at each report. To tell us more, write to ${CONTACT_EMAIL}.`}
           </p>
         </div>

@@ -16,6 +16,7 @@ import {
 import { deleteAccount } from "@/lib/api";
 import { forgetAnonymousId } from "@/lib/anonymous-id";
 import { useAppHold } from "@/lib/app-update";
+import { isPhoneApp } from "@/lib/on-phone";
 
 /** `/profile?deleted=`: what the page says to the person who has left. */
 export type DeletedNote = "done" | "wait";
@@ -31,8 +32,13 @@ export function DeleteAccount() {
     // Offline, it fails at once. By default it would wait, and then delete the
     // account by itself when the network is back.
     networkMode: "always",
-    onSuccess: ({ status }) => {
+    onSuccess: async ({ status }) => {
       forgetAnonymousId();
+      // Without it, the next page sends a login that is gone and says so.
+      if (isPhoneApp())
+        await import("@/lib/phone-login")
+          .then((login) => login.forgetToken())
+          .catch(console.warn);
       // A new page, and not only a new view: this one still holds the name, the
       // settings and the games of the account.
       const note: DeletedNote = status === "deleted" ? "done" : "wait";

@@ -8,6 +8,7 @@
  */
 
 import { browserSendEvent } from "./analytics";
+import { isPhoneApp } from "./on-phone";
 import { siteOrigin } from "./site-origin";
 
 /**
@@ -37,6 +38,18 @@ export const authHref = (
   returnPath: string = currentSitePath(),
 ): string =>
   `${siteOrigin()}/api/${action}?return=${encodeURIComponent(returnPath)}`;
+
+/**
+ * Starts a log-in or a sign-up with a tap: the browser goes to the form. The phone
+ * app opens it in the phone's own sign-in window, and its page stays.
+ */
+export const startAuth = (action: AuthAction): void => {
+  if (isPhoneApp())
+    void import("./phone-login").then(({ signIn }) =>
+      signIn(action, currentSitePath()),
+    );
+  else window.location.href = authHref(action);
+};
 
 /**
  * Longer than the way to the sign-up form takes on a slow phone network, where

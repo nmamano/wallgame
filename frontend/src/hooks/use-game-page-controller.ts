@@ -122,7 +122,7 @@ import { useBoardInteractions } from "@/hooks/use-board-interactions";
 import { ONE_ACTION_USED } from "@/components/end-turn-button";
 import { isEmbedded } from "@/lib/embedded-mode";
 import { ratedSeatPrompt } from "@/lib/rated-seat-prompt";
-import { currentSitePath } from "@/lib/auth-links";
+import { currentSitePath, startAuth } from "@/lib/auth-links";
 import { appBuild, siteOrigin } from "@/lib/site-origin";
 import { useShownName, type NamedSeat } from "@/lib/shown-name";
 import type { FlaggedName } from "@/components/name-flag";
@@ -3835,7 +3835,7 @@ export function useGamePageController(gameId: string) {
     : matchingStatusMessage;
   const ratedSeat =
     waitingAccessReason === "rated-requires-login"
-      ? ratedSeatPrompt(isEmbedded(), currentSitePath())
+      ? ratedSeatPrompt(isEmbedded())
       : null;
   const ratedSeatAction = ratedSeat?.action ?? null;
   const waitingMessage = isAuthoritativeWaiting
@@ -3853,9 +3853,8 @@ export function useGamePageController(gameId: string) {
         ? {
             label: ratedSeatAction.label,
             description: ratedSeatAction.description,
-            onClick: () => {
-              window.location.href = ratedSeatAction.href;
-            },
+            // Back to this game afterwards.
+            onClick: () => startAuth(ratedSeatAction.auth),
             disabled: isClaimingSeat,
           }
         : ratedSeat

@@ -16,7 +16,7 @@ import type {
   GameAccessWaitingReason,
   GameRole,
 } from "../../../shared/contracts/games";
-import { authHref } from "@/lib/auth-links";
+import { AuthLink } from "@/components/auth-link";
 
 export interface MatchingPlayer {
   id: string;
@@ -156,13 +156,13 @@ export function MatchingStagePanel({
           {!isEmbedded() && (
             <>
               {" "}
-              <a className="underline" href={authHref("register")}>
+              <AuthLink className="underline" action="register">
                 Sign up
-              </a>{" "}
+              </AuthLink>{" "}
               or{" "}
-              <a className="underline" href={authHref("login")}>
+              <AuthLink className="underline" action="login">
                 log in
-              </a>{" "}
+              </AuthLink>{" "}
               to take the seat.
             </>
           )}

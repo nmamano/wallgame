@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 
 import { userQueryOptions } from "@/lib/api";
 import { useSettings } from "@/hooks/use-settings";
-import { siteOrigin } from "@/lib/site-origin";
+import { TermsLine } from "@/components/terms-line";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -150,18 +150,7 @@ function UsernamePicker({ onLeave }: { onLeave: () => void }) {
               "Continue"
             )}
           </Button>
-          <p className="text-center text-sm text-muted-foreground">
-            By continuing, you accept our{" "}
-            <a
-              href={`${siteOrigin()}/terms`}
-              target="_blank"
-              rel="noreferrer"
-              className="underline hover:text-foreground"
-            >
-              Terms
-            </a>
-            .
-          </p>
+          <TermsLine />
         </form>
         <Link
           to="/profile"

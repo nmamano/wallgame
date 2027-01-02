@@ -122,6 +122,35 @@ export const startApp = async (folder: string) => {
   };
 };
 
+/** What the phone shows now, also of another app, as Android's own list of texts. */
+const shownTexts = async () => {
+  await device.shell("uiautomator dump /sdcard/shown.xml");
+  return String(await device.shell("cat /sdcard/shown.xml"));
+};
+
+/** Taps a text of any app that is in front. */
+export const tapText = async (text: string) => {
+  for (const end = Date.now() + 60_000; Date.now() < end; ) {
+    const node = (await shownTexts())
+      .split("<node ")
+      .find(
+        (one) =>
+          one.includes(`text="${text}"`) ||
+          one.includes(`content-desc="${text}"`),
+      );
+    const bounds = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node ?? "");
+    if (bounds) {
+      const [left, top, right, bottom] = bounds.slice(1).map(Number);
+      await device.shell(
+        `input tap ${Math.round((left + right) / 2)} ${Math.round((top + bottom) / 2)}`,
+      );
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+  throw new Error(`the phone does not show "${text}": ${await shownTexts()}`);
+};
+
 export const disconnect = () => device.close();
 
 /**

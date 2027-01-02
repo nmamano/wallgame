@@ -145,6 +145,67 @@ const newClient = () => {
   return { client, states };
 };
 
+describe("GameClient in the phone app", () => {
+  const TOKEN = "t".repeat(43);
+  const realFetch = globalThis.fetch;
+  /** One answer for each ticket that the client asks for. */
+  let answers: (() => Response)[] = [];
+  const until = async (isTrue: () => boolean) => {
+    for (const end = Date.now() + 4000; !isTrue(); )
+      if (Date.now() > end) throw new Error("it did not happen in 4 s");
+      else await new Promise((done) => setTimeout(done, 5));
+  };
+
+  beforeEach(() => {
+    (globalThis as { document?: { querySelector: unknown } }).document = {
+      ...(globalThis as { document?: object }).document,
+      querySelector: (tag: string) => ({
+        content: tag.includes("server") ? "https://wallgame.io" : "b1",
+      }),
+    };
+    (globalThis as { Capacitor?: unknown }).Capacitor = {
+      nativePromise: () => Promise.resolve({ token: TOKEN }),
+    };
+    globalThis.fetch = (() =>
+      Promise.resolve(answers.shift()!())) as unknown as typeof fetch;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    delete (globalThis as { Capacitor?: unknown }).Capacitor;
+  });
+  const ticket = (name: string) => () => Response.json({ ticket: name });
+  const noServer = () => new Response("", { status: 503 });
+  const ticketOf = (socket: FakeSocket) =>
+    new URL(socket.url).searchParams.get("ticket");
+
+  it("gets a new ticket for each connect, and a lost one is a lost connection", async () => {
+    answers = [ticket("one"), noServer, ticket("two")];
+    const { states } = newClient();
+    expect(FakeSocket.instances).toHaveLength(0);
+    await until(() => FakeSocket.instances.length === 1);
+    expect(FakeSocket.instances.map(ticketOf)).toEqual(["one"]);
+    FakeSocket.instances[0].emitClose();
+    runNextTimeout();
+    await until(() => pendingTimeouts.length === 1);
+    expect(FakeSocket.instances).toHaveLength(1);
+    // The longer wait, as after a connect that failed.
+    expect(runNextTimeout()).toBe(1000);
+    await until(() => FakeSocket.instances.length === 2);
+    expect(FakeSocket.instances.map(ticketOf)).toEqual(["one", "two"]);
+    expect(states.at(-1)).toBe("reconnecting");
+  });
+
+  it("opens no socket when the player has left before the ticket came", async () => {
+    answers = [ticket("late")];
+    const { client } = newClient();
+    client.close();
+    await until(() => answers.length === 0);
+    // The answer is on its way through the client now.
+    await new Promise((done) => setTimeout(done, 20));
+    expect(FakeSocket.instances).toHaveLength(0);
+  });
+});
+
 describe("GameClient reconnection", () => {
   it("reopens after a close it did not ask for", () => {
     const { client, states } = newClient();

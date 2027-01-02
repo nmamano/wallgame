@@ -28,12 +28,19 @@ const reportUpdateNeeded = (wanted: boolean) =>
 export const reportRefusal = (startsSomething: boolean) =>
   reportUpdateNeeded(startsSomething || window.location.pathname !== "/");
 
-/** For the API client: throws UpdateNeededError with the server's words. */
+/**
+ * For the app's API client: with the player's login, and it throws
+ * UpdateNeededError with the server's words.
+ */
 export const fetchWithBuildCheck = async (
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> => {
-  const response = await fetch(input, init);
+  const { fetchWithLogin } = await import("./phone-login");
+  const response = await fetchWithLogin(
+    input instanceof Request ? input.url : String(input),
+    init,
+  );
   if (response.status !== 409) return response;
   const body = (await response
     .clone()
@@ -77,6 +84,11 @@ export const holdAppRestart = (use?: AppUse): (() => void) => {
     holders.delete(holder);
     showMark();
   };
+};
+
+/** When nothing holds the page any more: at once, or after the game. */
+export const whenRestartIsFree = async (): Promise<void> => {
+  while (holders.size > 0) await new Promise((done) => setTimeout(done, 500));
 };
 
 /**
