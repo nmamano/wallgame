@@ -7,6 +7,7 @@
  */
 import { disconnect, leaveAndComeBack, startApp } from "./android-app.ts";
 import { playLocalGame } from "./local-game.ts";
+import { checkEdges } from "./edges.ts";
 import { checkSongLog, noteSong, songLog } from "./song.ts";
 
 /** A hidden page's clock ticks once a second. Much later, Android may freeze it. */
@@ -15,10 +16,15 @@ const AWAY_MS = 7000;
 const folder = process.argv[2];
 if (!folder) throw new Error("usage: node mobile/test/android.ts <folder>");
 
-const { page, touch, screenshot } = await startApp(folder);
+const app = await startApp(folder);
+const { page, touch, screenshot } = app;
 try {
+  const { mustStayClear } = await checkEdges(app);
   await noteSong(page);
-  await playLocalGame(page, touch, screenshot);
+  await playLocalGame(page, touch, async (name) => {
+    await screenshot(name);
+    await mustStayClear(name);
+  });
   console.log(`the game was played to its end at ${page.url()}`);
 
   const samePage = await leaveAndComeBack(AWAY_MS);

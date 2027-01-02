@@ -36,8 +36,16 @@ const webViewCorner = (viewTree: string) => {
 export const closeApp = () => device.shell(`am force-stop ${APP_ID}`);
 /** Also brings the app back when it runs already. */
 const showApp = () => device.shell(`am start -W -n ${APP_ID}/.MainActivity`);
-const appPage = async () =>
-  (await device.webView({ pkg: APP_ID }, { timeout: 60_000 })).page();
+
+/**
+ * Not by `pkg`: Playwright takes the app's name from the last line of "ps" that
+ * has our process number anywhere, and that can be the line of another app.
+ */
+const appPage = async () => {
+  const pid = String(await device.shell(`pidof ${APP_ID}`)).trim();
+  const socketName = `webview_devtools_remote_${pid}`;
+  return (await device.webView({ socketName }, { timeout: 60_000 })).page();
+};
 
 /**
  * Starts the app from nothing and returns its page. The app must be a debug
@@ -61,6 +69,43 @@ export const startApp = async (folder: string) => {
     },
     screenshot: (name: string) =>
       device.screenshot({ path: join(folder, `android-${name}.png`) }),
+    /** Is the clock dark, as it must be on a light page? */
+    hasDarkClock: async () => {
+      const windows = String(await device.shell("dumpsys window windows"));
+      const ours = windows
+        .split(/\n {2}Window #/)
+        .filter((part) => part.includes(`${APP_ID}/${APP_ID}.MainActivity`));
+      const look = ours.map(
+        (part) => /\bapr=([A-Z_ |]*)/.exec(part)?.[1] ?? "",
+      );
+      console.log(`the look of the phone's bars: ${JSON.stringify(look)}`);
+      if (ours.length === 0)
+        throw new Error("the phone shows no window of ours");
+      return look.some((one) => one.includes("LIGHT_STATUS_BARS"));
+    },
+    /** The phone's own dark mode, not our page's theme. */
+    setNightMode: async (isNight: boolean) => {
+      const mode = isNight ? "yes" : "no";
+      await device.shell(`cmd uimode night ${mode}`);
+      const answer = String(await device.shell("cmd uimode night"));
+      if (!answer.includes(`Night mode: ${mode}`))
+        throw new Error(`the phone did not change its dark mode: ${answer}`);
+    },
+    /** The person is at the phone's home screen while `change` happens. */
+    whileAway: async (change: () => Promise<void>) => {
+      await device.shell("input keyevent KEYCODE_HOME");
+      await page.waitForTimeout(1500);
+      await change();
+      await page.waitForTimeout(1500);
+      await showApp();
+    },
+    /** As when the person turns the phone by 90 degrees; false turns it back. */
+    turnSideways: async (isSideways: boolean) => {
+      await device.shell("settings put system accelerometer_rotation 0");
+      await device.shell(
+        `settings put system user_rotation ${isSideways ? 1 : 0}`,
+      );
+    },
   };
 };
 

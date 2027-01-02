@@ -9,7 +9,12 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- A phone stays upright: sideways, the board has no room. A tablet turns
+             freely, as Android ignores screenOrientation there (from 600 dp, for
+             our target version). That rule does not hold for an app of the category
+             "game", so do not add android:appCategory="game" here. -->
         <activity
+            android:screenOrientation="portrait"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"

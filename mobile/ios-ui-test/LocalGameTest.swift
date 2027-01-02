@@ -7,6 +7,46 @@ final class LocalGameTest: AppTest {
     app.launch()
     playLocalGame(screenshots: true)
   }
+
+  /// Nothing of ours lies under the clock, the clock can be read on both themes
+  /// (look at the pictures), and a phone that is turned keeps the page upright:
+  /// test/edges.ts on Android.
+  func testEdges() {
+    app.launch()
+    XCTAssertTrue(app.webViews.staticTexts["Play vs AI"].waitForExistence(timeout: 90))
+    waitUntilStill(text("Find Others"))
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let clockEnd = springboard.statusBars.firstMatch.frame.maxY
+    print("PROOF the clock ends at \(clockEnd), the screen is \(app.frame)")
+    XCTAssertGreaterThan(clockEnd, 0)
+    func isClear(_ name: String) {
+      let top = text(name).frame.minY
+      print("PROOF \(name) begins at \(top)")
+      XCTAssertGreaterThanOrEqual(top, clockEnd - 3, "\(name) lies under the clock")
+    }
+
+    // Not `buttons`: one that opens a window is a pop-up button for iOS.
+    let menu = text("Open menu")
+    isClear("Open menu")
+    isClear("Switch to light theme")
+    tap(menu, untilExists: text("Ranking"))
+    Thread.sleep(forTimeInterval: 1)
+    isClear("Close")
+    screenshot("0-menu")
+    tap(text("Close"), untilExists: menu)
+
+    let toDark = app.webViews.buttons["Switch to dark theme"].firstMatch
+    tap(app.webViews.buttons["Switch to light theme"].firstMatch, untilExists: toDark)
+    Thread.sleep(forTimeInterval: 1)
+    screenshot("0-light")
+    tap(toDark, untilExists: app.webViews.buttons["Switch to light theme"].firstMatch)
+
+    XCUIDevice.shared.orientation = .landscapeLeft
+    Thread.sleep(forTimeInterval: 2)
+    let turned = app.frame
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertGreaterThan(turned.height, turned.width, "the page turned with the phone")
+  }
 }
 
 /// The app and its page, for both tests.
@@ -23,6 +63,8 @@ class AppTest: XCTestCase {
   }
 
   let app = XCUIApplication(bundleIdentifier: "io.wallgame.app")
+  /// The same on each iPhone without a round button. A test cannot ask for it.
+  private let homeBar: CGFloat = 34
   private let player1Cat = ["a8", "b7", "c6", "d5", "e4", "f3", "g2", "h1"]
   private let player2Cat = ["h8", "h6", "h8", "h6", "h8", "h6", "h8"]
 
@@ -48,6 +90,11 @@ class AppTest: XCTestCase {
     if isOn != "0" { randomStart.tap() }
     tap(text("Start game"), untilExists: label("h"))
     screenshot("2-start")
+    let lowest = text("Settings").frame
+    print("PROOF the game's lowest button is \(lowest)")
+    XCTAssertGreaterThan(lowest.height, 0)
+    XCTAssertLessThanOrEqual(
+      lowest.maxY, app.frame.maxY - homeBar + 3, "a button lies under the home bar")
     for turn in 1..<player1Cat.count {
       for cat in [player1Cat, player2Cat] where turn < cat.count {
         tapCell(cat[turn - 1])
@@ -73,7 +120,7 @@ class AppTest: XCTestCase {
 
   /// The page is there for a test before it is painted, and with no server the
   /// buttons move up when the search for bots ends, some seconds later.
-  private func waitUntilStill(_ element: XCUIElement) {
+  func waitUntilStill(_ element: XCUIElement) {
     var place = element.frame
     var stillFor = 0
     for _ in 1...60 where stillFor < 12 {

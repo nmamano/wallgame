@@ -21,6 +21,7 @@ import {
   UPDATE_NEEDED_EVENT,
   type AppBuild,
 } from "../../shared/contracts/app-build.ts";
+import { coveredAt } from "./covered.ts";
 import { madeUpAnswer } from "./made-up-api.ts";
 
 const DIST = join(import.meta.dirname, "../dist");
@@ -32,6 +33,8 @@ const own = JSON.parse(
 const APP = "https://localhost";
 const SERVER = "https://wallgame.io";
 const STEP_MS = 30_000;
+/** An iPhone's clock and home bar (iPhone 16, in the page's own pixels). */
+const EDGES = { top: 59, bottom: 34 };
 /** How long a wrong restart gets to show itself. */
 const WATCH_MS = 1500;
 
@@ -51,10 +54,12 @@ const phone = (running: { id: string }) => {
   };
   Object.assign(window, {
     updaterCalls: calls,
+    // The browser's own: Playwright's stand-in does not ask the page's policy.
+    BrowserSocket: WebSocket,
     Capacitor: {
       getPlatform: () => "android",
-      nativePromise: (_: string, method: string) => {
-        calls.push(method);
+      nativePromise: (plugin: string, method: string) => {
+        if (plugin === "CapacitorUpdater") calls.push(method);
         return Promise.resolve(answers[method]);
       },
     },
@@ -82,6 +87,10 @@ const openApp = async (browser: Browser, server: Server) => {
   const songs = { count: 0 };
   const sockets: string[] = [];
   page.on("pageerror", (error) => faults.push(String(error)));
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy"))
+      faults.push(message.text());
+  });
   await page.addInitScript(phone, { id: own.id });
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
@@ -171,6 +180,14 @@ const openApp = async (browser: Browser, server: Server) => {
       if (pictures)
         await page.screenshot({ path: join(pictures, `${name}.png`) });
     },
+    /** The test caused this fault itself. */
+    forgive: (part: string) => {
+      faults.splice(
+        0,
+        Infinity,
+        ...faults.filter((fault) => !fault.includes(part)),
+      );
+    },
     check: () => {
       if (faults.length > 0) throw new BadBuild(faults.join("; "));
     },
@@ -238,6 +255,27 @@ const isRefused = (path: string, socket?: string) => ({
   },
 });
 
+/**
+ * What a player reads or taps must not lie under the clock, and at the end of the
+ * page not under the home bar.
+ */
+const mustStayClear = async (app: App, name: string) => {
+  await app.page.waitForTimeout(600); // The menu and the drawer slide in.
+  await app.picture(`edges ${name}`);
+  const covered = await coveredAt(app.page, EDGES);
+  for (const [edge, names] of Object.entries(covered))
+    if (names.length > 0)
+      throw new BadBuild(`${name}, covered ${edge}: ${names.join(", ")}`);
+};
+
+const startLocalGame = async (page: Page) => {
+  await page.goto(`${APP}/`);
+  await page.getByText("Find Others").click();
+  await page.getByText("Play Locally").click();
+  await page.getByText("Start game").click();
+  await board(page).waitFor();
+};
+
 const boardAt = (path: string) => async (page: Page) => {
   await page.goto(APP + path);
   await board(page).waitFor();
@@ -255,13 +293,64 @@ const CASES: Record<
       await app.mustNotCall("download");
     },
   },
-  "a local game": holds(async (page) => {
-    await page.goto(`${APP}/`);
-    await page.getByText("Find Others").click();
-    await page.getByText("Play Locally").click();
-    await page.getByText("Start game").click();
-    await board(page).waitFor();
-  }),
+  "a local game": holds(startLocalGame),
+  "the page's policy refuses a foreign script and no socket of ours": {
+    server: { isNew: false, hasPuzzles: false, answers: Promise.resolve() },
+    run: async (app) => {
+      await app.page.goto(`${APP}/`);
+      await app.called("notifyAppReady");
+      const refused = await app.page.evaluate(
+        (socket) =>
+          new Promise<string>((done) => {
+            const addresses: string[] = [];
+            document.addEventListener("securitypolicyviolation", (event) =>
+              addresses.push(event.blockedURI),
+            );
+            const { BrowserSocket } = window as unknown as {
+              BrowserSocket: typeof WebSocket;
+            };
+            new BrowserSocket(socket);
+            const script = document.createElement("script");
+            script.src = "https://example.com/bad.js";
+            script.onload = script.onerror = () =>
+              setTimeout(() => done(addresses.join()), 500);
+            document.head.append(script);
+          }),
+        `${SERVER.replace(/^http/, "ws")}/ws/lobby`,
+      );
+      if (refused !== "https://example.com/bad.js")
+        throw new BadBuild(`the page's policy refused ${refused || "nothing"}`);
+      app.forgive("example.com/bad.js");
+    },
+  },
+  "nothing lies under the clock or the home bar": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      const chrome = await page.context().newCDPSession(page);
+      await chrome.send("Emulation.setSafeAreaInsetsOverride", {
+        insets: EDGES,
+      });
+      const press = (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      await page.goto(`${APP}/`);
+      await page.getByText("Play vs AI").first().waitFor();
+      await mustStayClear(app, "home");
+      await press("Open menu");
+      await mustStayClear(app, "menu");
+      await page.goto(`${APP}/about`);
+      await page.getByRole("heading").first().waitFor();
+      await mustStayClear(app, "about");
+      await startLocalGame(page);
+      await mustStayClear(app, "game");
+      await press("Settings");
+      await mustStayClear(app, "game settings");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: /help/i }).click();
+      await mustStayClear(app, "game help");
+    },
+  },
   "the authored line of a puzzle": holds(
     boardAt("/puzzles/1?play=authored"),
     true,
@@ -318,7 +407,11 @@ const runCase = async (browser: Browser, name: string) => {
 
 const main = async () => {
   const browser = await chromium
-    .launch({ channel: "chrome" })
+    .launch({
+      channel: "chrome",
+      // The test gives each answer itself: nothing may reach a real server.
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND"],
+    })
     .catch((error: unknown) => {
       console.log(`NO VERDICT: Chrome did not start: ${String(error)}`);
       process.exit(3);

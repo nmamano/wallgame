@@ -35,7 +35,9 @@ function Root() {
     <ThemeProvider defaultTheme="dark">
       <BoardThemeProvider>
         <SoundProvider>
-          <div className="min-h-screen bg-background">
+          <div
+            className={`min-h-screen bg-background ${hideChrome ? "" : "pb-(--edge-bottom)"}`}
+          >
             {!hideChrome && <Navigation />}
             {/* Outlet loads the other routes in the routes/ dir. */}
             <Outlet />

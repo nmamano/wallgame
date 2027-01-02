@@ -123,9 +123,20 @@ const launch = async ({
   };
   Object.assign(globalThis, {
     setTimeout: (done: () => void, ms: number) => realTimeout(done, ms / speed),
+    MutationObserver: class {
+      observe() {
+        return undefined;
+      }
+    },
     Capacitor: {
       getPlatform: () => "ios",
-      nativePromise: (_: string, method: string, options: { id?: string }) => {
+      nativePromise: (
+        plugin: string,
+        method: string,
+        options: { id?: string },
+      ) => {
+        // tests/mobile-system-bars.test.ts looks at this one.
+        if (plugin === "SystemBars") return Promise.resolve();
         if (method !== "current")
           calls.push(options.id ? `${method} ${options.id}` : method);
         if (method === "download") downloads.push(options);
@@ -142,7 +153,7 @@ const launch = async ({
       },
     },
     document: {
-      documentElement: { dataset },
+      documentElement: { dataset, classList: { contains: () => false } },
       getElementById: () => ({ innerText: "Play vs AI" }),
       querySelector: (selector: string) => ({ content: tags[selector] }),
       createElement: () => new FakeElement(),

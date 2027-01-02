@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The background colour of the page (frontend/src/index.css) on each theme. -->
+    <color name="app_background">#030819</color>
+    <color name="light_page_background">#fcf8f1</color>
+</resources>
