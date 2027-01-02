@@ -32,6 +32,8 @@ export const checkPlayerName = (typed: string): NameCheck => {
     .normalize("NFKC")
     .replace(/\s+/g, " ")
     .replace(UNSEEN, "")
+    // Again: a hidden sign can keep a letter and its accent apart.
+    .normalize("NFKC")
     .replace(/ +/g, " ")
     .trim();
   const lower = name.toLowerCase();

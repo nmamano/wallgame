@@ -21,6 +21,8 @@ describe("the form of a name", () => {
     ["🐱".repeat(NAME_MAX), "🐱".repeat(NAME_MAX)],
   ])("%p is good", (typed, name) => {
     expect(checkPlayerName(typed)).toEqual({ name });
+    // A name that is stored does not change in a second check.
+    expect(checkPlayerName(name)).toEqual({ name });
   });
 
   test.each([
@@ -48,6 +50,7 @@ describe("a hidden sign goes away, so no two names look the same", () => {
     ["a control sign", "Anna\u0007", "Anna"],
     ["a new line", "Anna\nB", "Anna B"],
     ["one between two spaces", "Anna \u200B B", "Anna B"],
+    ["one between a letter and its accent", "Jose\u200B\u0301", "Jos\u00E9"],
     ["a phone's heart", "I \u2764\uFE0F chess", "I \u2764 chess"],
     [
       "a phone's shrug",
@@ -56,6 +59,8 @@ describe("a hidden sign goes away, so no two names look the same", () => {
     ],
   ])("%s", (_, typed, name) => {
     expect(checkPlayerName(typed)).toEqual({ name });
+    // A name that is stored does not change in a second check.
+    expect(checkPlayerName(name)).toEqual({ name });
   });
 });
 
