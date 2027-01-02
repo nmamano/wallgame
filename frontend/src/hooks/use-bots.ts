@@ -62,5 +62,8 @@ export const usePlayVsBotMutation = () => {
         config,
         hostAppearance,
       }),
+    // Without a network the player must see the error now. The library's own rule
+    // starts the game when the network is back, maybe minutes later.
+    networkMode: "always",
   });
 };

@@ -15,6 +15,7 @@ import type { WallPosition, PlayerId } from "../../../shared/domain/game-types";
 import type { PlayerColor } from "@/lib/player-colors";
 import { useCampaignCompletion } from "@/hooks/use-campaign-completion";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useGameEndFeel } from "@/hooks/use-game-end-feel";
 import { useAppHold } from "@/lib/app-update";
 import { SharePuzzleButton } from "@/components/share-puzzle-button";
 import { ArrowLeft, Check, Undo2 } from "lucide-react";
@@ -75,7 +76,6 @@ function SoloCampaignLevelContent({
   onComplete,
   onRetrySavingProgress,
 }: SoloCampaignLevelContentProps) {
-  useAppHold(true);
   const {
     gameState,
     isLoading,
@@ -117,6 +117,8 @@ function SoloCampaignLevelContent({
     annotations,
     previewAnnotation,
   } = useSoloCampaignGame(level);
+  useAppHold(true, gameEnded ? undefined : "board");
+  useGameEndFeel(!gameEnded, playerWon);
 
   // Track if we've reported completion to prevent duplicate calls
   const hasReportedCompletion = useRef(false);
@@ -258,7 +260,7 @@ function SoloCampaignLevelContent({
             onCellRightClickDragEnd={onCellRightClickDragEnd}
             arrowDragStateRef={arrowDragStateRef}
             onArrowDragFinalize={onArrowDragFinalize}
-            gapSizeRem={isLargeScreen ? undefined : 0.75}
+            gapPx={isLargeScreen ? undefined : 12}
             flush={!isLargeScreen}
             className={isLargeScreen ? undefined : "p-0"}
             maxWidth={isLargeScreen ? undefined : "max-w-full"}

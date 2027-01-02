@@ -44,20 +44,34 @@ export const fetchWithBuildCheck = async (
   throw new UpdateNeededError(body.error);
 };
 
+/**
+ * What the player does on a page that must not restart. It tells the phone's back
+ * button what a press would lose, and keeps the screen on (phone.ts):
+ * "board": a game or a line still runs. Not a finished one, which the app must
+ * not restart either.
+ * "work": a piece of work that must not be cut, and that ends by itself.
+ */
+export type AppUse = "board" | "work";
+
 /** Each owner of the mark, as two can hold it at once. */
-const holders = new Set<symbol>();
+const holders = new Map<symbol, AppUse | undefined>();
 const showMark = () => {
-  if (holders.size > 0) document.documentElement.dataset.appHold = "";
-  else delete document.documentElement.dataset.appHold;
+  const { dataset } = document.documentElement;
+  if (holders.size > 0) dataset.appHold = "";
+  else delete dataset.appHold;
+  const uses = [...holders.values()];
+  const use = (["work", "board"] as const).find((one) => uses.includes(one));
+  if (use) dataset.appUse = use;
+  else delete dataset.appUse;
 };
 
 /**
  * The app must not restart now: a game or a piece of work would be lost. Call
  * the answer when that is over, also after a fault, or the app never updates.
  */
-export const holdAppRestart = (): (() => void) => {
+export const holdAppRestart = (use?: AppUse): (() => void) => {
   const holder = Symbol();
-  holders.add(holder);
+  holders.set(holder, use);
   showMark();
   return () => {
     holders.delete(holder);
@@ -70,9 +84,9 @@ export const holdAppRestart = (): (() => void) => {
  * (tests/mobile-game-page.test.ts). It must not be true for a page that the
  * server refused: that page would wait for its update for ever.
  */
-export const useAppHold = (hasGame: boolean) => {
+export const useAppHold = (hasGame: boolean, use: AppUse | undefined) => {
   // A layout effect: the mark is there with the first picture of the board.
   useLayoutEffect(() => {
-    if (hasGame) return holdAppRestart();
-  }, [hasGame]);
+    if (hasGame) return holdAppRestart(use);
+  }, [hasGame, use]);
 };
