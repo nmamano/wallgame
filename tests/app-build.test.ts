@@ -89,7 +89,11 @@ describe("requests on /api", () => {
 
   test("who am I, log-out and the deletion are open to each app", async () => {
     expect((await ask("/api/me", from(APP, OLD))).status).toBe(200);
-    for (const path of ["/api/app/logout", "/api/account/delete"]) {
+    for (const path of [
+      "/api/app/session",
+      "/api/app/logout",
+      "/api/account/delete",
+    ]) {
       const response = await ask(path, { method: "POST", ...from(APP, OLD) });
       expect(response.status).not.toBe(409);
     }

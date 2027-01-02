@@ -17,6 +17,7 @@ import {
   requireAppBuild,
   type AppBundle,
 } from "./app-build";
+import { registerAppAuthPage } from "./app-login";
 import { appCors } from "./app-origins";
 import { printRequestLine } from "./log-line";
 import { puzzlesRoute } from "./routes/puzzles";
@@ -139,6 +140,7 @@ export function createApp({
   // both of these with the SPA shell and a 200.
   registerSeoRoutes(app);
 
+  registerAppAuthPage(app);
   registerAppBuildRoutes(app, appBundle);
 
   const apiRoutes = app

@@ -1,8 +1,14 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { continueDeletion } from "../account-deletion";
+import { appLoginOf, finishAppLogin } from "../app-login";
 import { kindeClient, sessionManager } from "../kinde";
-import { deletedLoginOf, getUserMiddleware, whoIs } from "../who-is";
+import {
+  bringsOwnLogin,
+  deletedLoginOf,
+  getUserMiddleware,
+  whoIs,
+} from "../who-is";
 import { getUserIdFromKinde } from "../db/user-helpers";
 import { linkGuestGamesToNewAccount } from "../db/guest-games";
 import {
@@ -38,6 +44,11 @@ export const authRoute = new Hono()
   })
   .get("/callback", async (c) => {
     // Gets called every time the user logs in or registers.
+    //
+    // Before anything of the site's own login below.
+    const appLogin = appLoginOf(c);
+    if (appLogin) return finishAppLogin(c, appLogin);
+
     const url = new URL(c.req.url);
     const fresh = sessionManager(c);
     try {
@@ -102,7 +113,8 @@ export const authRoute = new Hono()
     getUserMiddleware,
     zValidator("json", linkGuestGamesSchema),
     async (c) => {
-      if (!isSiteOrigin(c.req.header("origin"))) {
+      // The phone app's own login: a browser never adds it by itself.
+      if (!bringsOwnLogin(c) && !isSiteOrigin(c.req.header("origin"))) {
         return c.json({ error: "Forbidden" }, 403);
       }
       clearSignedIn(c);
