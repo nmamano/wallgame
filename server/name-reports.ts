@@ -14,7 +14,11 @@ import { nameReportsTable } from "./db/schema/name-reports";
 import { userAuthTable, usersTable } from "./db/schema/users";
 import { pickDisplayName } from "./db/user-helpers";
 import { findSession, renameSeats } from "./games/store";
-import { renameSpectators, sendMatchStatus } from "./routes/game-socket";
+import {
+  broadcastLiveGamesUpsert,
+  renameSpectators,
+  sendMatchStatus,
+} from "./routes/game-socket";
 import { broadcastLobbyUpdate } from "./routes/games";
 import type { ReportNameRequest } from "../shared/contracts/names";
 import { REMOVED_NAME } from "../shared/domain/player-name";
@@ -114,6 +118,7 @@ const replaceName = async (userId: number, name: string): Promise<boolean> => {
     for (const session of renameSeats(login, isReported, today)) {
       isClean = false;
       sendMatchStatus(session.id);
+      broadcastLiveGamesUpsert(session.id);
       if (session.matchType === "matchmaking" && session.status === "waiting")
         broadcastLobbyUpdate();
     }

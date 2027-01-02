@@ -212,7 +212,7 @@ describe("choosing a username at sign up", () => {
     expect(await storedFlag("kinde|hopeful")).toBe(false);
   });
 
-  it.each(["f_u_c_k", "An\u200Bna", "a".repeat(25)])(
+  it.each(["f_u_c_k", "gu\u200Best", "a".repeat(25)])(
     "refuses %p, also when it does not come from our page",
     async (name) => {
       await getSettings("kinde|hopeful");

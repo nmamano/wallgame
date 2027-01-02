@@ -2010,14 +2010,7 @@ export const listLiveGames = (limit = 100): LiveGameSummary[] => {
  */
 export const getLiveGameSummary = (gameId: string): LiveGameSummary | null => {
   const session = sessions.get(gameId);
-  if (
-    !session ||
-    (session.status !== "ready" && session.status !== "in-progress") ||
-    // Puzzle attempts are solo practice, not spectator content.
-    session.puzzle !== undefined
-  ) {
-    return null;
-  }
+  if (!session || !isSpectatableSession(session)) return null;
 
   return buildLiveGameSummary(session);
 };

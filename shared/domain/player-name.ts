@@ -17,9 +17,10 @@ const RESERVED = [REMOVED_NAME, BLOCKED_NAME].map((name) => name.toLowerCase());
 
 /**
  * Control signs, signs that turn the direction of the text, and signs that draw
- * nothing: with one of these, two names can look the same.
+ * nothing: with one of these, two names can look the same. They go away, without a
+ * word: a phone's keyboard puts two of them into many emoji.
  */
-const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
+const UNSEEN = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 
 export type NameCheck =
   | { name: string; error?: undefined }
@@ -27,15 +28,16 @@ export type NameCheck =
 
 /** The name as we store it, or why it cannot be one. */
 export const checkPlayerName = (typed: string): NameCheck => {
-  const name = typed.normalize("NFKC").trim().replace(/\s+/g, " ");
+  const name = typed
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .replace(UNSEEN, "")
+    .replace(/ +/g, " ")
+    .trim();
   const lower = name.toLowerCase();
   if (["guest", "deleted", "bot"].some((word) => lower.includes(word)))
     return {
       error: "Names including 'guest', 'deleted', or 'bot' are not allowed.",
-    };
-  if (UNSEEN.test(name))
-    return {
-      error: "This name has a hidden character. Please type it again.",
     };
   const length = [...name].length;
   if (length < NAME_MIN)

@@ -24,13 +24,8 @@ describe("the form of a name", () => {
   });
 
   test.each([
-    ["a zero-width space", "An\u200Bna"],
-    ["a sign that turns the text", "Anna\u202Egnp"],
-    ["a soft hyphen", "An\u00ADna"],
-    ["a variation selector", "Anna\uFE0F"],
-    ["a Hangul filler", "Anna\u3164"],
-    ["an empty Braille cell", "Anna\u2800"],
-    ["a control sign", "Anna\u0007"],
+    ["only hidden signs", "\u200B\u3164\u2800\uFE0F"],
+    ["our own word with a hidden sign", "gu\u200Best"],
     ["only spaces", "      "],
     ["two letters", " ab "],
     ["25 letters", "a".repeat(NAME_MAX + 1)],
@@ -43,12 +38,35 @@ describe("the form of a name", () => {
   });
 });
 
+describe("a hidden sign goes away, so no two names look the same", () => {
+  test.each([
+    ["a zero-width space", "An\u200Bna", "Anna"],
+    ["a sign that turns the text", "Anna\u202Egnp", "Annagnp"],
+    ["a soft hyphen", "An\u00ADna", "Anna"],
+    ["a Hangul filler", "Anna\u3164", "Anna"],
+    ["an empty Braille cell", "Anna\u2800", "Anna"],
+    ["a control sign", "Anna\u0007", "Anna"],
+    ["a new line", "Anna\nB", "Anna B"],
+    ["one between two spaces", "Anna \u200B B", "Anna B"],
+    ["a phone's heart", "I \u2764\uFE0F chess", "I \u2764 chess"],
+    [
+      "a phone's shrug",
+      "Anna \u{1F937}\u200D\u2640\uFE0F",
+      "Anna \u{1F937}\u2640",
+    ],
+  ])("%s", (_, typed, name) => {
+    expect(checkPlayerName(typed)).toEqual({ name });
+  });
+});
+
 describe("the word filter", () => {
   test.each([
     "fuck",
     "f_u_c_k",
     "f u c k",
     "nazi",
+    "Nazis",
+    "nazi88",
     "xX_nazi_Xx",
     "Ad0lf H1tler",
     "killyourself",
@@ -61,6 +79,9 @@ describe("the word filter", () => {
 
   test.each([
     "Ignazio",
+    "Nazım",
+    "Nazira",
+    "Nazish",
     "Computador",
     "Reputation",
     "Bass Hit",

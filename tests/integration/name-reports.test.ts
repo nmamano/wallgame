@@ -239,6 +239,94 @@ describe("a report", () => {
   });
 });
 
+interface Message {
+  type: string;
+  [key: string]: unknown;
+}
+const openSocket = async (path: string, as?: string) => {
+  const url = new URL(path, server.url);
+  url.protocol = "ws:";
+  const headers = {
+    origin: "http://localhost:5173",
+    ...(as ? { "x-test-user-id": as } : {}),
+  };
+  const socket = new WebSocket(url, { headers } as unknown as string[]);
+  const messages: Message[] = [];
+  socket.onmessage = (event) =>
+    messages.push(JSON.parse(String(event.data)) as Message);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  /** The messages of this type that come from now on. */
+  const next = (type: string) => {
+    const from = messages.length;
+    return async () => {
+      const found = () =>
+        messages.slice(from).filter((message) => message.type === type);
+      for (let n = 0; n < 300 && found().length === 0; n++) await Bun.sleep(5);
+      return JSON.stringify(found());
+    };
+  };
+  return { socket, next };
+};
+
+describe("an open page gets the new name", () => {
+  test("in the game, in the live games and in the waiting games", async () => {
+    const { id } = game();
+    const config = store.getSession(id).config;
+    store.createGameSession({
+      config,
+      matchType: "matchmaking",
+      hostDisplayName: bad,
+      hostAuthUserId: login,
+    });
+    const pages = await Promise.all([
+      openSocket(`/ws/games/${id}`),
+      openSocket("/ws/live-games"),
+      openSocket("/ws/lobby"),
+    ]);
+    await Bun.sleep(50); // What each page gets when it opens.
+    const news = [
+      pages[0].next("match-status"),
+      pages[1].next("upsert"),
+      pages[2].next("games"),
+    ];
+    await replaceName();
+    await names.sweepNameReports();
+    const { name } = await nameNow();
+    for (const wait of news) {
+      const message = await wait();
+      expect(message).toContain(name);
+      expect(message).not.toContain(bad);
+    }
+    for (const { socket } of pages) socket.close();
+  });
+
+  test("a watcher chats under it", async () => {
+    const host = `kp_host_${count}`;
+    await ensureUserExists({ id: host });
+    const { session } = store.createGameSession({
+      config: store.getSession(game().id).config,
+      matchType: "friend",
+      hostDisplayName: "Host",
+      hostAuthUserId: host,
+    });
+    store.joinGameSession({ id: session.id });
+    const watcher = await openSocket(`/ws/games/${session.id}`, login);
+    await replaceName();
+    await names.sweepNameReports();
+    const answer = watcher.next("chat-message");
+    watcher.socket.send(
+      JSON.stringify({ type: "chat-message", channel: "audience", text: "hi" }),
+    );
+    const message = await answer();
+    expect(message).toContain((await nameNow()).name);
+    expect(message).not.toContain(bad);
+    watcher.socket.close();
+  });
+});
+
 describe("a replaced name", () => {
   test("is nowhere any more, and the player cannot take it back", async () => {
     const past = await pastGame(bad.toUpperCase());
@@ -398,6 +486,15 @@ describe("the rows", () => {
     // Not done, so it stays however old the decision is.
     await names.sweepNameReports(Date.now() + 31 * DAY);
     expect(await rows()).toHaveLength(1);
+    await names.sweepNameReports(Date.now() + 29 * DAY);
+    expect(await rows()).toHaveLength(1);
+    await names.sweepNameReports(Date.now() + 31 * DAY);
+    expect(await rows()).toEqual([]);
+  });
+
+  test("a name to keep goes 30 days after the decision too", async () => {
+    await report({ player: bad });
+    await table.decideReport((await rows())[0].reportId, "keep");
     await names.sweepNameReports(Date.now() + 29 * DAY);
     expect(await rows()).toHaveLength(1);
     await names.sweepNameReports(Date.now() + 31 * DAY);

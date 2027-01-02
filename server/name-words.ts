@@ -13,7 +13,6 @@ import {
 
 /** "|" is the edge of a word: "Ignazio" and "Computador" are good names. */
 const OWN_WORDS = [
-  "|nazi",
   "hitler",
   "holocaust",
   "kill[ ]yourself",
@@ -30,6 +29,16 @@ const OWN_WORDS = [
 const words = new DataSet<{ originalWord: string }>().addAll(englishDataset);
 for (const word of OWN_WORDS)
   words.addPhrase((phrase) => phrase.addPattern(parseRawPattern(word)));
+
+words.addPhrase((phrase) => {
+  phrase.addPattern(parseRawPattern("|nazi"));
+  // Common first names, also longer ones: "nazir" is in "Nazira".
+  for (const name of "nazia nazif nazih nazik nazil nazim nazir nazish".split(
+    " ",
+  ))
+    phrase.addWhitelistedTerm(name);
+  return phrase;
+});
 
 const matcher = new RegExpMatcher({
   ...words.build(),
