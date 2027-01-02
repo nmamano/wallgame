@@ -1,9 +1,22 @@
 /**
- * What the tests' servers answer in place of ours: puzzles, and the bot that
- * plays them. Puzzle 1 has an authored line too. Everything else is empty.
+ * What the tests' servers answer in place of ours: puzzles, the bot that plays
+ * them, and an invite that waits for a friend. Puzzle 1 has an authored line too.
+ * Everything else is empty.
  */
 import type { ListBotsResponse } from "../../shared/contracts/custom-bot-protocol.ts";
+import type {
+  GameCreateResponse,
+  ReadyGameResponse,
+  ResolveGameAccessResponse,
+} from "../../shared/contracts/games.ts";
 import type { SavedPuzzlesResponse } from "../../shared/contracts/puzzles.ts";
+import { buildOrdinaryInitialState } from "../../shared/domain/game-configuration.ts";
+import { GameState } from "../../shared/domain/game-state.ts";
+import type {
+  GameConfiguration,
+  GameSnapshot,
+} from "../../shared/domain/game-types.ts";
+import { timeControlConfigFromPreset } from "../../shared/domain/game-utils.ts";
 import { buildHandcraftedSeedRows } from "../../shared/domain/handcrafted-puzzle-rows.ts";
 
 const PUZZLES: SavedPuzzlesResponse = {
@@ -37,10 +50,79 @@ const BOTS: ListBotsResponse = {
   ],
 };
 
+const INVITE = "invite";
+const SETUP = {
+  variant: "standard",
+  randomStart: false,
+  boardWidth: 8,
+  boardHeight: 8,
+} as const;
+const CONFIG: GameConfiguration = {
+  ...SETUP,
+  rated: false,
+  timeControl: timeControlConfigFromPreset("rapid"),
+  variantConfig: buildOrdinaryInitialState(SETUP),
+};
+const SNAPSHOT: GameSnapshot = {
+  id: INVITE,
+  status: "waiting",
+  config: CONFIG,
+  matchType: "friend",
+  createdAt: 0,
+  updatedAt: 0,
+  players: [
+    {
+      role: "host",
+      playerId: 1,
+      displayName: "Guest",
+      connected: true,
+      ready: true,
+      configType: "human",
+    },
+  ],
+  matchScore: { 1: 0, 2: 0 },
+};
+const SHARE_URL = `https://wallgame.io/game/${INVITE}`;
+const CREATED: GameCreateResponse = {
+  gameId: INVITE,
+  hostToken: "host",
+  socketToken: "socket",
+  shareUrl: SHARE_URL,
+  snapshot: SNAPSHOT,
+};
+const start = new GameState(CONFIG, 0);
+const HOST: ResolveGameAccessResponse = {
+  kind: "player",
+  gameId: INVITE,
+  matchType: "friend",
+  seat: { role: "host", playerId: 1, token: "host", socketToken: "socket" },
+  matchStatus: SNAPSHOT,
+  state: {
+    status: start.status,
+    turn: start.turn,
+    moveCount: start.moveCount,
+    timeLeft: start.timeLeft,
+    lastMoveTime: start.lastMoveTime,
+    pawns: start.pawns,
+    walls: [],
+    initialState: start.getInitialState(),
+    history: [],
+    config: CONFIG,
+  },
+  shareUrl: SHARE_URL,
+};
+const ABORTED: ReadyGameResponse = {
+  success: true,
+  snapshot: { ...SNAPSHOT, status: "aborted" },
+};
+
 /** `path` is "/api/puzzles", for example. Undefined: nothing is made up. */
 export const madeUpAnswer = (path: string): unknown =>
   ({
     "/api/me": { user: null },
     "/api/puzzles": PUZZLES,
     "/api/bots": BOTS,
+    "/api/games": CREATED,
+    [`/api/games/${INVITE}`]: HOST,
+    [`/api/games/${INVITE}/abort`]: ABORTED,
   })[path];

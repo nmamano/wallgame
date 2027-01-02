@@ -35,24 +35,34 @@ const currentUse = () => document.documentElement.dataset.appUse;
 const SECOND_PRESS_MS = 2000;
 let firstPress = -Infinity;
 
-/** The dialog, drawer or menu on top. */
+/** The dialog, drawer, menu or list of choices on top. */
 const openWindow = () =>
   [
-    ...document.querySelectorAll<HTMLElement>("[role=dialog][data-state=open]"),
+    ...document.querySelectorAll<HTMLElement>(
+      ":is([role=dialog], [role=listbox])[data-state=open]",
+    ),
   ].at(-1);
 
+/** A message (ui/toast.tsx), until it has left the screen. */
+const isMessageShown = () =>
+  document.querySelector("[data-toast-message]") !== null;
+
 /**
- * Each of our windows closes by this key, and the topmost one gets it. One that
- * must not be closed stays ("Choose your name"); then the app goes away.
+ * Each of our windows closes by this key, but only the topmost layer gets it, and a
+ * message is a layer too: then the window gets the next one. A window that must not
+ * be closed stays ("Choose your name"); then the app goes away.
  */
-const closeWindow = (window: HTMLElement) => {
-  document.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-  );
-  setTimeout(() => {
-    if (window.isConnected && window.dataset.state === "open")
-      call("App", "minimizeApp");
-  }, 200);
+const closeWindow = async (window: HTMLElement) => {
+  const isOpen = () => window.isConnected && window.dataset.state === "open";
+  for (const end = Date.now() + 2000; isOpen() && Date.now() < end; ) {
+    const isCovered = isMessageShown();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await new Promise((done) => setTimeout(done, isCovered ? 50 : 200));
+    if (!isCovered) break;
+  }
+  if (isOpen()) call("App", "minimizeApp");
 };
 
 /**
@@ -63,8 +73,9 @@ const closeWindow = (window: HTMLElement) => {
 const goBack = (canGoBack: boolean, goHome: () => void) => {
   if (currentUse() === "work") return;
   const window = openWindow();
-  const asks =
-    currentUse() === "board" && (!window || "backAsks" in window.dataset);
+  // The window of a waiting invite says it itself: it is there before the server's
+  // first message, and the board is in use only after that.
+  const asks = window ? "backAsks" in window.dataset : currentUse() === "board";
   if (asks && Date.now() - firstPress > SECOND_PRESS_MS) {
     firstPress = Date.now();
     toast({
@@ -74,7 +85,7 @@ const goBack = (canGoBack: boolean, goHome: () => void) => {
     return;
   }
   firstPress = -Infinity;
-  if (window) closeWindow(window);
+  if (window) void closeWindow(window);
   else if (location.pathname === "/") call("App", "minimizeApp");
   else if (canGoBack) history.back();
   else goHome();

@@ -79,9 +79,18 @@ describe("with a network", () => {
   });
 });
 
+describe("the site, in a browser that says offline with a good network", () => {
+  test("does not believe it, so votes and settings are saved", async () => {
+    readNetworkAtStart({ isApp: false, isOnline: false });
+    expect(onlineManager.isOnline()).toBe(true);
+    const { waits } = await ask(QUERY_RULES);
+    expect(waits).toEqual([1000, 2000, 4000]);
+  });
+});
+
 describe("without a network", () => {
   test("the page knows at once, and asks again when the network is back", async () => {
-    readNetworkAtStart(false);
+    readNetworkAtStart({ isApp: true, isOnline: false });
     const old = await ask(LIBRARY);
     // What a player saw: it waits, and nobody has asked.
     expect([old.tries(), old.status()]).toEqual([0, "pending"]);

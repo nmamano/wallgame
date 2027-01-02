@@ -12,6 +12,7 @@
  */
 import { onlineManager, type DefaultOptions } from "@tanstack/react-query";
 import { UpdateNeededError } from "./app-update";
+import { isPhoneApp } from "./on-phone";
 
 export const QUERY_RULES: NonNullable<DefaultOptions["queries"]> = {
   networkMode: "always",
@@ -29,7 +30,13 @@ export const QUERY_RULES: NonNullable<DefaultOptions["queries"]> = {
  * The library believes "online" until the phone reports a change. An app that
  * starts in a plane would wait as for a slow server, and would not ask again
  * after the landing. Call it before the first request.
+ *
+ * Only in the app: a browser on a computer can say "offline" with a good network,
+ * and then the site would hold each vote and each setting for ever.
  */
-export const readNetworkAtStart = (isOnline = navigator.onLine) => {
-  onlineManager.setOnline(isOnline);
+export const readNetworkAtStart = ({
+  isApp = isPhoneApp(),
+  isOnline = navigator.onLine,
+} = {}) => {
+  if (isApp) onlineManager.setOnline(isOnline);
 };

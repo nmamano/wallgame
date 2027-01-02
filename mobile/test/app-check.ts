@@ -102,6 +102,7 @@ const openApp = async (browser: Browser, server: Server) => {
   const faults: string[] = [];
   const songs = { count: 0 };
   const sockets: string[] = [];
+  const asked: string[] = [];
   page.on("pageerror", (error) => faults.push(String(error)));
   page.on("console", (message) => {
     if (message.text().includes("Content Security Policy"))
@@ -144,6 +145,7 @@ const openApp = async (browser: Browser, server: Server) => {
       return json(200, server.isNew ? { ...own, id: "new" } : own);
     }
     if (route.request().method() === "OPTIONS") return json(204, "");
+    asked.push(`/${name}`);
     if (name === "api/me") return json(200, madeUpAnswer("/api/me"));
     if (route.request().headers()["x-app-build"] !== own.id)
       faults.push(`/${name} was asked without the build's id`);
@@ -170,6 +172,7 @@ const openApp = async (browser: Browser, server: Server) => {
     page,
     songs,
     sockets,
+    asked,
     /** Waits for the call. A fault of the page in that time is a bad build. */
     called: async (method: PluginCall) => {
       const end = Date.now() + STEP_MS;
@@ -416,6 +419,41 @@ const CASES: Record<
         .first()
         .click();
       await app.called("Share.share");
+    },
+  },
+  "the back button while an invite waits": {
+    server: { isNew: false, hasPuzzles: true, answers: Promise.resolve() },
+    run: async (app) => {
+      const { page } = app;
+      const invite = page
+        .getByRole("dialog")
+        .filter({ hasText: "Waiting for players" });
+      await page.goto(`${APP}/`);
+      await page.getByText("Invite Friend").first().click();
+      await page.getByRole("button", { name: "Create game" }).click();
+      await invite.waitFor();
+      // The server's socket says nothing, as on a bad network.
+      await app.pressBack();
+      await page.getByText("Press back again to leave").first().waitFor();
+      if (!(await invite.isVisible()))
+        throw new BadBuild("one press ended the invite");
+      await app.pressBack();
+      await invite.waitFor({ state: "detached" });
+      await page.waitForURL(`${APP}/play`);
+      if (!app.asked.includes("/api/games/invite/abort"))
+        throw new BadBuild("the server does not know that the invite ended");
+      await app.mustNotCall("App.minimizeApp");
+
+      // An open list closes, and the page stays.
+      await page.goto(`${APP}/settings`);
+      const list = page.getByRole("listbox");
+      await page.getByRole("combobox").first().click();
+      await list.waitFor();
+      await app.pressBack();
+      await list.waitFor({ state: "detached" });
+      await app.mustNotCall("App.minimizeApp");
+      if (new URL(page.url()).pathname !== "/settings")
+        throw new BadBuild("back in a list left the page");
     },
   },
   "the campaign, when the network goes away": inPlane(true, async (app) => {
