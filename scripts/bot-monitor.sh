@@ -31,7 +31,8 @@
 # bot engine process crashing. Each event is alerted once: state files beside
 # STATE_FILE remember the games and the log position already reported.
 #
-# And on account deletions that are not finished after 24 hours.
+# And on account deletions that are not finished after 24 hours, and on reported
+# names of players that wait for a decision.
 #
 # Install as a systemd user timer: see scripts/wallgame-bot-monitor.{service,timer}
 set -uo pipefail
@@ -74,6 +75,8 @@ FORFEITS_KNOWN_HOSTS="${WALLGAME_FORFEITS_KNOWN_HOSTS:-}"
 read -r -a FORFEITS_SSH <<< "${WALLGAME_FORFEITS_SSH:-ssh -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15}"
 # "on" when that login also has the command wallgame-stuck-deletions.
 STUCK_DELETIONS="${WALLGAME_STUCK_DELETIONS:-}"
+# The same for the command wallgame-name-reports.
+NAME_REPORTS="${WALLGAME_NAME_REPORTS:-}"
 
 STATE_FILE="${WALLGAME_MONITOR_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/wallgame-bot-monitor.state}"
 
@@ -387,6 +390,35 @@ check_deletions() {
   echo "$stuck" > "$DELETIONS_FILE"
 }
 
+# --- Reported names -----------------------------------------------------------------
+# A player reported the name of another one (server/name-reports.ts), and a person
+# must decide. One alert when there is something to do, and one when the oldest has
+# waited for 24 hours. Never the name: an alert also goes to Discord.
+NAMES_FILE="$STATE_FILE.names"
+NAMES_FAILING_FILE="$STATE_FILE.names-failing"
+
+check_names() {
+  [ -n "$FORFEITS_TARGET" ] && [ "$NAME_REPORTS" = "on" ] || return
+  local out open oldest since="" late=0 last=0 last_late=0
+  out="$(read_production wallgame-name-reports "open|oldest_reported_at")" &&
+    IFS='|' read -r open oldest <<< "$(tail -n +2 <<< "$out")"
+  # No number is a failed read, never a 0. The same for a date that is not one.
+  if ! [[ "${open:-}" =~ ^[0-9]+$ ]] ||
+    { [ "$open" -gt 0 ] && ! { [ -n "$oldest" ] && since="$(date -d "$oldest" +%s 2>/dev/null)"; }; }; then
+    note_failed_read "$NAMES_FAILING_FILE" "the reported names" "A reported name"
+    return
+  fi
+  note_good_read "$NAMES_FAILING_FILE" "The reported names"
+  [ "$open" -gt 0 ] && [ $((now_epoch - since)) -gt 86400 ] && late=1
+  [ -s "$NAMES_FILE" ] && read -r last last_late < "$NAMES_FILE"
+  if [ "$late" = 1 ] && [ "$last_late" != 1 ]; then
+    send_discord "🚩 **A reported name has waited for more than 24 hours** (seen ${now}): ${open} open, the oldest from ${oldest}. Decide with scripts/name-decision.ts."
+  elif [ "$open" -gt 0 ] && [ "$last" = 0 ]; then
+    send_discord "🚩 **${open} reported name(s) wait for a decision** (seen ${now}). Read and decide with scripts/name-decision.ts, within 24 hours."
+  fi
+  echo "$open $late" > "$NAMES_FILE"
+}
+
 # --- Engine crashes ---------------------------------------------------------------
 # The bot client logs "Bot <id> will NOT be advertised: <reason>" when it
 # withdraws a bot - an engine that exited, at startup or in a game - followed by
@@ -431,6 +463,7 @@ Any game it was playing appears in a forfeit alert. Investigate the crash."
 
 check_forfeits
 check_deletions
+check_names
 check_crashes
 
 printf '%s\n%s\n%s\n%s\n' "$state" "$fails" "$last_restart" "$slow_runs" > "$STATE_FILE"

@@ -45,6 +45,7 @@ const run = async (): Promise<string> => {
       WALLGAME_FORFEITS_TARGET: "fake-sitehealth",
       WALLGAME_FORFEITS_SSH: join(dir, "fake-sitehealth"),
       WALLGAME_STUCK_DELETIONS: "on",
+      WALLGAME_NAME_REPORTS: "on",
     },
   });
   const stdout = await new Response(child.stdout).text();
@@ -63,6 +64,10 @@ const setStuckDeletions = (row: string): void => {
     join(dir, "deletions.txt"),
     `stuck|oldest_requested_at\n${row}\n`,
   );
+};
+
+const setNameReports = (row: string): void => {
+  writeFileSync(join(dir, "names.txt"), `open|oldest_reported_at\n${row}\n`);
 };
 
 const alerts = (stdout: string): string[] =>
@@ -86,12 +91,14 @@ beforeAll(() => {
     // The last word is the forced command.
     `#!/bin/bash
 [ "\${@: -1}" = wallgame-stuck-deletions ] && exec cat "${dir}/deletions.txt"
+[ "\${@: -1}" = wallgame-name-reports ] && exec cat "${dir}/names.txt"
 cat "${dir}/forfeits.txt"
 `,
     { mode: 0o755 },
   );
   setForfeits([]);
   setStuckDeletions("0|");
+  setNameReports("0|");
   server = Bun.serve({
     port: 0,
     fetch(request) {
@@ -310,4 +317,36 @@ describe("bot monitor stuck deletions", () => {
     expect(back).toHaveLength(1);
     expect(back[0]).toContain("can be read again");
   }, 60_000);
+});
+
+describe("bot monitor reported names", () => {
+  const hoursAgo = (hours: number) =>
+    new Date(Date.now() - hours * 3_600_000).toISOString();
+
+  it("alerts when there is something to decide, and once when it is late", async () => {
+    setNameReports(`1|${hoursAgo(1)}`);
+    const found = alerts(await run());
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("1 reported name(s) wait for a decision");
+    // More of them is not news: somebody has to look anyway.
+    setNameReports(`3|${hoursAgo(23)}`);
+    expect(alerts(await run())).toEqual([]);
+    setNameReports(`3|${hoursAgo(25)}`);
+    expect(alerts(await run())[0]).toContain("more than 24 hours");
+    expect(alerts(await run())).toEqual([]);
+    setNameReports("0|");
+    expect(alerts(await run())).toEqual([]);
+    setNameReports(`1|${hoursAgo(1)}`);
+    expect(alerts(await run())).toHaveLength(1);
+  });
+
+  it("takes a failed read never for 0", async () => {
+    for (const row of ["", "2|", "2|soon"]) {
+      setNameReports(row);
+      expect(alerts(await run())).toEqual([]);
+    }
+    // As before the failures: no second alert for the same report.
+    setNameReports(`1|${hoursAgo(1)}`);
+    expect(alerts(await run())).toEqual([]);
+  });
 });
